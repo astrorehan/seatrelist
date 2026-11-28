@@ -6,6 +6,7 @@ dist/
 coverage/
 artifacts/
 data/
+.vercel/
 .env
 .env.*
 !.env.example

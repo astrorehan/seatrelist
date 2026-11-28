@@ -3,7 +3,7 @@ import {
   type Address, type Hex, type LocalAccount,
 } from "viem";
 import { contract, sameAddress, type ChainClient, type Deployment } from "./chain.js";
-import { seatRelayAbi } from "./generated/seatRelay.js";
+import { seatRelistAbi } from "./generated/seatRelist.js";
 import type { RelayJob, Store } from "./store.js";
 
 const authorizationAbi = parseAbi(["function DOMAIN_SEPARATOR() view returns (bytes32)"]);
@@ -63,7 +63,7 @@ export class Relay {
       const args = [ticketId, offerId, buyer, { validAfter, validBefore, v: 27 + yParity, r, s }] as const;
       const target = contract(event);
       await this.client.simulateContract({ ...target, account: this.account.address, functionName: "acceptOfferWithAuthorization", args });
-      const data = encodeFunctionData({ abi: seatRelayAbi, functionName: "acceptOfferWithAuthorization", args });
+      const data = encodeFunctionData({ abi: seatRelistAbi, functionName: "acceptOfferWithAuthorization", args });
       const [estimated, gasPrice, nonce, balance] = await Promise.all([
         this.client.estimateGas({ to: event.address, account: this.account.address, data }),
         this.client.getGasPrice(),

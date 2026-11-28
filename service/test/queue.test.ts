@@ -70,9 +70,9 @@ test("FIFO skips the holder, isolates tiers and restores entries when a receipt 
 });
 
 test("a SIWE challenge accepts only its wallet and can issue only one session", async () => {
-  const auth = new Auth(new URL("https://seatrelay.example"), 44_005);
+  const auth = new Auth(new URL("https://seatrelist.example"), 44_005);
   const challenge = auth.issue(first);
-  assert.match(challenge.message, /seatrelay\.example/);
+  assert.match(challenge.message, /seatrelist\.example/);
   assert.match(challenge.message, /Chain ID: 44005/);
   const incorrect = await accounts[0].signMessage({ message: challenge.message });
   assert.equal(await auth.verify(challenge.nonce, incorrect), null);
@@ -115,14 +115,14 @@ test("push for a confirmed offer keeps the selected category and is delivered on
       log("OfferReserved", 103, { ticketId: "1", listingId: "1", offerId: "1", buyer: first, expiresAt: now + 60 }),
     ]);
     const sent: { url: string; tag: string }[] = [];
-    const push = new Push(store, new URL("https://seatrelay.example"), async (_, payload) => {
+    const push = new Push(store, new URL("https://seatrelist.example"), async (_, payload) => {
       sent.push(JSON.parse(String(payload)));
       return { statusCode: 201, body: "", headers: {} };
     });
     await push.tick([event]);
     await push.tick([event]);
     assert.equal(sent.length, 1);
-    assert.equal(new URL(sent[0].url, "https://seatrelay.example").searchParams.get("tier"), "2");
+    assert.equal(new URL(sent[0].url, "https://seatrelist.example").searchParams.get("tier"), "2");
     assert.match(sent[0].tag, /^[a-f0-9]{32}$/);
   } finally {
     store.close();

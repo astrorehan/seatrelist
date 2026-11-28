@@ -1,4 +1,4 @@
-# SeatRelay demo on QDay Aevum Testnet
+# SeatRelist demo on QDay Aevum Testnet
 
 ## Version 2 browser rehearsal
 
@@ -12,18 +12,18 @@ On 28 November 2026, the browser suite used dedicated test wallets with the offi
 | Door recovery | The old holder's permit was rejected. A gate read a QR image during a simulated outage. After reconnection two gates attempted entry, and one check-in confirmed. The browser measured **3.47 s** from submission to confirmed entry in that rehearsal. [Check-in receipt](https://explorer-test.qday.info/tx/0xf75e53bce0617787a74c6466ea89496e5fdb994ad50c247844f8316497c021f9) |
 | Funded cancellation | The treasury funded a **1 tUSD8** refund on the second event, then the current holder claimed it through My tickets. [Cancellation funding](https://explorer-test.qday.info/tx/0xe6bb1df5edc4d96a3990f31dcb1cfcf285ed8cd7e135dc7dad4804562852ec76) · [Refund receipt](https://explorer-test.qday.info/tx/0xfa3a53ff5c7180bbb683947810257000c3cdea9369264d3c9e7664c84ca54b25) |
 
-The active **SeatRelay Product Showcase** uses the same version 2 contract and keeps its sale window open longer. The browser suite provisions shorter event windows for a full rehearsal. [Showcase contract](https://explorer-test.qday.info/address/0x807827A9e6F9fFd52184862397c18B1190d35873?tab=contract) · [Rehearsal instructions](../README.md#reproduce-and-test-locally)
+The active **SeatRelist Product Showcase** uses the same version 2 contract and keeps its sale window open longer. The browser suite provisions shorter event windows for a full rehearsal. [Showcase contract](https://explorer-test.qday.info/address/0x807827A9e6F9fFd52184862397c18B1190d35873?tab=contract) · [Rehearsal instructions](../README.md#reproduce-and-test-locally)
 
 ## Original contract rehearsal
 
-SeatRelay completed a primary purchase, two waitlist reservations, a direct resale, and one check-in in ticket category **General**. The run used the official six-decimal tUSD8 token on chain **44005**. The raw data includes the public roles, exact base-unit transfers and matched receipt events. [Machine-readable proof](../deployments/proof.json) · [Official tUSD8 token](https://explorer-test.qday.info/token/0x456569838f1d43009A91ebA4263147Afd7233483)
+SeatRelist completed a primary purchase, two waitlist reservations, a direct resale, and one check-in in ticket category **General**. The run used the official six-decimal tUSD8 token on chain **44005**. The raw data includes the public roles, exact base-unit transfers and matched receipt events. [Machine-readable proof](../deployments/proof.json) · [Official tUSD8 token](https://explorer-test.qday.info/token/0x456569838f1d43009A91ebA4263147Afd7233483)
 
 ## Deployments
 
 | Event | Evidence |
 | --- | --- |
-| SeatRelay Aevum Demo | Completed General ticket run. General costs 2 tUSD8 and has one seat. Supporter costs 3 tUSD8 and has two seats. [Verified contract](https://explorer-test.qday.info/address/0x8f21B4E677Ed0d48d086750117e21930964bca04?tab=contract) |
-| SeatRelay Showcase | Separate event state and the same two categories. The organizer exercised the backup gate's revocation and re-enablement and its role epoch moved from 1 to 3. [Verified contract](https://explorer-test.qday.info/address/0x8580b0f4E89319aC0B3C1AE2f4eDF57E6ee99042?tab=contract) · [Revoke](https://explorer-test.qday.info/tx/0xbad7c1f98c2a2c8215192c85b381fc0caeeeb0953e37d002dacd9c0fd43b01da) · [Re-enable](https://explorer-test.qday.info/tx/0x703624f3fa5c6316e036f92fc9112809c9567d788d7c6c4b2b372b524cc69c0d) |
+| SeatRelist Aevum Demo | Completed General ticket run. General costs 2 tUSD8 and has one seat. Supporter costs 3 tUSD8 and has two seats. [Verified contract](https://explorer-test.qday.info/address/0x8f21B4E677Ed0d48d086750117e21930964bca04?tab=contract) |
+| SeatRelist Showcase | Separate event state and the same two categories. The organizer exercised the backup gate's revocation and re-enablement and its role epoch moved from 1 to 3. [Verified contract](https://explorer-test.qday.info/address/0x8580b0f4E89319aC0B3C1AE2f4eDF57E6ee99042?tab=contract) · [Revoke](https://explorer-test.qday.info/tx/0xbad7c1f98c2a2c8215192c85b381fc0caeeeb0953e37d002dacd9c0fd43b01da) · [Re-enable](https://explorer-test.qday.info/tx/0x703624f3fa5c6316e036f92fc9112809c9567d788d7c6c4b2b372b524cc69c0d) |
 
 The manifest records the deployment block, transaction hash and encoded constructor parameters. The deployed source was compiled from commit `b6ac9511c173ed72ffbee424d8ff5f2ebe949019` with Solidity 0.8.28, Shanghai and 200 optimizer runs. [Exact manifest](../deployments/aevum.json)
 
@@ -42,7 +42,7 @@ For the two ticket payments, the total moves are A **−2 + 2**, B **0**, C **�
 
 ## Replay
 
-Use the Docker command in the README and open the ticket desk at `/app`. Select **SeatRelay Aevum Demo**, open **Gate**, and read ticket **1**. In **Receipts**, choose **Resale** or **Check-in** under **Recorded demo** to load that transaction. The CLI reads the same public chain through `report` and exports CSV. The Showcase fixture gives a live surface for a funded testnet wallet. To rerun the entire timed scenario on a clean Aevum deployment, inject dedicated testnet role keys and use `pnpm cli demo data/new-proof.json` with a separate manifest. [Run instructions](../README.md#try-the-demo) · [Integration API](API.md)
+Use the Docker command in the README and open the ticket desk at `/app`. Select **SeatRelist Aevum Demo**, open **Gate**, and read ticket **1**. In **Receipts**, choose **Resale** or **Check-in** under **Recorded demo** to load that transaction. The CLI reads the same public chain through `report` and exports CSV. The Showcase fixture gives a live surface for a funded testnet wallet. To rerun the entire timed scenario on a clean Aevum deployment, inject dedicated testnet role keys and use `pnpm cli demo data/new-proof.json` with a separate manifest. [Run instructions](../README.md#try-the-demo) · [Integration API](API.md)
 
 ## Rebuild the walkthrough video
 

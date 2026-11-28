@@ -1,4 +1,9 @@
+// Keep the persisted key and cross-tab lock shared with previously loaded checkouts.
 const prefix = "seatrelay:transaction:";
+
+export function isOperationKey(key) {
+  return key?.startsWith(prefix) ?? false;
+}
 
 export function operationKey(chain, event, wallet, action, subject) {
   return [prefix + chain, event.toLowerCase(), wallet.toLowerCase(), action, subject].join("/");

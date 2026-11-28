@@ -10,7 +10,7 @@ RUN pnpm build && pnpm prune --prod
 
 FROM node:22-bookworm-slim
 WORKDIR /app
-ENV NODE_ENV=production SEATRELAY_HOST=0.0.0.0 PORT=8787
+ENV NODE_ENV=production SEATRELIST_CONTAINER_HOST=0.0.0.0
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json ./
@@ -18,5 +18,5 @@ COPY service/public ./service/public
 COPY deployments ./deployments
 RUN mkdir -p /app/data && chown node:node /app/data
 USER node
-EXPOSE 8787
+EXPOSE 80 8787
 CMD ["node", "dist/service/src/main.js"]

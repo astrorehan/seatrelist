@@ -1,3 +1,4 @@
+import { setting } from "./config.js";
 import {
   encodeFunctionData,
   decodeFunctionData,
@@ -12,7 +13,7 @@ import type { Address } from "viem";
 import { syncEvent } from "./indexer.js";
 import { Projection } from "./projection.js";
 import type { Job, Store } from "./store.js";
-import { seatRelayAbi } from "./generated/seatRelay.js";
+import { seatRelistAbi } from "./generated/seatRelist.js";
 
 export interface WorkerOptions {
   confirmations: number;
@@ -21,9 +22,9 @@ export interface WorkerOptions {
 }
 
 export function workerOptions(): WorkerOptions {
-  const confirmations = Number(process.env.SEATRELAY_CONFIRMATIONS ?? "2");
-  const offerSeconds = Number(process.env.SEATRELAY_OFFER_SECONDS ?? "90");
-  const gasPriceCap = BigInt(process.env.SEATRELAY_GAS_PRICE_CAP ?? "10000000000");
+  const confirmations = Number(setting("SEATRELIST_CONFIRMATIONS") ?? "2");
+  const offerSeconds = Number(setting("SEATRELIST_OFFER_SECONDS") ?? "90");
+  const gasPriceCap = BigInt(setting("SEATRELIST_GAS_PRICE_CAP") ?? "10000000000");
   if (!Number.isSafeInteger(confirmations) || confirmations < 1 || confirmations > 50) {
     throw new Error("Confirmation policy must be between 1 and 50 blocks");
   }
@@ -125,7 +126,7 @@ export class Worker {
     }
     const tx = parseTransaction(job.raw);
     if (!tx.data || tx.type !== "legacy") throw new Error("Unknown reservation transaction format");
-    const call = decodeFunctionData({ abi: seatRelayAbi, data: tx.data });
+    const call = decodeFunctionData({ abi: seatRelistAbi, data: tx.data });
     if (call.functionName !== "reserveOffer") throw new Error("Pending transaction is not a reservation");
     const block = await this.client.getBlock({ blockTag: "latest" });
     if (block.timestamp < call.args[4]) throw new Error("Wait until the original reservation deadline");
@@ -213,7 +214,7 @@ export class Worker {
 
       const args = [ticketId, ticket.listingId, ticket.lastOfferId, first.buyer, expiresAt] as const;
       await this.client.simulateContract({ ...target, functionName: "reserveOffer", args, account: operator.address });
-      const data = encodeFunctionData({ abi: seatRelayAbi, functionName: "reserveOffer", args });
+      const data = encodeFunctionData({ abi: seatRelistAbi, functionName: "reserveOffer", args });
       const [nonce, gasPrice, balance] = await Promise.all([
         this.client.getTransactionCount({ address: operator.address, blockTag: "pending" }),
         this.client.getGasPrice(),

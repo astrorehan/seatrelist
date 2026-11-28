@@ -2,17 +2,17 @@
 pragma solidity 0.8.28;
 
 import {Test} from "forge-std/Test.sol";
-import {SeatRelay} from "../src/SeatRelay.sol";
+import {SeatRelist} from "../src/SeatRelist.sol";
 import {MockUSD8} from "./MockUSD8.sol";
 
 contract TicketActions is Test {
-    SeatRelay private immutable relay;
+    SeatRelist private immutable relay;
     MockUSD8 private immutable token;
     address private immutable queueOperator;
     address[4] public attendees;
     uint256 private purchaseSequence;
 
-    constructor(SeatRelay eventContract, MockUSD8 paymentToken, address queue) {
+    constructor(SeatRelist eventContract, MockUSD8 paymentToken, address queue) {
         relay = eventContract;
         token = paymentToken;
         queueOperator = queue;
@@ -24,7 +24,7 @@ contract TicketActions is Test {
 
     function buy(uint256 seed, uint256 tierSeed) external {
         uint256 tierId = 1 + tierSeed % 2;
-        SeatRelay.Tier memory tier = relay.getTier(tierId);
+        SeatRelist.Tier memory tier = relay.getTier(tierId);
         if (tier.sold == tier.capacity) return;
         address buyer = attendees[seed % attendees.length];
         bytes32 id = bytes32(++purchaseSequence);
@@ -37,8 +37,8 @@ contract TicketActions is Test {
     function list(uint256 seed) external {
         uint256 ticketId = _ticketId(seed);
         if (ticketId == 0) return;
-        SeatRelay.Ticket memory ticket = relay.getTicket(ticketId);
-        SeatRelay.Tier memory tier = relay.getTier(ticket.tierId);
+        SeatRelist.Ticket memory ticket = relay.getTicket(ticketId);
+        SeatRelist.Tier memory tier = relay.getTier(ticket.tierId);
         if (ticket.listed || tier.sold != tier.capacity) return;
         vm.prank(ticket.holder);
         relay.listForResale(ticketId);
@@ -47,7 +47,7 @@ contract TicketActions is Test {
     function offer(uint256 seed, uint256 buyerSeed) external {
         uint256 ticketId = _ticketId(seed);
         if (ticketId == 0) return;
-        SeatRelay.Ticket memory ticket = relay.getTicket(ticketId);
+        SeatRelist.Ticket memory ticket = relay.getTicket(ticketId);
         (, bool active) = relay.getOffer(ticketId);
         address buyer = attendees[buyerSeed % attendees.length];
         (uint256 otherTicket,) = relay.activeOfferFor(ticket.tierId, buyer);
@@ -59,8 +59,8 @@ contract TicketActions is Test {
     function settle(uint256 seed) external {
         uint256 ticketId = _ticketId(seed);
         if (ticketId == 0) return;
-        SeatRelay.Ticket memory ticket = relay.getTicket(ticketId);
-        (SeatRelay.Offer memory reservation, bool active) = relay.getOffer(ticketId);
+        SeatRelist.Ticket memory ticket = relay.getTicket(ticketId);
+        (SeatRelist.Offer memory reservation, bool active) = relay.getOffer(ticketId);
         if (!active) return;
         uint256 price = relay.getTier(ticket.tierId).price;
         vm.startPrank(reservation.buyer);
@@ -79,9 +79,9 @@ contract TicketActions is Test {
     }
 }
 
-contract SeatRelayInvariantTest is Test {
+contract SeatRelistInvariantTest is Test {
     MockUSD8 private token;
-    SeatRelay private relay;
+    SeatRelist private relay;
     TicketActions private actions;
     address private treasury = makeAddr("invariantTreasury");
 
@@ -89,7 +89,7 @@ contract SeatRelayInvariantTest is Test {
         token = new MockUSD8();
         address operator = makeAddr("invariantQueue");
         uint64 now_ = uint64(block.timestamp);
-        SeatRelay.EventConfig memory config = SeatRelay.EventConfig(
+        SeatRelist.EventConfig memory config = SeatRelist.EventConfig(
             address(token),
             address(this),
             treasury,
@@ -100,10 +100,10 @@ contract SeatRelayInvariantTest is Test {
             now_ + 3 days,
             60
         );
-        SeatRelay.TierConfig[] memory categories = new SeatRelay.TierConfig[](2);
-        categories[0] = SeatRelay.TierConfig(2_000_000, 2);
-        categories[1] = SeatRelay.TierConfig(3_000_000, 2);
-        relay = new SeatRelay(config, categories, new address[](0));
+        SeatRelist.TierConfig[] memory categories = new SeatRelist.TierConfig[](2);
+        categories[0] = SeatRelist.TierConfig(2_000_000, 2);
+        categories[1] = SeatRelist.TierConfig(3_000_000, 2);
+        relay = new SeatRelist(config, categories, new address[](0));
         actions = new TicketActions(relay, token, operator);
         bytes4[] memory selectors = new bytes4[](5);
         selectors[0] = TicketActions.buy.selector;
@@ -116,8 +116,8 @@ contract SeatRelayInvariantTest is Test {
     }
 
     function invariant_capacityAndFundsStayConsistent() public view {
-        SeatRelay.Tier memory general = relay.getTier(1);
-        SeatRelay.Tier memory supporter = relay.getTier(2);
+        SeatRelist.Tier memory general = relay.getTier(1);
+        SeatRelist.Tier memory supporter = relay.getTier(2);
         assertLe(general.sold, general.capacity);
         assertLe(supporter.sold, supporter.capacity);
         assertEq(relay.nextTicketId() - 1, uint256(general.sold) + uint256(supporter.sold));
@@ -125,11 +125,11 @@ contract SeatRelayInvariantTest is Test {
         assertEq(token.balanceOf(address(relay)), 0);
 
         for (uint256 id = 1; id < relay.nextTicketId(); ++id) {
-            SeatRelay.Ticket memory ticket = relay.getTicket(id);
+            SeatRelist.Ticket memory ticket = relay.getTicket(id);
             assertNotEq(ticket.holder, address(0));
             assertGe(ticket.ownershipVersion, 1);
             assertLe(ticket.ownershipVersion - 1, ticket.lastOfferId);
-            (SeatRelay.Offer memory offer, bool active) = relay.getOffer(id);
+            (SeatRelist.Offer memory offer, bool active) = relay.getOffer(id);
             if (!active) continue;
             assertTrue(ticket.listed);
             assertNotEq(offer.buyer, ticket.holder);

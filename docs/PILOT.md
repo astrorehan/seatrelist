@@ -1,4 +1,4 @@
-# SeatRelay pilot operations
+# SeatRelist pilot operations
 
 Choose one organizer that already takes stablecoin payments and has a waitlist. Rehearse with test tokens using a test event with the same gate staffing and expected arrival pattern. The organizer owns the association between attendee IDs and wallets.
 

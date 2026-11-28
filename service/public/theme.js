@@ -3,7 +3,7 @@
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   let selected;
   try {
-    const saved = localStorage.getItem("seatrelay-theme");
+    const saved = localStorage.getItem("seatrelist-theme") ?? localStorage.getItem("seatrelay-theme");
     if (saved === "dark" || saved === "light") selected = saved;
   } catch {
     // The theme still follows the system when storage is unavailable.
@@ -21,7 +21,7 @@
     const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     function change() {
       selected = theme;
-      try { localStorage.setItem("seatrelay-theme", selected); } catch {}
+      try { localStorage.setItem("seatrelist-theme", selected); } catch {}
       apply();
     }
     if (reducedMotion.matches || !document.startViewTransition) {

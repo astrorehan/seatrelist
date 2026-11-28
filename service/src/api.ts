@@ -1,3 +1,4 @@
+import { setting } from "./config.js";
 import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import {
@@ -6,7 +7,7 @@ import {
 } from "viem";
 import { Auth } from "./auth.js";
 import { AEVUM_CHAIN_ID, AEVUM_RPC, address, contract, eventDetails, eventState, json, sameAddress, uint, type ChainClient, type Deployment } from "./chain.js";
-import { seatRelayAbi } from "./generated/seatRelay.js";
+import { seatRelistAbi } from "./generated/seatRelist.js";
 import { eventRoles, gatesFor, importRows, verifiedEvent } from "./organizer.js";
 import { Projection } from "./projection.js";
 import { pushSubscription, type Push } from "./push.js";
@@ -59,8 +60,10 @@ const staticFiles = new Map<string, [string, string]>([
   ["/organizer.js", ["organizer.js", script]],
   ["/sw.js", ["sw.js", script]],
   ["/qr.js", ["../../dist/service/public/qr.js", script]],
-  ["/assets/seatrelay.svg", ["assets/seatrelay.svg", svg]],
-  ["/assets/seatrelay.png", ["assets/seatrelay.png", "image/png"]],
+  ["/assets/seatrelist.svg", ["assets/seatrelist.svg", svg]],
+  ["/assets/seatrelist.png", ["assets/seatrelist.png", "image/png"]],
+  ["/assets/seatrelay.svg", ["assets/seatrelist.svg", svg]],
+  ["/assets/seatrelay.png", ["assets/seatrelist.png", "image/png"]],
   ["/assets/icons.svg", ["assets/icons.svg", svg]],
   ["/assets/grain.svg", ["assets/grain.svg", svg]],
   ["/assets/hero-sky.webp", ["assets/hero-sky.webp", "image/webp"]],
@@ -167,7 +170,7 @@ async function prepare(client: ChainClient, event: Deployment, input: Record<str
     requests.push({
       to: event.address,
       label: "Buy primary ticket",
-      data: encodeFunctionData({ abi: seatRelayAbi, functionName: "buyPrimary", args: [tierId, purchaseId] }),
+      data: encodeFunctionData({ abi: seatRelistAbi, functionName: "buyPrimary", args: [tierId, purchaseId] }),
     });
   } else if (input.action === "list" || input.action === "withdraw") {
     const ticketId = getUint(input.ticketId);
@@ -175,7 +178,7 @@ async function prepare(client: ChainClient, event: Deployment, input: Record<str
     const args = functionName === "listForResale"
       ? [ticketId] as const
       : [ticketId, getUint(input.listingId)] as const;
-    const data = encodeFunctionData({ abi: seatRelayAbi, functionName, args });
+    const data = encodeFunctionData({ abi: seatRelistAbi, functionName, args });
     await client.simulateContract({ ...target, account: buyer, functionName, args });
     requests.push({ to: event.address, label: input.action === "list" ? "List ticket" : "Withdraw listing", data });
   } else if (input.action === "accept") {
@@ -193,7 +196,7 @@ async function prepare(client: ChainClient, event: Deployment, input: Record<str
     requests.push({
       to: event.address,
       label: "Pay and accept offer",
-      data: encodeFunctionData({ abi: seatRelayAbi, functionName: "acceptOffer", args: [ticketId, offerId] }),
+      data: encodeFunctionData({ abi: seatRelistAbi, functionName: "acceptOffer", args: [ticketId, offerId] }),
     });
   } else if (input.action === "check-in") {
     const signature = getSignature(input.signature);
@@ -203,21 +206,21 @@ async function prepare(client: ChainClient, event: Deployment, input: Record<str
     ] as const;
     await client.simulateContract({ ...target, account: buyer, functionName: "checkIn", args });
     requests.push({
-      to: event.address, label: "Complete check-in", data: encodeFunctionData({ abi: seatRelayAbi, functionName: "checkIn", args }),
+      to: event.address, label: "Complete check-in", data: encodeFunctionData({ abi: seatRelistAbi, functionName: "checkIn", args }),
     });
   } else if (input.action === "refund") {
     requireV2(event);
     const args = [getUint(input.ticketId)] as const;
     await client.simulateContract({ ...target, account: buyer, functionName: "claimRefund", args });
-    requests.push({ to: event.address, label: "Claim refund", data: encodeFunctionData({ abi: seatRelayAbi, functionName: "claimRefund", args }) });
+    requests.push({ to: event.address, label: "Claim refund", data: encodeFunctionData({ abi: seatRelistAbi, functionName: "claimRefund", args }) });
   } else if (input.action === "gate-role" || input.action === "queue-operator") {
     let data: `0x${string}`;
     const wallet = getBuyer(input.roleWallet);
     if (input.action === "gate-role") {
       if (typeof input.enabled !== "boolean") throw new HttpError(400, "Choose whether to enable this gate");
-      data = encodeFunctionData({ abi: seatRelayAbi, functionName: "setGate", args: [wallet, input.enabled] });
+      data = encodeFunctionData({ abi: seatRelistAbi, functionName: "setGate", args: [wallet, input.enabled] });
     } else {
-      data = encodeFunctionData({ abi: seatRelayAbi, functionName: "setQueueOperator", args: [wallet] });
+      data = encodeFunctionData({ abi: seatRelistAbi, functionName: "setQueueOperator", args: [wallet] });
     }
     await client.call({ account: buyer, to: event.address, data });
     requests.push({ to: event.address, label: "Update event roles", data });
@@ -232,7 +235,7 @@ async function prepare(client: ChainClient, event: Deployment, input: Record<str
     if (state.cancelled || state.time >= state.checkInOpen) throw new HttpError(409, "Cancellation is closed");
     if (amount > 0n && sameAddress(buyer, roles.treasury)) await approveIfNeeded(amount);
     if (!fundingOnly) {
-      const data = encodeFunctionData({ abi: seatRelayAbi, functionName: "cancelEvent" });
+      const data = encodeFunctionData({ abi: seatRelistAbi, functionName: "cancelEvent" });
       if (!requests.length) await client.simulateContract({ ...target, account: buyer, functionName: "cancelEvent" });
       requests.push({ to: event.address, label: "Cancel event and fund refunds", data });
     }
@@ -248,7 +251,7 @@ interface Services { worker?: Worker; relay?: Relay; push?: Push; confirmations?
 export function api(client: ChainClient, store: Store, deployments: Deployment[], origin: URL, services: Services = {}) {
   const auth = new Auth(origin, deployments[0].chainId);
   const staticDir = new URL("../../../service/public/", import.meta.url);
-  const allowedOrganizers = (process.env.SEATRELAY_ORGANIZERS ?? "").split(",").filter(Boolean).map((wallet) => getBuyer(wallet.trim()));
+  const allowedOrganizers = (setting("SEATRELIST_ORGANIZERS") ?? "").split(",").filter(Boolean).map((wallet) => getBuyer(wallet.trim()));
   const cachedStates = new Map<Address, { until: number; value: ReturnType<typeof eventState> }>();
 
   function lifecycle(event: Deployment) {
@@ -308,7 +311,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         return send(response, {
           chain: {
             id: chain.id, name: chain.name,
-            rpc: process.env.SEATRELAY_WALLET_RPC ?? (chain.id === AEVUM_CHAIN_ID ? AEVUM_RPC : "http://127.0.0.1:8545"),
+            rpc: setting("SEATRELIST_WALLET_RPC") ?? (chain.id === AEVUM_CHAIN_ID ? AEVUM_RPC : "http://127.0.0.1:8545"),
             nativeCurrency: chain.nativeCurrency, explorer: chain.blockExplorers?.default.url,
           }, events: deployments.map((event) => ({
             ...event, details: store.details(event.address) ?? event.details,
@@ -412,7 +415,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         if (id === "report" && request.method === "GET") {
           const report = await buildReport(client, store, event);
           if (url.searchParams.get("format") === "csv") {
-            response.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="seatrelay-report.csv"' });
+            response.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="seatrelist-report.csv"' });
             response.end(reportCsv(report));
             return;
           }
@@ -569,7 +572,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       if (error instanceof Error && "shortMessage" in error) {
         return send(response, { error: String(error.shortMessage).split("\n")[0] }, 409);
       }
-      console.warn(error instanceof Error ? error.message : "SeatRelay API error");
+      console.warn(error instanceof Error ? error.message : "SeatRelist API error");
       return send(response, { error: "SeatRelist could not complete the request" }, 503);
     }
   });

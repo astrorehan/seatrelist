@@ -1,6 +1,6 @@
 param(
     [string] $Proof = 'deployments/proof.json',
-    [string] $Output = 'artifacts/seatrelay-demo.mp4'
+    [string] $Output = 'artifacts/seatrelist-demo.mp4'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -29,9 +29,9 @@ if (-not ($seatProof.assertions.workerRestarted -and $seatOfferOne -and $seatOff
 
 $seatScenes = @(
     @{
-        Title = 'SeatRelay'
+        Title = 'SeatRelist'
         Body = @('Ticket resale at the original price', 'QDay Aevum Testnet  |  Chain 44005', 'One real run with confirmed public receipts')
-        Narration = 'Seat Relay gives people on a waitlist a chance to buy a ticket when someone can no longer attend. The resale pays the seller and moves the right to enter.'
+        Narration = 'SeatRelist gives people on a waitlist a chance to buy a ticket when someone can no longer attend. The resale pays the seller and moves the right to enter.'
     },
     @{
         Title = 'A buys the last General ticket'
@@ -55,8 +55,8 @@ $seatScenes = @(
     },
     @{
         Title = 'Reconcile from public receipts'
-        Body = @('Primary to organizer  +2 tUSD8', 'Resale to A           +2 tUSD8', 'Ticket holder C  |  Checked in  |  Verified SeatRelay contract', $seatProof.deployment.address, 'Replay with the SeatRelay CLI or Docker.')
-        Narration = 'The report independently matches each payment to its token transfer. The organizer received two for the initial purchase. A received two for the resale. Read the receipts on the Q Day explorer or replay them using the Seat Relay application.'
+        Body = @('Primary to organizer  +2 tUSD8', 'Resale to A           +2 tUSD8', 'Ticket holder C  |  Checked in  |  Verified SeatRelist contract', $seatProof.deployment.address, 'Replay with the SeatRelist CLI or Docker.')
+        Narration = 'The report independently matches each payment to its token transfer. The organizer received two for the initial purchase. A received two for the resale. Read the receipts on the Q Day explorer or replay them using the SeatRelist application.'
     }
 )
 
@@ -95,7 +95,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Could not read the narration duration.' }
         $seatDuration = [Math]::Ceiling([double]::Parse($seatTiming, [Globalization.CultureInfo]::InvariantCulture) + 2)
         $seatLines = @(
-            'Dialogue: 0,0:00:00.00,0:02:00.00,Brand,,0,0,0,,{\pos(76,72)}SEATRELAY  /  AEVUM BUILDER CHALLENGE'
+            'Dialogue: 0,0:00:00.00,0:02:00.00,Brand,,0,0,0,,{\pos(76,72)}SEATRELIST  /  AEVUM BUILDER CHALLENGE'
             "Dialogue: 0,0:00:00.00,0:02:00.00,Title,,0,0,0,,{\pos(76,186)}$($seatScene.Title)"
         )
         $seatY = 310

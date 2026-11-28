@@ -1,6 +1,6 @@
 [
   {
-    "name": "SeatRelay Aevum Demo",
+    "name": "SeatRelist Aevum Demo",
     "address": "0x8f21B4E677Ed0d48d086750117e21930964bca04",
     "chainId": 44005,
     "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
@@ -17,7 +17,7 @@
     "sourceRef": "b6ac9511c173ed72ffbee424d8ff5f2ebe949019"
   },
   {
-    "name": "SeatRelay Showcase",
+    "name": "SeatRelist Showcase",
     "address": "0x8580b0f4E89319aC0B3C1AE2f4eDF57E6ee99042",
     "chainId": 44005,
     "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
@@ -35,13 +35,13 @@
   },
   {
     "address": "0x645101C28F7a052aaA68286b02A86999C42f7045",
-    "name": "SeatRelay Product Flow",
+    "name": "SeatRelist Product Flow",
     "categories": [
       "General",
       "Supporter"
     ],
     "details": {
-      "venue": "SeatRelay workshop",
+      "venue": "SeatRelist workshop",
       "description": "",
       "startsAt": null
     },
@@ -59,13 +59,13 @@
   },
   {
     "address": "0x12E290ae33e3feDFadFBf20Fa72A877Bf418a64F",
-    "name": "SeatRelay Refund Flow",
+    "name": "SeatRelist Refund Flow",
     "categories": [
       "General",
       "Supporter"
     ],
     "details": {
-      "venue": "SeatRelay workshop",
+      "venue": "SeatRelist workshop",
       "description": "",
       "startsAt": null
     },
@@ -82,7 +82,7 @@
     "sourceVerified": true
   },
   {
-    "name": "SeatRelay Product Showcase",
+    "name": "SeatRelist Product Showcase",
     "address": "0x807827A9e6F9fFd52184862397c18B1190d35873",
     "chainId": 44005,
     "token": "0x456569838f1d43009A91ebA4263147Afd7233483",

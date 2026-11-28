@@ -139,7 +139,7 @@ export function organizerActions(context) {
       if (!response.ok) throw new Error("Report export is unavailable. Refresh the organizer tools and try again.");
       const download = document.createElement("a");
       download.href = URL.createObjectURL(await response.blob());
-      download.download = "seatrelay-report.csv";
+      download.download = "seatrelist-report.csv";
       download.click();
       setTimeout(() => URL.revokeObjectURL(download.href), 1000);
     },

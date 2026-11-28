@@ -6,14 +6,18 @@ The prototype targets Web3 event organizers who already accept wallet payments. 
 
 ## Try the demo
 
-The original Aevum demo has two reservations, an expired first offer, one resale for **2 tUSD8**, and one check-in. The version 2 browser rehearsal covers sponsored resale, door recovery, and a separate cancellation and refund. **SeatRelay Product Showcase** is an open version 2 event for primary sales and resale. [Demo and receipts](docs/DEMO.md) · [Deployment manifest](deployments/aevum.json)
+Open the [hosted SeatRelist demo](https://aevum-ticketing.vercel.app/) or run it locally with Docker.
+
+The original Aevum demo has two reservations, an expired first offer, one resale for **2 tUSD8**, and one check-in. The version 2 browser rehearsal covers sponsored resale, door recovery, and a separate cancellation and refund. **SeatRelist Product Showcase** is an open version 2 event for primary sales and resale. [Demo and receipts](docs/DEMO.md) · [Deployment manifest](deployments/aevum.json)
 
 ```sh
-docker build -t seatrelay:demo .
-docker run --rm -p 127.0.0.1:8787:8787 seatrelay:demo
+docker build -t seatrelist:demo .
+docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo
 ```
 
-Open `http://127.0.0.1:8787` and choose **Open app**. Select **SeatRelay Aevum Demo** and choose **Read ticket** under **Gate** to load ticket **1**. The **Receipts** view has links to the recorded transactions. You can inspect existing evidence without connecting a wallet. To connect and buy from **SeatRelay Product Showcase**, use an EOA with testnet tQDAY and tUSD8. Run the worker in operator mode for automatic reservations.
+Open `http://127.0.0.1:8787` and choose **Open app**. Select **SeatRelist Aevum Demo** and choose **Read ticket** under **Gate** to load ticket **1**. The **Receipts** view has links to the recorded transactions. You can inspect existing evidence without connecting a wallet. To connect and buy from **SeatRelist Product Showcase**, use an EOA with testnet tQDAY and tUSD8. Run the worker in operator mode for automatic reservations.
+
+The [Vercel configuration](vercel.json) uses the Container preset and the root `Dockerfile`. For Git deployments, connect the repository with `main` as the Production Branch, set the root directory to `.`, and expose Vercel system environment variables. The hosted demo uses an in-memory index and runs with automatic reservations disabled. Use an always-on service with persistent SQLite for automatic offers. [Vercel Container Runtime](https://vercel.com/docs/functions/runtimes/container) · [Hosting and operations](docs/API.md#hosting-and-operations)
 
 ### Run the ticket desk
 
@@ -22,7 +26,7 @@ Open `http://127.0.0.1:8787` and choose **Open app**. Select **SeatRelay Aevum D
 - **Gate** lets a holder select an authorized gate and sign a QR permit. The gate can scan, read a QR image, or paste the permit and wait for the configured confirmations.
 - **Organizer** lets organizers deploy and register events, update event information and roles, import wallets, inspect the worker, and download reconciliation. Version 2 events support treasury-funded cancellation and gas-sponsored resale when a relayer is configured. The original Aevum events remain available.
 
-For active Aevum operations, inject a funded testnet queue signer as `SEATRELAY_OPERATOR_KEY`, configure that address on the event, and use a persistent SQLite volume. The optional `SEATRELAY_RELAYER_KEY` belongs to a separate funded testnet signer. The Windows wrapper can load both signers from the existing SeatRelay keystores.
+For active Aevum operations, inject a funded testnet queue signer as `SEATRELIST_OPERATOR_KEY`, configure that address on the event, and use a persistent SQLite volume. The optional `SEATRELIST_RELAYER_KEY` belongs to a separate funded testnet signer. The Windows wrapper can load both signers from the encrypted testnet keystores.
 
 ```powershell
 pnpm build
@@ -71,7 +75,7 @@ flowchart LR
     Attendee[Attendee wallet] -->|SIWE| API[Waitlist API]
     API --> DB[(SQLite)]
     Worker[Reservation worker] --> DB
-    Worker -->|Offer to selected wallet| Event[SeatRelay event contract]
+    Worker -->|Offer to selected wallet| Event[SeatRelist event contract]
     Attendee -->|Approve and accept| Event
     Event -->|Exact tUSD8 amount| Seller[Seller wallet]
     Event -->|Update holder| Event
@@ -88,10 +92,10 @@ flowchart LR
 
 ## Operate or integrate
 
-Set `SEATRELAY_ORIGIN` to the exact display origin used for SIWE and CORS. Run one worker per SQLite database and operator wallet. Use a persistent volume for `data/`, which stores the waitlist, registered events, and notification subscriptions. Pass the operator and relayer keys to the service at runtime. Participants, treasury, organizers, and gates sign from their own wallets.
+Set `SEATRELIST_ORIGIN` to the exact display origin used for SIWE and CORS. Run one worker per SQLite database and operator wallet. Use a persistent volume for `data/`, which stores the waitlist, registered events, and notification subscriptions. Pass the operator and relayer keys to the service at runtime. Participants, treasury, organizers, and gates sign from their own wallets.
 
-- `pnpm cli deploy <event-config.json>` deploys a configured event with the key in `SEATRELAY_DEPLOYER_KEY`. See the accepted schema in the API notes.
-- `pnpm cli demo data/demo-proof.json` deploys and exercises a fresh timed fixture using dedicated organizer, attendee, operator, and gate accounts. Set `SEATRELAY_DEPLOYMENTS` to a new path to keep the published demo manifest stable.
+- `pnpm cli deploy <event-config.json>` deploys a configured event with the key in `SEATRELIST_DEPLOYER_KEY`. See the accepted schema in the API notes.
+- `pnpm cli demo data/demo-proof.json` deploys and exercises a fresh timed fixture using dedicated organizer, attendee, operator, and gate accounts. Set `SEATRELIST_DEPLOYMENTS` to a new path to keep the published demo manifest stable.
 - `pnpm cli gate-role <event> <gate> disable` revokes door access. Use `enable` to re-enable with a new epoch.
 - `pnpm cli queue-once <event>` performs one journaled worker tick. Stop the normal worker before running it as an operator recovery step. Repeated calls check the outstanding transaction before proposing a new one.
 - `pnpm cli queue-recover <event>` attempts a same-nonce replacement for an expired pending reservation. Open Organizer to find the stalled transaction and use the original operator wallet. See the recovery procedure in the pilot runbook.

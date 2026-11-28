@@ -16,18 +16,23 @@ if ($Action -eq 'product-test' -and -not $PSBoundParameters.ContainsKey('ProofPa
     $ProofPath = 'data/product-proof.json'
 }
 Add-Type -AssemblyName System.Security
-$seatWalletDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'SeatRelay\aevum-testnet'
+$seatAppData = [Environment]::GetFolderPath('LocalApplicationData')
+$seatWalletDir = Join-Path $seatAppData 'SeatRelist\aevum-testnet'
+if (-not (Test-Path -LiteralPath (Join-Path $seatWalletDir 'deployer.json') -PathType Leaf)) {
+    $seatLegacyDir = Join-Path $seatAppData 'SeatRelay\aevum-testnet'
+    if (Test-Path -LiteralPath (Join-Path $seatLegacyDir 'deployer.json') -PathType Leaf) { $seatWalletDir = $seatLegacyDir }
+}
 $seatCast = (Get-Command cast.exe -ErrorAction Stop).Source
 $seatScope = [System.Security.Cryptography.DataProtectionScope]::CurrentUser
 $seatRoles = [ordered]@{
-    'deployer' = 'SEATRELAY_DEPLOYER_KEY'
-    'seller' = 'SEATRELAY_SELLER_KEY'
-    'expired-buyer' = 'SEATRELAY_EXPIRED_BUYER_KEY'
-    'buyer' = 'SEATRELAY_BUYER_KEY'
-    'operator' = 'SEATRELAY_OPERATOR_KEY'
-    'gate' = 'SEATRELAY_GATE_KEY'
-    'backup-gate' = 'SEATRELAY_BACKUP_GATE_KEY'
-    'relayer' = 'SEATRELAY_RELAYER_KEY'
+    'deployer' = 'SEATRELIST_DEPLOYER_KEY'
+    'seller' = 'SEATRELIST_SELLER_KEY'
+    'expired-buyer' = 'SEATRELIST_EXPIRED_BUYER_KEY'
+    'buyer' = 'SEATRELIST_BUYER_KEY'
+    'operator' = 'SEATRELIST_OPERATOR_KEY'
+    'gate' = 'SEATRELIST_GATE_KEY'
+    'backup-gate' = 'SEATRELIST_BACKUP_GATE_KEY'
+    'relayer' = 'SEATRELIST_RELAYER_KEY'
 }
 
 function Invoke-SeatWalletCast([string] $command, [string] $password, [string] $passwordVariable) {
@@ -101,14 +106,14 @@ function Read-SeatWallet([string] $role, [bool] $requireKey) {
         $seatKey = '0x' + ($seatPrivateKey.Value -replace '^0x', '')
         if ($requireKey) { return $seatKey }
 
-        $seatPrevious = [Environment]::GetEnvironmentVariable('SEATRELAY_ADDRESS_KEY', 'Process')
+        $seatPrevious = [Environment]::GetEnvironmentVariable('SEATRELIST_ADDRESS_KEY', 'Process')
         try {
-            [Environment]::SetEnvironmentVariable('SEATRELAY_ADDRESS_KEY', $seatKey, 'Process')
-            $seatPublic = & node -e "import('viem/accounts').then(({privateKeyToAccount}) => console.log(privateKeyToAccount(process.env.SEATRELAY_ADDRESS_KEY).address))"
+            [Environment]::SetEnvironmentVariable('SEATRELIST_ADDRESS_KEY', $seatKey, 'Process')
+            $seatPublic = & node -e "import('viem/accounts').then(({privateKeyToAccount}) => console.log(privateKeyToAccount(process.env.SEATRELIST_ADDRESS_KEY).address))"
             if ($LASTEXITCODE -ne 0 -or $seatPublic -notmatch '^0x[a-fA-F0-9]{40}$') { throw "Could not derive $role address." }
             return $seatPublic
         } finally {
-            [Environment]::SetEnvironmentVariable('SEATRELAY_ADDRESS_KEY', $seatPrevious, 'Process')
+            [Environment]::SetEnvironmentVariable('SEATRELIST_ADDRESS_KEY', $seatPrevious, 'Process')
         }
     } finally {
         [Array]::Clear($seatBytes, 0, $seatBytes.Length)
@@ -140,10 +145,10 @@ try {
     if ($Action -eq 'service') {
         & node dist/service/src/main.js
     } elseif ($Action -eq 'product-test') {
-        $seatSavedEnvironment['SEATRELAY_BROWSER_CHAIN'] = [Environment]::GetEnvironmentVariable('SEATRELAY_BROWSER_CHAIN', 'Process')
-        $seatSavedEnvironment['SEATRELAY_BROWSER_PROOF'] = [Environment]::GetEnvironmentVariable('SEATRELAY_BROWSER_PROOF', 'Process')
-        [Environment]::SetEnvironmentVariable('SEATRELAY_BROWSER_CHAIN', '44005', 'Process')
-        [Environment]::SetEnvironmentVariable('SEATRELAY_BROWSER_PROOF', $ProofPath, 'Process')
+        $seatSavedEnvironment['SEATRELIST_BROWSER_CHAIN'] = [Environment]::GetEnvironmentVariable('SEATRELIST_BROWSER_CHAIN', 'Process')
+        $seatSavedEnvironment['SEATRELIST_BROWSER_PROOF'] = [Environment]::GetEnvironmentVariable('SEATRELIST_BROWSER_PROOF', 'Process')
+        [Environment]::SetEnvironmentVariable('SEATRELIST_BROWSER_CHAIN', '44005', 'Process')
+        [Environment]::SetEnvironmentVariable('SEATRELIST_BROWSER_PROOF', $ProofPath, 'Process')
         & node --test service/test/browser.mjs
     } elseif ($Action -eq 'admin') {
         & node dist/service/src/cli.js $AdminCommand $EventAddress $RoleAddress $GateAction

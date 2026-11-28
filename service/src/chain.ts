@@ -1,3 +1,4 @@
+import { setting } from "./config.js";
 import { readFile } from "node:fs/promises";
 import {
   createPublicClient,
@@ -11,7 +12,7 @@ import {
   type Hash,
   type LocalAccount,
 } from "viem";
-import { seatRelayAbi } from "./generated/seatRelay.js";
+import { seatRelistAbi } from "./generated/seatRelist.js";
 
 export const AEVUM_CHAIN_ID = 44005;
 export const AEVUM_RPC = "https://rpc-test.qday.info";
@@ -71,10 +72,10 @@ export function sameAddress(first: string, second: string): boolean {
 export function network(chainId: number) {
   if (!Number.isSafeInteger(chainId) || chainId <= 0) throw new Error("Invalid chain ID");
   const isAevum = chainId === AEVUM_CHAIN_ID;
-  const rpc = process.env.SEATRELAY_RPC ?? (isAevum ? AEVUM_RPC : "http://127.0.0.1:8545");
+  const rpc = setting("SEATRELIST_RPC") ?? (isAevum ? AEVUM_RPC : "http://127.0.0.1:8545");
   return defineChain({
     id: chainId,
-    name: isAevum ? "QDay Aevum Testnet" : "SeatRelay Local",
+    name: isAevum ? "QDay Aevum Testnet" : "SeatRelist Local",
     nativeCurrency: { name: isAevum ? "Test QDAY" : "Local Ether", symbol: isAevum ? "tQDAY" : "ETH", decimals: 18 },
     rpcUrls: { default: { http: [rpc] } },
     blockExplorers: isAevum ? { default: { name: "Aevum Explorer", url: AEVUM_EXPLORER } } : undefined,
@@ -94,7 +95,7 @@ export type ChainClient = ReturnType<typeof publicClient>;
 
 export async function assertChain(client: ChainClient, expected: number) {
   const actual = await client.getChainId();
-  if (actual !== expected) throw new Error(`RPC chain is ${actual}; SeatRelay expected ${expected}`);
+  if (actual !== expected) throw new Error(`RPC chain is ${actual}; SeatRelist expected ${expected}`);
 }
 
 export function parseDeployment(value: unknown): Deployment {
@@ -124,13 +125,13 @@ export async function loadDeployments(path: string): Promise<Deployment[]> {
     throw new Error("Event addresses must be unique");
   }
   if (deployments.some((entry) => entry.chainId !== deployments[0].chainId)) {
-    throw new Error("Run one SeatRelay instance per chain");
+    throw new Error("Run one SeatRelist instance per chain");
   }
   return deployments;
 }
 
 export function contract(deployment: Deployment) {
-  return { address: deployment.address, abi: seatRelayAbi } as const;
+  return { address: deployment.address, abi: seatRelistAbi } as const;
 }
 
 export async function verifyDeployment(client: ChainClient, deployment: Deployment) {
@@ -143,7 +144,7 @@ export async function verifyDeployment(client: ChainClient, deployment: Deployme
     throw new Error(`Manifest does not match the contract at ${deployment.address}`);
   }
   if (deployment.version === 2 && await client.readContract({ ...target, functionName: "productVersion" }) !== 2n) {
-    throw new Error(`Unexpected SeatRelay version at ${deployment.address}`);
+    throw new Error(`Unexpected SeatRelist version at ${deployment.address}`);
   }
 }
 

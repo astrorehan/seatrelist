@@ -1,6 +1,6 @@
-# SeatRelay submission plan
+# SeatRelist submission plan
 
-SeatRelay lets a sold-out Web3 event offer a ticket to its waitlist at the original price. The selected buyer's tUSD8 payment reaches the previous holder in the same transaction that transfers the admission right. The queue advances after expiry and the gate admits the current holder once.
+SeatRelist lets a sold-out Web3 event offer a ticket to its waitlist at the original price. The selected buyer's tUSD8 payment reaches the previous holder in the same transaction that transfers the admission right. The queue advances after expiry and the gate admits the current holder once.
 
 Submit a reproducible tUSD8 flow in **Digital Ownership** with verified Aevum contracts, an automatic waitlist, signed check-in, settlement reconciliation, runnable Docker or a hosted demo, and a short video. The original working target was **10 December 2026 WIB**, before the official **11 December at 15:00 WIB** deadline. The plan assumed one builder. [Challenge schedule](RESEARCH.md#schedule-and-contacts) · [DoraHacks](https://dorahacks.io/hackathon/qday/detail)
 
@@ -18,7 +18,7 @@ Have a completed run with public receipts and a fresh live fixture with timing b
 
 ## Judging evidence
 
-| Criterion | Points | SeatRelay evidence and preparation |
+| Criterion | Points | SeatRelist evidence and preparation |
 | --- | ---: | --- |
 | Innovation and originality | 20 | Show automated FIFO reservations, offer expiry, and a face-value resale that changes admission in the same transaction. Compare observed features with TIMO and Ticket Fairy. [Idea evaluation](IDEA-EVALUATION.md) · [TIMO](https://github.com/timoshenry/timo) |
 | Usefulness and market potential | 15 | Initial users are Web3 event organizers with paid tickets and a waitlist. Pilot evidence remains to be collected. Ask an operator about their last resale, the seller payout time, replacement of access, and manual work. [Pilot acceptance](../../docs/PILOT.md#pilot-acceptance) |
@@ -28,7 +28,7 @@ Have a completed run with public receipts and a fresh live fixture with timing b
 | Demo | 10 | Aevum Testnet receipts and CLI or Docker replay cover payment, expiry, reassignment, and old-holder rejection. Prepare a short video and live fixture. [Demo guide](../../docs/DEMO.md) |
 | Documentation | 10 | Deliver setup and replay commands, architecture and assumptions, ABI and API, deployment evidence, and pilot requirements. [Project documentation](../../README.md#project-documentation) |
 
-The rubric mentions payment agents, scoped sessions, and smart accounts. SeatRelay's worker automatically reserves offers using its on-chain role. The buyer authorizes payment. The version 2 relayer submits one already signed, time-limited payment tied to the original offer. [Official rubric research](RESEARCH.md#tracks-prizes-and-judging) · [Sponsored resale](../../docs/API.md#gas-sponsored-resale)
+The rubric mentions payment agents, scoped sessions, and smart accounts. SeatRelist's worker automatically reserves offers using its on-chain role. The buyer authorizes payment. The version 2 relayer submits one already signed, time-limited payment tied to the original offer. [Official rubric research](RESEARCH.md#tracks-prizes-and-judging) · [Sponsored resale](../../docs/API.md#gas-sponsored-resale)
 
 ## Original build schedule
 

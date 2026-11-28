@@ -21,6 +21,9 @@
     0 10px 22px -9px rgb(39 75 219 / .56);
   --shadow-card: 0 1px 2px rgb(18 17 17 / .04), 0 12px 32px -12px rgb(18 17 17 / .12);
   --shadow-float: 0 2px 4px rgb(18 17 17 / .04), 0 24px 48px -16px rgb(18 17 17 / .18);
+
+  scrollbar-color: var(--ring) transparent;
+  scrollbar-width: thin;
 }
 
 :root.landing-page[data-theme="dark"] {
@@ -44,6 +47,52 @@
     0 10px 24px -8px rgb(59 98 246 / .52);
   --shadow-card: inset 0 1px 0 rgb(255 255 255 / .04), 0 12px 32px -12px rgb(0 0 0 / .6);
   --shadow-float: inset 0 1px 0 rgb(255 255 255 / .05), 0 24px 48px -16px rgb(0 0 0 / .72);
+}
+
+.landing-scrollbar { display: none; }
+
+@media (any-pointer: fine) and (forced-colors: none) {
+  :root.landing-page.has-overlay-scrollbar { scrollbar-width: none; }
+
+  .landing-scrollbar {
+    position: fixed;
+    top: 0;
+    right: 0;
+    z-index: 50;
+    display: block;
+    width: 12px;
+    height: 100%;
+    margin: 0;
+    appearance: none;
+    writing-mode: vertical-lr;
+    background: transparent;
+    pointer-events: none;
+    --scrollbar-thumb-color: var(--primary-hi);
+  }
+
+  .landing-scrollbar:is(:hover, :focus-visible) { --scrollbar-thumb-color: var(--primary); }
+  .landing-scrollbar:focus-visible { outline-offset: -2px; }
+
+  .landing-scrollbar::-webkit-slider-thumb {
+    appearance: none;
+    width: 12px;
+    height: var(--scrollbar-thumb-height);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background: var(--scrollbar-thumb-color) padding-box;
+    pointer-events: auto;
+  }
+
+  .landing-scrollbar::-moz-range-track { background: transparent; }
+  .landing-scrollbar::-moz-range-thumb {
+    box-sizing: border-box;
+    width: 12px;
+    height: var(--scrollbar-thumb-height);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background: var(--scrollbar-thumb-color) padding-box;
+    pointer-events: auto;
+  }
 }
 
 /* Always-dark obsidian contrast chapters */

@@ -1,6 +1,45 @@
 (() => {
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
+  function initPageScrollbar() {
+    const root = document.documentElement;
+    // Native overlay scrollbars already let the content reach the viewport edge.
+    if (typeof ResizeObserver === "undefined" ||
+        !CSS.supports("scrollbar-width", "none") ||
+        !matchMedia("(any-pointer: fine) and (forced-colors: none)").matches ||
+        root.clientWidth === innerWidth) return;
+
+    const scrollbar = document.createElement("input");
+    scrollbar.type = "range";
+    scrollbar.className = "landing-scrollbar";
+    scrollbar.min = "0";
+    scrollbar.step = "any";
+    scrollbar.setAttribute("aria-label", "Scroll page");
+    scrollbar.setAttribute("aria-orientation", "vertical");
+
+    function syncPosition() {
+      scrollbar.valueAsNumber = root.scrollTop;
+    }
+
+    function syncBounds() {
+      const { clientHeight, scrollHeight } = root;
+      scrollbar.hidden = scrollHeight <= clientHeight;
+      scrollbar.max = String(scrollHeight - clientHeight);
+      const thumbHeight = Math.max(28, clientHeight * clientHeight / scrollHeight);
+      scrollbar.style.setProperty("--scrollbar-thumb-height", `${thumbHeight}px`);
+      syncPosition();
+    }
+
+    scrollbar.addEventListener("input", () => scrollTo(0, scrollbar.valueAsNumber));
+    addEventListener("scroll", syncPosition, { passive: true });
+    addEventListener("resize", syncBounds, { passive: true });
+    new ResizeObserver(syncBounds).observe(document.body);
+
+    root.classList.add("has-overlay-scrollbar");
+    document.body.append(scrollbar);
+    syncBounds();
+  }
+
   // 1. Scroll-lit statement word reveal (strictly class-based for zero inline styles under CSP)
   function initScrollReveal() {
     const pin = document.querySelector("[data-scroll-reveal]");
@@ -209,6 +248,7 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
+    initPageScrollbar();
     initScrollReveal();
     initFlowBeams();
     initGuarantees();

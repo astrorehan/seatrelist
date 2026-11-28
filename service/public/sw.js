@@ -1,7 +1,7 @@
-const offlineCache = "seatrelay-app-v1";
+const offlineCache = "seatrelist-app-v1";
 const offlineRoutes = [
   "/app", "/events", "/app.js", "/checkout.js", "/organizer.js", "/qr.js", "/styles.css", "/product.css", "/theme.js",
-  "/assets/seatrelay.svg", "/assets/icons.svg", "/assets/qday.svg", "/assets/usd8.png", "/fonts/figtree.woff2",
+  "/assets/seatrelist.svg", "/assets/seatrelist.png", "/assets/icons.svg", "/assets/qday.svg", "/assets/usd8.png", "/fonts/figtree.woff2",
 ];
 const offlinePaths = new Set([...offlineRoutes, "/app/"]);
 
@@ -10,7 +10,7 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(caches.delete("seatrelay-app-v1").then(() => self.clients.claim()));
 });
 
 self.addEventListener("fetch", (event) => {
@@ -38,7 +38,7 @@ self.addEventListener("push", (event) => {
     body: `${offer.event} · Expires ${new Date(offer.expiresAt * 1000).toLocaleTimeString()}`,
     tag: offer.tag,
     data: { url: url.href },
-    icon: "/assets/seatrelay.png",
+    icon: "/assets/seatrelist.png",
   }));
 });
 

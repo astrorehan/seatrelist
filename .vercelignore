@@ -1,0 +1,18 @@
+# Upload only the inputs to the Docker build and Vercel configuration.
+*
+!/.dockerignore
+!/Dockerfile
+!/deployments
+!/deployments/*.json
+!/package.json
+!/pnpm-lock.yaml
+!/pnpm-workspace.yaml
+!/scripts
+!/scripts/qr-entry.mjs
+!/service
+!/service/public
+!/service/public/**
+!/service/src
+!/service/src/**
+!/tsconfig.json
+!/vercel.json

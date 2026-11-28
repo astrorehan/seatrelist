@@ -15,7 +15,7 @@ interface IReceiveWithAuthorization {
 }
 
 /// @notice One event and its ticket categories. All prices use the payment token's base units.
-contract SeatRelay is EIP712, ReentrancyGuard {
+contract SeatRelist is EIP712, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
     struct EventConfig {
@@ -150,7 +150,7 @@ contract SeatRelay is EIP712, ReentrancyGuard {
     mapping(uint256 tierId => mapping(address buyer => OfferReference)) private buyerOffers;
 
     constructor(EventConfig memory config, TierConfig[] memory categories, address[] memory initialGates)
-        EIP712("SeatRelay", "1")
+        EIP712("SeatRelist", "1")
     {
         if (
             config.paymentToken.code.length == 0 || config.organizer == address(0) || config.treasury == address(0)

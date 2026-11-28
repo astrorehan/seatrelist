@@ -1,6 +1,6 @@
 {
   "deployment": {
-    "name": "SeatRelay Aevum Demo",
+    "name": "SeatRelist Aevum Demo",
     "address": "0x8f21B4E677Ed0d48d086750117e21930964bca04",
     "chainId": 44005,
     "token": "0x456569838f1d43009A91ebA4263147Afd7233483",

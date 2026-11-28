@@ -7,12 +7,15 @@ import { Relay } from "./relay.js";
 import { Store } from "./store.js";
 import { Worker, workerOptions } from "./worker.js";
 import { assertWritableChain } from "./transactions.js";
+import { databasePath, setting } from "./config.js";
 
-const deployments = await loadDeployments(process.env.SEATRELAY_DEPLOYMENTS ?? "deployments/aevum.json");
+const isVercel = process.env.VERCEL === "1";
+const deployments = await loadDeployments(setting("SEATRELIST_DEPLOYMENTS") ?? "deployments/aevum.json");
 const client = publicClient(deployments[0].chainId);
 await assertChain(client, deployments[0].chainId);
 await Promise.all(deployments.map((event) => verifyDeployment(client, event)));
-const store = new Store(process.env.SEATRELAY_DB ?? `data/seatrelay-${client.chain.id}.sqlite`, client.chain.id);
+const dbPath = isVercel ? setting("SEATRELIST_DB") ?? ":memory:" : databasePath(client.chain.id);
+const store = new Store(dbPath, client.chain.id);
 for (const event of store.registeredEvents()) {
   if (!deployments.some(({ address }) => event.address === address)) {
     if (event.chainId !== client.chain.id) throw new Error("Registered event uses a different chain");
@@ -20,15 +23,19 @@ for (const event of store.registeredEvents()) {
     deployments.push(event);
   }
 }
-const key = process.env.SEATRELAY_OPERATOR_KEY;
+const key = setting("SEATRELIST_OPERATOR_KEY");
 if (key && (!isHex(key) || key.length !== 66)) throw new Error("Invalid operator key");
 const operator = key && isHex(key) ? privateKeyToAccount(key) : undefined;
 if (operator) assertWritableChain(deployments[0].chainId);
 const options = workerOptions();
 const worker = new Worker(client, store, deployments, options, operator);
-const port = Number(process.env.PORT ?? "8787");
-const origin = new URL(process.env.SEATRELAY_ORIGIN ?? `http://127.0.0.1:${port}`);
-const relayKey = process.env.SEATRELAY_RELAYER_KEY;
+const port = Number(process.env.PORT ?? (isVercel ? "80" : "8787"));
+const deploymentHost = process.env.VERCEL_ENV === "production"
+  ? process.env.VERCEL_PROJECT_PRODUCTION_URL ?? process.env.VERCEL_URL
+  : process.env.VERCEL_URL;
+const defaultOrigin = isVercel && deploymentHost ? `https://${deploymentHost}` : `http://127.0.0.1:${port}`;
+const origin = new URL(setting("SEATRELIST_ORIGIN") ?? defaultOrigin);
+const relayKey = setting("SEATRELIST_RELAYER_KEY");
 if (relayKey && (!isHex(relayKey) || relayKey.length !== 66)) throw new Error("Invalid relayer key");
 const relayAccount = relayKey && isHex(relayKey) ? privateKeyToAccount(relayKey) : undefined;
 if (relayAccount) assertWritableChain(client.chain.id);
@@ -36,7 +43,8 @@ if (operator && relayAccount && sameAddress(operator.address, relayAccount.addre
   throw new Error("Use separate wallets for the queue worker and the payment relayer");
 }
 const relay = relayAccount ? new Relay(client, store, relayAccount, options.gasPriceCap, options.confirmations) : undefined;
-const push = process.env.SEATRELAY_PUSH === "off" ? undefined : new Push(store, origin);
+const pushMode = setting("SEATRELIST_PUSH") ?? (isVercel ? "off" : "on");
+const push = pushMode === "off" ? undefined : new Push(store, origin);
 const server = api(client, store, deployments, origin, { worker, relay, push, confirmations: options.confirmations });
 
 let busy = false;
@@ -56,10 +64,12 @@ async function tick() {
   }
 }
 
-await tick();
+if (isVercel) void tick();
+else await tick();
 const timer = setInterval(() => void tick(), 3_000);
-server.listen(port, process.env.SEATRELAY_HOST ?? "127.0.0.1", () => {
-  console.log(`SeatRelay API ready on port ${port}, ${operator ? "automatic queue" : "read-only indexer"}`);
+const host = setting("SEATRELIST_HOST") ?? process.env.SEATRELIST_CONTAINER_HOST ?? "127.0.0.1";
+server.listen(port, host, () => {
+  console.log(`SeatRelist API ready on port ${port}, ${operator ? "automatic queue" : "read-only indexer"}`);
 });
 
 function stop() {

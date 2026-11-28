@@ -1,4 +1,4 @@
-# SeatRelay integration
+# SeatRelist integration
 
 Sign payments and admission permits from the participant or gate wallet. The API returns public state and transaction calldata. Prices, tickets, and offer numbers are integer values. JSON encodes chain integers as decimal strings, and timestamp fields use Unix seconds except SIWE `expiresAt`, which is Unix milliseconds.
 
@@ -69,24 +69,26 @@ For version 2 events with a relayer, request typed data with `POST /events/{addr
 
 ## Hosting and operations
 
+Use `SEATRELIST_` for new configuration. The service and CLI also accept the previous `SEATRELAY_` variables. If both are set, the new name takes precedence. On persistent hosts, the existing `data/seatrelay-{chainId}.sqlite` is reused if a new database path has yet to be created.
+
 | Variable | Default and use |
 | --- | --- |
-| `SEATRELAY_DEPLOYMENTS` | `deployments/aevum.json`. One manifest per chain. |
-| `SEATRELAY_DB` | `data/seatrelay-{chainId}.sqlite`. Use a persisted writable directory. |
-| `SEATRELAY_RPC` | Official Aevum RPC on chain 44005. Overrides the server endpoint. |
-| `SEATRELAY_WALLET_RPC` | Official Aevum RPC on chain 44005. Public endpoint exposed to wallets. |
-| `SEATRELAY_ORIGIN` | `http://127.0.0.1:8787`. Use the actual template origin for SIWE and CORS. |
-| `SEATRELAY_OPERATOR_KEY` | Runtime secret for the testnet queue operator. Omit it for evidence replay or a read-only index. |
-| `SEATRELAY_RELAYER_KEY` | Optional separate testnet signer for EIP-3009 resale. It pays tQDAY gas for authorized purchases. |
-| `SEATRELAY_ORGANIZERS` | Comma-separated wallets allowed to register events. Organizers of already registered events can also register further events. |
-| `SEATRELAY_PUSH` | Set `off` to disable browser notifications. |
-| `SEATRELAY_PUSH_SUBJECT` | Optional VAPID contact URI. Defaults to the HTTPS form of the configured app origin. |
-| `SEATRELAY_CONFIRMATIONS` | `2`. Confirmation policy for indexing. |
-| `SEATRELAY_OFFER_SECONDS` | `90`. The contract clamps the available window by the resale deadline and maximum configured duration. |
-| `SEATRELAY_GAS_PRICE_CAP` | `10000000000` wei per gas. |
+| `SEATRELIST_DEPLOYMENTS` | `deployments/aevum.json`. One manifest per chain. |
+| `SEATRELIST_DB` | `data/seatrelist-{chainId}.sqlite`. Use a persisted writable directory. |
+| `SEATRELIST_RPC` | Official Aevum RPC on chain 44005. Overrides the server endpoint. |
+| `SEATRELIST_WALLET_RPC` | Official Aevum RPC on chain 44005. Public endpoint exposed to wallets. |
+| `SEATRELIST_ORIGIN` | `http://127.0.0.1:8787`. Use the actual template origin for SIWE and CORS. |
+| `SEATRELIST_OPERATOR_KEY` | Runtime secret for the testnet queue operator. Omit it for evidence replay or a read-only index. |
+| `SEATRELIST_RELAYER_KEY` | Optional separate testnet signer for EIP-3009 resale. It pays tQDAY gas for authorized purchases. |
+| `SEATRELIST_ORGANIZERS` | Comma-separated wallets allowed to register events. Organizers of already registered events can also register further events. |
+| `SEATRELIST_PUSH` | Set `off` to disable browser notifications. |
+| `SEATRELIST_PUSH_SUBJECT` | Optional VAPID contact URI. Defaults to the HTTPS form of the configured app origin. |
+| `SEATRELIST_CONFIRMATIONS` | `2`. Confirmation policy for indexing. |
+| `SEATRELIST_OFFER_SECONDS` | `90`. The contract clamps the available window by the resale deadline and maximum configured duration. |
+| `SEATRELIST_GAS_PRICE_CAP` | `10000000000` wei per gas. |
 
 Deploy config is a JSON object with `name`, `token`, `treasury`, `operator`, `gates` as an address array, `categories` as an ordered array of `{ name, price, capacity }`, and positive `saleSeconds`, `resaleSeconds`, `checkInSeconds` and `maxOfferSeconds`. Optional `details` has the same fields as the organizer metadata route. Prices use decimal strings with at most six decimal places. The deployer becomes organizer. The check-in window begins when resale closes. The browser deployment endpoint uses the instance payment token.
 
-For a fresh timed Aevum demo, inject distinct testnet role keys as `SEATRELAY_DEPLOYER_KEY`, `SEATRELAY_SELLER_KEY`, `SEATRELAY_EXPIRED_BUYER_KEY`, `SEATRELAY_BUYER_KEY`, `SEATRELAY_OPERATOR_KEY` and `SEATRELAY_GATE_KEY`. The deployer distributes tQDAY for demo transactions and tops up the two paying participants to 2 tUSD8 each. Set `SEATRELAY_BACKUP_GATE_KEY` to provision a second gate. In a separate service process, pass only the operator key.
+For a fresh timed Aevum demo, inject distinct testnet role keys as `SEATRELIST_DEPLOYER_KEY`, `SEATRELIST_SELLER_KEY`, `SEATRELIST_EXPIRED_BUYER_KEY`, `SEATRELIST_BUYER_KEY`, `SEATRELIST_OPERATOR_KEY` and `SEATRELIST_GATE_KEY`. The deployer distributes tQDAY for demo transactions and tops up the two paying participants to 2 tUSD8 each. Set `SEATRELIST_BACKUP_GATE_KEY` to provision a second gate. In a separate service process, pass only the operator key.
 
 The worker queues one reservation per signer at a time, saves its signed bytes and hash before broadcasting, and checks confirmed logs, receipt, and operator nonce after a restart. For a stalled queue, inspect the Organizer diagnostics and use the recovery steps with the original SQLite database. [Pilot operations](PILOT.md#worker-recovery) · [API source](../service/src/api.ts) · [Worker source](../service/src/worker.ts)

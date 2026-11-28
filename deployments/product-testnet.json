@@ -3,13 +3,13 @@
   "sale": {
     "deployment": {
       "address": "0x645101C28F7a052aaA68286b02A86999C42f7045",
-      "name": "SeatRelay Product Flow",
+      "name": "SeatRelist Product Flow",
       "categories": [
         "General",
         "Supporter"
       ],
       "details": {
-        "venue": "SeatRelay workshop",
+        "venue": "SeatRelist workshop",
         "description": "",
         "startsAt": null
       },
@@ -147,13 +147,13 @@
   "cancelled": {
     "deployment": {
       "address": "0x12E290ae33e3feDFadFBf20Fa72A877Bf418a64F",
-      "name": "SeatRelay Refund Flow",
+      "name": "SeatRelist Refund Flow",
       "categories": [
         "General",
         "Supporter"
       ],
       "details": {
-        "venue": "SeatRelay workshop",
+        "venue": "SeatRelist workshop",
         "description": "",
         "startsAt": null
       },

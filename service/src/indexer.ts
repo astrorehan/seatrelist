@@ -1,6 +1,6 @@
 import { parseEventLogs } from "viem";
 import type { ChainClient, Deployment } from "./chain.js";
-import { seatRelayAbi } from "./generated/seatRelay.js";
+import { seatRelistAbi } from "./generated/seatRelist.js";
 import type { ChainEvent, Store } from "./store.js";
 
 const PAGE_SIZE = 1_000;
@@ -35,7 +35,7 @@ export async function syncEvent(client: ChainClient, store: Store, deployment: D
     const logs = await client.getLogs({ address: deployment.address, fromBlock: BigInt(start), toBlock: blockNumber });
     const after = await client.getBlock({ blockNumber });
     if (!before.hash || before.hash !== after.hash) throw new Error("Aevum changed while reading a log page");
-    const entries: ChainEvent[] = parseEventLogs({ abi: seatRelayAbi, logs }).map((log) => ({
+    const entries: ChainEvent[] = parseEventLogs({ abi: seatRelistAbi, logs }).map((log) => ({
       block: Number(log.blockNumber),
       index: log.logIndex,
       tx: log.transactionHash,

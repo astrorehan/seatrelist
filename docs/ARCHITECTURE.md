@@ -1,12 +1,12 @@
-# SeatRelay architecture
+# SeatRelist architecture
 
-SeatRelay assigns a sold-out category's listed tickets to eligible wallet holders in waitlist order. A resale settles the original category price and transfers admission in one transaction. The gate verifies a permit from the current holder and records one check-in.
+SeatRelist assigns a sold-out category's listed tickets to eligible wallet holders in waitlist order. A resale settles the original category price and transfers admission in one transaction. The gate verifies a permit from the current holder and records one check-in.
 
 ## Components and sources of truth
 
 | Component | Responsibility |
 | --- | --- |
-| Solidity event contract | One deployment per event. Stores categories, price and capacity, treasury, sale and admission windows, current holders, listings, offers, gate roles, and check-ins. Version 2 also records cancellation and refunds. [Contract source](../contracts/src/SeatRelay.sol) |
+| Solidity event contract | One deployment per event. Stores categories, price and capacity, treasury, sale and admission windows, current holders, listings, offers, gate roles, and check-ins. Version 2 also records cancellation and refunds. [Contract source](../contracts/src/SeatRelist.sol) |
 | TypeScript service | Registers deployments, manages Sign-In with Ethereum sessions, stores each event and category's queue in SQLite, indexes confirmed logs, and exposes status, reports, and organizer operations. [Integration API](API.md) |
 | Reservation worker | Allocates the next eligible wallet, simulates the reservation against live state, and journals signed transactions for recovery. The operator role can reserve offers. Attendees authorize their own payments. [Worker source](../service/src/worker.ts) |
 | Relayer | Optional version 2 service that pays gas to forward an attendee's signed authorization for one active resale. Use a separate funded signer from the queue operator. [Sponsored resale API](API.md#gas-sponsored-resale) |
@@ -53,7 +53,7 @@ The contract uses `SafeERC20` and reentrancy guards for payments. Amounts are in
 
 ### Gate permits
 
-The EIP-712 domain is `SeatRelay`, version `1`, and includes chain ID and event contract address. The holder signs `ticketId`, `ownershipVersion`, `holder`, `gate`, `gateEpoch`, and `deadline`. The gate address comes from the transaction sender and the deadline must be after block time and at or before `checkInClose`. Resale increments the ownership version. Organizer changes to gate access advance its epoch, invalidating prior permits. Use a current holder's EOA signature and wait for confirmed check-in before admission. [EIP-712](https://eips.ethereum.org/EIPS/eip-712) · [Door operations](PILOT.md#at-the-door)
+The API reads the EIP-712 name and version from each event contract. New deployments use `SeatRelist`, version `1`. The recorded Aevum deployments use `SeatRelay`, version `1`. The domain includes the chain ID and event contract address. The holder signs `ticketId`, `ownershipVersion`, `holder`, `gate`, `gateEpoch`, and `deadline`. The gate address comes from the transaction sender and the deadline must be after block time and at or before `checkInClose`. Resale increments the ownership version. Organizer changes to gate access advance its epoch, invalidating prior permits. Use a current holder's EOA signature and wait for confirmed check-in before admission. [EIP-712](https://eips.ethereum.org/EIPS/eip-712) · [Door operations](PILOT.md#at-the-door)
 
 ## Queue allocation and recovery
 

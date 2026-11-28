@@ -2,10 +2,10 @@
 pragma solidity 0.8.28;
 
 import {Test} from "forge-std/Test.sol";
-import {SeatRelay} from "../src/SeatRelay.sol";
+import {SeatRelist} from "../src/SeatRelist.sol";
 import {MockUSD8} from "./MockUSD8.sol";
 
-contract SeatRelayTest is Test {
+contract SeatRelistTest is Test {
     uint256 private constant PRICE = 2_000_000;
     uint64 private constant START = 10_000;
     uint64 private constant SALE_CLOSE = START + 100;
@@ -14,7 +14,7 @@ contract SeatRelayTest is Test {
     uint64 private constant GATE_CLOSE = START + 500;
 
     MockUSD8 private token;
-    SeatRelay private relay;
+    SeatRelist private relay;
     address private organizer = makeAddr("organizer");
     address private treasury = makeAddr("treasury");
     address private queue = makeAddr("queue");
@@ -43,25 +43,25 @@ contract SeatRelayTest is Test {
         _reserve(ticket, 1, 0, bob, START + 15);
 
         vm.prank(alice);
-        vm.expectRevert(SeatRelay.ActiveOfferExists.selector);
+        vm.expectRevert(SeatRelist.ActiveOfferExists.selector);
         relay.withdrawListing(ticket, 1);
 
         vm.warp(START + 15);
         vm.prank(bob);
-        vm.expectRevert(SeatRelay.OfferUnavailable.selector);
+        vm.expectRevert(SeatRelist.OfferUnavailable.selector);
         relay.acceptOffer(ticket, 1);
         assertEq(token.balanceOf(bob), 100e6);
         _reserve(ticket, 1, 1, carol, START + 45);
 
         vm.prank(bob);
-        vm.expectRevert(SeatRelay.Unauthorized.selector);
+        vm.expectRevert(SeatRelist.Unauthorized.selector);
         relay.acceptOffer(ticket, 2);
         vm.prank(carol);
         token.approve(address(relay), PRICE);
         vm.prank(carol);
         relay.acceptOffer(ticket, 2);
 
-        SeatRelay.Ticket memory afterSale = relay.getTicket(ticket);
+        SeatRelist.Ticket memory afterSale = relay.getTicket(ticket);
         assertEq(afterSale.holder, carol);
         assertEq(afterSale.ownershipVersion, 2);
         assertFalse(afterSale.listed);
@@ -70,7 +70,7 @@ contract SeatRelayTest is Test {
         assertEq(token.balanceOf(treasury), PRICE);
         assertEq(token.balanceOf(address(relay)), 0);
         vm.prank(carol);
-        vm.expectRevert(SeatRelay.OfferUnavailable.selector);
+        vm.expectRevert(SeatRelist.OfferUnavailable.selector);
         relay.acceptOffer(ticket, 2);
     }
 
@@ -81,8 +81,8 @@ contract SeatRelayTest is Test {
         vm.expectRevert();
         relay.acceptOffer(ticket, 1);
 
-        SeatRelay.Ticket memory state = relay.getTicket(ticket);
-        (SeatRelay.Offer memory offer, bool active) = relay.getOffer(ticket);
+        SeatRelist.Ticket memory state = relay.getTicket(ticket);
+        (SeatRelist.Offer memory offer, bool active) = relay.getOffer(ticket);
         assertEq(state.holder, alice);
         assertEq(state.ownershipVersion, 1);
         assertTrue(state.listed);
@@ -114,7 +114,7 @@ contract SeatRelayTest is Test {
         assertTrue(relay.cancelled());
         assertEq(token.balanceOf(address(relay)), PRICE);
         vm.prank(alice);
-        vm.expectRevert(SeatRelay.Unauthorized.selector);
+        vm.expectRevert(SeatRelist.Unauthorized.selector);
         relay.claimRefund(ticket);
         vm.prank(carol);
         relay.claimRefund(ticket);
@@ -122,36 +122,36 @@ contract SeatRelayTest is Test {
         assertEq(relay.refundableAmount(), 0);
         assertEq(token.balanceOf(address(relay)), 0);
         vm.prank(carol);
-        vm.expectRevert(SeatRelay.RefundUnavailable.selector);
+        vm.expectRevert(SeatRelist.RefundUnavailable.selector);
         relay.claimRefund(ticket);
         vm.prank(carol);
-        vm.expectRevert(SeatRelay.EventIsCancelled.selector);
+        vm.expectRevert(SeatRelist.EventIsCancelled.selector);
         relay.listForResale(ticket);
     }
 
     function testOrganizerCannotCancelWhenCheckInOpens() public {
         vm.warp(GATE_OPEN);
         vm.prank(organizer);
-        vm.expectRevert(SeatRelay.CancellationClosed.selector);
+        vm.expectRevert(SeatRelist.CancellationClosed.selector);
         relay.cancelEvent();
     }
 
     function testCapAndPurchaseIdAndCategoryIsolation() public {
         uint256 ticket = _buy(alice, 1, keccak256("one"));
         vm.prank(alice);
-        vm.expectRevert(abi.encodeWithSelector(SeatRelay.PurchaseAlreadySettled.selector, ticket));
+        vm.expectRevert(abi.encodeWithSelector(SeatRelist.PurchaseAlreadySettled.selector, ticket));
         relay.buyPrimary(2, keccak256("one"));
         vm.prank(bob);
-        vm.expectRevert(SeatRelay.SoldOut.selector);
+        vm.expectRevert(SeatRelist.SoldOut.selector);
         relay.buyPrimary(1, keccak256("two"));
         uint256 supporter = _buy(bob, 2, keccak256("two"));
         vm.prank(bob);
-        vm.expectRevert(SeatRelay.TierStillAvailable.selector);
+        vm.expectRevert(SeatRelist.TierStillAvailable.selector);
         relay.listForResale(supporter);
 
         vm.warp(SALE_CLOSE);
         vm.prank(carol);
-        vm.expectRevert(SeatRelay.PrimarySaleClosed.selector);
+        vm.expectRevert(SeatRelist.PrimarySaleClosed.selector);
         relay.buyPrimary(2, keccak256("three"));
     }
 
@@ -165,7 +165,7 @@ contract SeatRelayTest is Test {
 
         _reserve(first, 1, 0, bob, START + 10);
         vm.prank(queue);
-        vm.expectRevert(abi.encodeWithSelector(SeatRelay.BuyerHasActiveOffer.selector, first));
+        vm.expectRevert(abi.encodeWithSelector(SeatRelist.BuyerHasActiveOffer.selector, first));
         relay.reserveOffer(second, 1, 0, bob, START + 15);
 
         // A buyer's expired reservation may be replaced on another ticket before the first listing is cleaned up.
@@ -179,10 +179,10 @@ contract SeatRelayTest is Test {
         assertEq(activeTicket, second);
 
         vm.prank(queue);
-        vm.expectRevert(SeatRelay.StaleListing.selector);
+        vm.expectRevert(SeatRelist.StaleListing.selector);
         relay.reserveOffer(first, 1, 1, carol, START + 20);
         vm.prank(queue);
-        vm.expectRevert(SeatRelay.StaleListing.selector);
+        vm.expectRevert(SeatRelist.StaleListing.selector);
         relay.reserveOffer(first, 2, 0, carol, START + 20);
         _reserve(first, 2, 1, carol, START + 20);
     }
@@ -191,18 +191,18 @@ contract SeatRelayTest is Test {
         uint256 ticket = _listedGeneral();
         vm.warp(RESALE_CLOSE - 1);
         vm.prank(queue);
-        vm.expectRevert(SeatRelay.InvalidExpiry.selector);
+        vm.expectRevert(SeatRelist.InvalidExpiry.selector);
         relay.reserveOffer(ticket, 1, 0, bob, RESALE_CLOSE + 1);
         _reserve(ticket, 1, 0, bob, RESALE_CLOSE);
         vm.warp(RESALE_CLOSE);
         vm.prank(bob);
-        vm.expectRevert(SeatRelay.ResaleClosed.selector);
+        vm.expectRevert(SeatRelist.ResaleClosed.selector);
         relay.acceptOffer(ticket, 1);
 
         bytes memory sig = _permit(relay, ticket, 1, alice, gate, 1, GATE_CLOSE, aliceKey);
         vm.warp(GATE_OPEN - 1);
         vm.prank(gate);
-        vm.expectRevert(SeatRelay.CheckInClosed.selector);
+        vm.expectRevert(SeatRelist.CheckInClosed.selector);
         relay.checkIn(ticket, 1, alice, 1, GATE_CLOSE, sig);
         vm.warp(GATE_OPEN);
         vm.prank(gate);
@@ -211,7 +211,7 @@ contract SeatRelayTest is Test {
     }
 
     function testCheckInBindsOwnerVersionGateContractAndEpoch() public {
-        SeatRelay other = _deploy();
+        SeatRelist other = _deploy();
         uint256 ticket = _listedGeneral();
         _reserve(ticket, 1, 0, carol, START + 15);
         vm.startPrank(carol);
@@ -226,31 +226,31 @@ contract SeatRelayTest is Test {
 
         vm.warp(GATE_OPEN);
         vm.prank(gate);
-        vm.expectRevert(SeatRelay.InvalidCheckInPermit.selector);
+        vm.expectRevert(SeatRelist.InvalidCheckInPermit.selector);
         relay.checkIn(ticket, 1, alice, 1, GATE_CLOSE, oldPermit);
         vm.prank(secondGate);
-        vm.expectRevert(SeatRelay.InvalidCheckInPermit.selector);
+        vm.expectRevert(SeatRelist.InvalidCheckInPermit.selector);
         relay.checkIn(ticket, 2, carol, 1, GATE_CLOSE, permit);
         vm.prank(gate);
-        vm.expectRevert(SeatRelay.InvalidCheckInPermit.selector);
+        vm.expectRevert(SeatRelist.InvalidCheckInPermit.selector);
         relay.checkIn(ticket, 2, carol, 1, GATE_CLOSE, otherPermit);
 
         vm.prank(organizer);
         relay.setGate(gate, false);
         vm.prank(gate);
-        vm.expectRevert(SeatRelay.Unauthorized.selector);
+        vm.expectRevert(SeatRelist.Unauthorized.selector);
         relay.checkIn(ticket, 2, carol, 1, GATE_CLOSE, permit);
         vm.prank(organizer);
         relay.setGate(gate, true);
         vm.prank(gate);
-        vm.expectRevert(SeatRelay.InvalidCheckInPermit.selector);
+        vm.expectRevert(SeatRelist.InvalidCheckInPermit.selector);
         relay.checkIn(ticket, 2, carol, 1, GATE_CLOSE, permit);
 
         bytes memory fresh = _permit(relay, ticket, 2, carol, gate, 3, GATE_CLOSE, carolKey);
         vm.prank(gate);
         relay.checkIn(ticket, 2, carol, 3, GATE_CLOSE, fresh);
         vm.prank(gate);
-        vm.expectRevert(SeatRelay.AlreadyCheckedIn.selector);
+        vm.expectRevert(SeatRelist.AlreadyCheckedIn.selector);
         relay.checkIn(ticket, 2, carol, 3, GATE_CLOSE, fresh);
     }
 
@@ -278,17 +278,17 @@ contract SeatRelayTest is Test {
         }
     }
 
-    function _deploy() private returns (SeatRelay) {
-        SeatRelay.EventConfig memory config = SeatRelay.EventConfig(
+    function _deploy() private returns (SeatRelist) {
+        SeatRelist.EventConfig memory config = SeatRelist.EventConfig(
             address(token), organizer, treasury, queue, SALE_CLOSE, RESALE_CLOSE, GATE_OPEN, GATE_CLOSE, 60
         );
-        SeatRelay.TierConfig[] memory categories = new SeatRelay.TierConfig[](2);
-        categories[0] = SeatRelay.TierConfig(PRICE, 1);
-        categories[1] = SeatRelay.TierConfig(3_000_000, 2);
+        SeatRelist.TierConfig[] memory categories = new SeatRelist.TierConfig[](2);
+        categories[0] = SeatRelist.TierConfig(PRICE, 1);
+        categories[1] = SeatRelist.TierConfig(3_000_000, 2);
         address[] memory gates = new address[](2);
         gates[0] = gate;
         gates[1] = secondGate;
-        return new SeatRelay(config, categories, gates);
+        return new SeatRelist(config, categories, gates);
     }
 
     function _buy(address buyer, uint256 tier, bytes32 id) private returns (uint256 ticket) {
@@ -310,7 +310,7 @@ contract SeatRelayTest is Test {
     }
 
     function _permit(
-        SeatRelay eventContract,
+        SeatRelist eventContract,
         uint256 ticket,
         uint64 version,
         address holder,

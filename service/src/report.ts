@@ -1,6 +1,6 @@
 import { erc20Abi, formatUnits, parseEventLogs, type Address, type Hash } from "viem";
 import { address, contract, sameAddress, uint, type ChainClient, type Deployment } from "./chain.js";
-import { seatRelayAbi } from "./generated/seatRelay.js";
+import { seatRelistAbi } from "./generated/seatRelist.js";
 import type { Store } from "./store.js";
 
 export interface PaymentRow {
@@ -21,7 +21,7 @@ export async function inspectReceipt(client: ChainClient, deployment: Deployment
   const receipt = await client.getTransactionReceipt({ hash });
   if (receipt.status !== "success") throw new Error(`Transaction ${hash} did not succeed`);
   const seatLogs = parseEventLogs({
-    abi: seatRelayAbi,
+    abi: seatRelistAbi,
     logs: receipt.logs.filter((log) => sameAddress(log.address, deployment.address)),
   });
   const tokenLogs = parseEventLogs({

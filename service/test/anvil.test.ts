@@ -10,7 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createTestClient, decodeFunctionData, encodeFunctionData, hashMessage, http, parseTransaction, type Abi, type Hex } from "viem";
 import { mnemonicToAccount } from "viem/accounts";
 import { address, contract, publicClient } from "../src/chain.js";
-import { seatRelayAbi } from "../src/generated/seatRelay.js";
+import { seatRelistAbi } from "../src/generated/seatRelist.js";
 import { Projection } from "../src/projection.js";
 import { buildReport } from "../src/report.js";
 import { Store } from "../src/store.js";
@@ -26,20 +26,20 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
   assert(bound && typeof bound !== "string");
   await new Promise<void>((resolve) => socket.close(() => resolve()));
 
-  const path = await mkdtemp(join(tmpdir(), "seatrelay-local-test-"));
+  const path = await mkdtemp(join(tmpdir(), "seatrelist-local-test-"));
   const anvil = spawn("anvil", ["--port", String(bound.port), "--hardfork", "shanghai", "--silent"], {
     windowsHide: true, stdio: "ignore",
   });
   let spawnError: Error | undefined;
   anvil.on("error", (error) => { spawnError = error; });
-  const oldRpc = process.env.SEATRELAY_RPC;
-  process.env.SEATRELAY_RPC = `http://127.0.0.1:${bound.port}`;
+  const oldRpc = process.env.SEATRELIST_RPC;
+  process.env.SEATRELIST_RPC = `http://127.0.0.1:${bound.port}`;
   let store: Store | undefined;
   try {
     const client = publicClient(31337);
     for (let attempt = 0; ; attempt++) {
       if (spawnError) throw spawnError;
-      const response = await fetch(process.env.SEATRELAY_RPC, {
+      const response = await fetch(process.env.SEATRELIST_RPC, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: '{"jsonrpc":"2.0","method":"eth_chainId","id":1,"params":[]}', signal: AbortSignal.timeout(500),
       }).catch(() => null);
@@ -85,11 +85,11 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     await approveUSD8(client, seller, deployment, 2_000_000n);
     const purchaseId = hashMessage("purchase");
     await write(client, seller, {
-      to: deployment.address, data: encodeFunctionData({ abi: seatRelayAbi, functionName: "buyPrimary", args: [1n, purchaseId] }),
+      to: deployment.address, data: encodeFunctionData({ abi: seatRelistAbi, functionName: "buyPrimary", args: [1n, purchaseId] }),
     });
     const outdated = await signCheckIn(client, deployment, seller, gate.address, 1n);
     await write(client, seller, {
-      to: deployment.address, data: encodeFunctionData({ abi: seatRelayAbi, functionName: "listForResale", args: [1n] }),
+      to: deployment.address, data: encodeFunctionData({ abi: seatRelistAbi, functionName: "listForResale", args: [1n] }),
     });
     assert.equal(await worker.tick(), "submitted");
     assert.equal(store.nextJob()?.hash, recorded[0]);
@@ -113,7 +113,7 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
 
     await approveUSD8(client, buyer, deployment, 2_000_000n);
     await write(client, buyer, {
-      to: deployment.address, data: encodeFunctionData({ abi: seatRelayAbi, functionName: "acceptOffer", args: [1n, 2n] }),
+      to: deployment.address, data: encodeFunctionData({ abi: seatRelistAbi, functionName: "acceptOffer", args: [1n, 2n] }),
     });
     const opens = await client.readContract({ ...target, functionName: "checkInOpen" });
     await control.setNextBlockTimestamp({ timestamp: opens });
@@ -142,17 +142,17 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     store.enqueue(recovery.address, "1", buyer.address, recovery.deployBlock);
     await approveUSD8(client, seller, recovery, 2_000_000n);
     await write(client, seller, { to: recovery.address, data: encodeFunctionData({
-      abi: seatRelayAbi, functionName: "buyPrimary", args: [1n, hashMessage("recovery-purchase")],
+      abi: seatRelistAbi, functionName: "buyPrimary", args: [1n, hashMessage("recovery-purchase")],
     }) });
     await write(client, seller, { to: recovery.address, data: encodeFunctionData({
-      abi: seatRelayAbi, functionName: "listForResale", args: [1n],
+      abi: seatRelistAbi, functionName: "listForResale", args: [1n],
     }) });
     assert.equal(await recoveringWorker.tick(), "submitted");
     const job = store.nextJob(recovery.address);
     assert.ok(job);
     const transaction = parseTransaction(job.raw);
     assert.ok(transaction.data);
-    const reserve = decodeFunctionData({ abi: seatRelayAbi, data: transaction.data });
+    const reserve = decodeFunctionData({ abi: seatRelistAbi, data: transaction.data });
     assert.equal(reserve.functionName, "reserveOffer");
     const restoredWorker = new Worker(client, store, [recovery], recoveryOptions, operator);
     await assert.rejects(restoredWorker.releaseExpired(recovery), /original reservation deadline/);
@@ -167,7 +167,7 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     assert.equal(await restoredWorker.tick(), "submitted");
   } finally {
     store?.close();
-    if (oldRpc === undefined) delete process.env.SEATRELAY_RPC; else process.env.SEATRELAY_RPC = oldRpc;
+    if (oldRpc === undefined) delete process.env.SEATRELIST_RPC; else process.env.SEATRELIST_RPC = oldRpc;
     if (anvil.pid && anvil.exitCode === null) {
       const closed = once(anvil, "exit");
       anvil.kill();

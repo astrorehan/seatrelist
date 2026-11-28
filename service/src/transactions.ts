@@ -4,16 +4,17 @@ import {
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { AEVUM_CHAIN_ID, TUSD8, address, contract, eventDetails, sameAddress, walletClient, type ChainClient, type Deployment, type EventDetails } from "./chain.js";
-import { seatRelayAbi, seatRelayBytecode } from "./generated/seatRelay.js";
+import { seatRelistAbi, seatRelistBytecode } from "./generated/seatRelist.js";
+import { setting } from "./config.js";
 
-export function accountFrom(name: string): LocalAccount {
-  const value = process.env[name];
+export function accountFrom(name: `SEATRELIST_${string}`): LocalAccount {
+  const value = setting(name);
   if (!value || !isHex(value) || value.length !== 66) throw new Error(`Set ${name} to a dedicated test wallet key`);
   return privateKeyToAccount(value);
 }
 
 export function assertWritableChain(chainId: number) {
-  if (![AEVUM_CHAIN_ID, 31337, 440050].includes(chainId)) throw new Error("SeatRelay only submits to Aevum or local development chains");
+  if (![AEVUM_CHAIN_ID, 31337, 440050].includes(chainId)) throw new Error("SeatRelist only submits to Aevum or local development chains");
 }
 
 export async function write(
@@ -73,7 +74,7 @@ export function parseEventSetup(value: Record<string, unknown>, paymentToken = v
 export async function prepareDeployment(client: ChainClient, organizer: Address, setup: EventSetup) {
   if (client.chain.id === AEVUM_CHAIN_ID && !sameAddress(setup.token, TUSD8)) throw new Error("Use official Aevum tUSD8");
   const decimals = await client.readContract({ address: setup.token, abi: erc20Abi, functionName: "decimals" });
-  if (decimals !== 6) throw new Error("SeatRelay expects a six-decimal ERC-20");
+  if (decimals !== 6) throw new Error("SeatRelist expects a six-decimal ERC-20");
   const now = (await client.getBlock()).timestamp;
   const saleClose = now + BigInt(setup.saleSeconds);
   const resaleClose = now + BigInt(setup.resaleSeconds);
@@ -88,9 +89,9 @@ export async function prepareDeployment(client: ChainClient, organizer: Address,
     return { price: parseUnits(category.price, 6), capacity: category.capacity };
   });
   const constructorArgs = [config, tiers, setup.gates] as const;
-  const constructor = seatRelayAbi.find((item) => item.type === "constructor")!;
+  const constructor = seatRelistAbi.find((item) => item.type === "constructor")!;
   const constructorData = encodeAbiParameters(constructor.inputs, constructorArgs);
-  const data = encodeDeployData({ abi: seatRelayAbi, bytecode: seatRelayBytecode, args: constructorArgs });
+  const data = encodeDeployData({ abi: seatRelistAbi, bytecode: seatRelistBytecode, args: constructorArgs });
   return { data, constructorArgs, constructorData };
 }
 
@@ -144,13 +145,14 @@ export async function prepareCheckIn(
   client: ChainClient, event: Deployment, holder: Address, gate: Address, ticketId: bigint,
 ) {
   const target = contract(event);
-  const [ticket, [gateEpoch, enabled], open, close, block, cancelled] = await Promise.all([
+  const [ticket, [gateEpoch, enabled], open, close, block, cancelled, [, name, version]] = await Promise.all([
     client.readContract({ ...target, functionName: "getTicket", args: [ticketId] }),
     client.readContract({ ...target, functionName: "gates", args: [gate] }),
     client.readContract({ ...target, functionName: "checkInOpen" }),
     client.readContract({ ...target, functionName: "checkInClose" }),
     client.getBlock(),
     event.version === 2 ? client.readContract({ ...target, functionName: "cancelled" }) : false,
+    client.readContract({ ...target, functionName: "eip712Domain" }),
   ]);
   if (cancelled) throw new Error("This event was cancelled");
   if (!enabled || ticket.checkedIn || !sameAddress(ticket.holder, holder)) {
@@ -160,7 +162,7 @@ export async function prepareCheckIn(
   const deadline = start + 120n < close ? start + 120n : close;
   if (deadline <= block.timestamp) throw new Error("Check-in window is closed");
   return {
-    domain: { name: "SeatRelay", version: "1", chainId: event.chainId, verifyingContract: event.address },
+    domain: { name, version, chainId: event.chainId, verifyingContract: event.address },
     types: checkInTypes,
     primaryType: "CheckIn" as const,
     message: { ticketId, ownershipVersion: ticket.ownershipVersion, holder, gate, gateEpoch, deadline },
@@ -185,7 +187,7 @@ export async function checkIn(client: ChainClient, event: Deployment, gate: Loca
   await client.simulateContract({ ...contract(event), account: gate.address, functionName: "checkIn", args });
   return write(client, gate, {
     to: event.address,
-    data: encodeFunctionData({ abi: seatRelayAbi, functionName: "checkIn", args }),
+    data: encodeFunctionData({ abi: seatRelistAbi, functionName: "checkIn", args }),
   });
 }
 

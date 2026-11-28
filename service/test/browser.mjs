@@ -1,3 +1,4 @@
+import { setting } from "../../dist/service/src/config.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -10,7 +11,7 @@ import { createTestClient, decodeFunctionData, encodeFunctionData, erc20Abi, htt
 import { mnemonicToAccount } from "viem/accounts";
 import { api } from "../../dist/service/src/api.js";
 import { address, contract, eventState, json, loadDeployments, publicClient, TUSD8, walletClient } from "../../dist/service/src/chain.js";
-import { seatRelayAbi, seatRelayBytecode } from "../../dist/service/src/generated/seatRelay.js";
+import { seatRelistAbi, seatRelistBytecode } from "../../dist/service/src/generated/seatRelist.js";
 import { Push } from "../../dist/service/src/push.js";
 import { Relay } from "../../dist/service/src/relay.js";
 import { buildReport } from "../../dist/service/src/report.js";
@@ -18,7 +19,7 @@ import { Store } from "../../dist/service/src/store.js";
 import { accountFrom, deployEvent, transferUSD8, write } from "../../dist/service/src/transactions.js";
 import { Worker } from "../../dist/service/src/worker.js";
 
-const live = process.env.SEATRELAY_BROWSER_CHAIN === "44005";
+const live = setting("SEATRELIST_BROWSER_CHAIN") === "44005";
 const roleKeys = ["DEPLOYER", "SELLER", "EXPIRED_BUYER", "BUYER", "OPERATOR", "GATE", "BACKUP_GATE", "RELAYER"];
 const price = 1_000_000n;
 
@@ -49,7 +50,7 @@ async function walletPage(browser, client, account, origin) {
   const calls = new Map();
   let chainId = 1;
   const afterSend = new Map();
-  await context.exposeBinding("seatRelayTestWallet", async ({ frame }, { method, params }) => {
+  await context.exposeBinding("seatRelistTestWallet", async ({ frame }, { method, params }) => {
     if (new URL(frame.url()).origin !== origin) throw new Error("Invalid test wallet origin");
     switch (method) {
       case "eth_accounts":
@@ -73,7 +74,7 @@ async function walletPage(browser, client, account, origin) {
         assert.equal(from.toLowerCase(), account.address.toLowerCase());
         const hash = await walletClient(client.chain.id, account).sendTransaction({ type: "legacy", to, data, value: BigInt(value) });
         const operation = to === undefined ? "deploy" : (() => {
-          try { return decodeFunctionData({ abi: seatRelayAbi, data }).functionName; } catch { return "approve"; }
+          try { return decodeFunctionData({ abi: seatRelistAbi, data }).functionName; } catch { return "approve"; }
         })();
         if (!calls.has(operation)) calls.set(operation, []);
         calls.get(operation).push(hash);
@@ -90,7 +91,7 @@ async function walletPage(browser, client, account, origin) {
   await context.addInitScript(() => {
     window.ethereum = {
       isMetaMask: true,
-      request: (payload) => window.seatRelayTestWallet(payload),
+      request: (payload) => window.seatRelistTestWallet(payload),
       on() {},
     };
   });
@@ -113,7 +114,7 @@ async function verifyBrowserPush({ context, page }, origin, event) {
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   const worker = await until(() => context.serviceWorkers().find((candidate) => candidate.url() === origin + "/sw.js"),
     "Browser service worker did not register", 6_000);
-  const tag = "seatrelay-browser-test";
+  const tag = "seatrelist-browser-test";
   const notification = await worker.evaluate((offer) => {
     let requested;
     const original = self.registration.showNotification;
@@ -180,7 +181,7 @@ async function fromPage(origin, user, path, method, body) {
   return request(path, method, body, session.token);
 }
 
-test(`SeatRelay browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { timeout: live ? 360_000 : 130_000 }, async () => {
+test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { timeout: live ? 360_000 : 130_000 }, async () => {
   let dev;
   let store;
   let server;
@@ -193,14 +194,14 @@ test(`SeatRelay browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { tim
     const chainId = live ? 44005 : 31337;
     if (!live) {
       dev = await localChain();
-      process.env.SEATRELAY_RPC = dev.url;
+      process.env.SEATRELIST_RPC = dev.url;
       await until(() => fetch(dev.url, { method: "POST", body: '{"jsonrpc":"2.0","method":"eth_chainId","id":1,"params":[]}' })
         .then((res) => res.ok).catch(() => false), "Anvil did not start", 10_000);
     }
     const client = publicClient(chainId);
     const control = live ? null : createTestClient({ chain: client.chain, transport: http(), mode: "anvil" });
     const [organizer, seller, first, buyer, operator, gate, gateTwo, sponsor] = live
-      ? roleKeys.map((role) => accountFrom(`SEATRELAY_${role}_KEY`))
+      ? roleKeys.map((role) => accountFrom(`SEATRELIST_${role}_KEY`))
       : roleKeys.map((_, addressIndex) => mnemonicToAccount("test test test test test test test test test test test junk", { addressIndex }));
     let token = TUSD8;
     if (live) {
@@ -273,7 +274,7 @@ test(`SeatRelay browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { tim
       await page.getByRole("button", { name: "Open organizer tools" }).click();
       await page.locator("#admin-create").waitFor({ state: "visible" });
       await page.locator("#new-name").fill(name);
-      await page.locator("#new-venue").fill("SeatRelay workshop");
+      await page.locator("#new-venue").fill("SeatRelist workshop");
       await page.locator("#new-operator").fill(operator.address);
       await page.locator("#new-gates").fill(gate.address + "\n" + gateTwo.address);
       await page.locator("#new-categories").fill("General,1,1\nSupporter,1,2");
@@ -291,7 +292,7 @@ test(`SeatRelay browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { tim
       return newEvent;
     }
 
-    const event = await createEvent("SeatRelay Product Flow", live ? 140 : 280);
+    const event = await createEvent("SeatRelist Product Flow", live ? 140 : 280);
     inspectFailure = async () => {
       const [offer, active] = await client.readContract({ ...contract(event), functionName: "getOffer", args: [1n] });
       return {
@@ -419,7 +420,7 @@ test(`SeatRelay browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { tim
     assert.equal(report.evidence.flatMap(({ checkIns }) => checkIns).length, 1);
     assert.equal(address((await client.getTransaction({ hash: report.payments.find(({ kind }) => kind === "resale").hash })).from), sponsor.address);
 
-    const cancelled = await createEvent("SeatRelay Refund Flow", 240);
+    const cancelled = await createEvent("SeatRelist Refund Flow", 240);
     await sellerUI.page.goto(app(cancelled));
     sellerUI.changeNetworkAfter("approve");
     await sellerUI.page.getByRole("button", { name: "Buy ticket" }).click();
@@ -449,10 +450,11 @@ test(`SeatRelay browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { tim
         gateMs, nextOfferAfterExpirySeconds: Number(nextBlock.timestamp - BigInt(expired.offers[0].expiresAt)),
         secondOfferToResaleSeconds: Number(resaleBlock.timestamp - nextBlock.timestamp),
       },
-      build: { compiler: "0.8.28", evm: "shanghai", optimizerRuns: 200, creationBytecodeHash: keccak256(seatRelayBytecode) },
+      build: { compiler: "0.8.28", evm: "shanghai", optimizerRuns: 200, creationBytecodeHash: keccak256(seatRelistBytecode) },
     };
-    if (live && process.env.SEATRELAY_BROWSER_PROOF) {
-      await writeFile(process.env.SEATRELAY_BROWSER_PROOF, JSON.stringify(JSON.parse(json(proof)), null, 2) + "\n", "utf8");
+    const proofPath = setting("SEATRELIST_BROWSER_PROOF");
+    if (live && proofPath) {
+      await writeFile(proofPath, JSON.stringify(JSON.parse(json(proof)), null, 2) + "\n", "utf8");
     }
     console.log(`Verified 1 tUSD8 sponsored resale, one gate admission and 1 tUSD8 refund on chain ${chainId}.`);
   } catch (error) {

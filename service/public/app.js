@@ -1,5 +1,5 @@
 import {
-  finishOperation, operationKey, pendingOperations, readOperation, saveOperation,
+  finishOperation, isOperationKey, operationKey, pendingOperations, readOperation, saveOperation,
   waitForTransaction, withOperationLock, PendingTransaction, RevertedTransaction,
 } from "/checkout.js";
 import { organizerActions } from "/organizer.js";
@@ -735,6 +735,7 @@ async function loadMyTickets() {
   }
 }
 
+// Keep saved permits available across an app update, including at an offline gate.
 const permitKey = () => `seatrelay:gate-permit:${catalog.chain.id}/${eventSelect.value}`;
 
 function readPermit(value) {
@@ -1152,7 +1153,7 @@ for (const status of ["online", "offline"]) window.addEventListener(status, () =
   if (navigator.onLine) navigate(view);
 });
 window.addEventListener("storage", (event) => {
-  if (event.key?.startsWith("seatrelay:transaction:")) showPendingOperations();
+  if (isOperationKey(event.key)) showPendingOperations();
 });
 
 setInterval(async () => {

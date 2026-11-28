@@ -1,3 +1,4 @@
+import { setting } from "./config.js";
 import * as webPush from "web-push";
 import { keccak256, stringToHex } from "viem";
 import { Projection } from "./projection.js";
@@ -33,7 +34,7 @@ export class Push {
     this.publicKey = keys.publicKey;
     this.options = {
       timeout: 3_000, TTL: 60, urgency: "high",
-      vapidDetails: { ...keys, subject: process.env.SEATRELAY_PUSH_SUBJECT ?? `https://${origin.host}` },
+      vapidDetails: { ...keys, subject: setting("SEATRELIST_PUSH_SUBJECT") ?? `https://${origin.host}` },
     };
   }
 

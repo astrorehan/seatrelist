@@ -6,7 +6,7 @@ import {
 } from "viem";
 import { api } from "./api.js";
 import { contract, json, sameAddress, type ChainClient, type Deployment } from "./chain.js";
-import { seatRelayAbi } from "./generated/seatRelay.js";
+import { seatRelistAbi } from "./generated/seatRelist.js";
 import type { QueueStatus } from "./projection.js";
 import { buildReport } from "./report.js";
 import { Store } from "./store.js";
@@ -105,16 +105,17 @@ export async function runDemo(
     });
 
     await approveUSD8(client, wallets.seller, deployment, tier.price);
+    // Derive the same purchase ID when resuming a demo started before the rebrand.
     const purchaseId = keccak256(toHex(`seatrelay-demo-primary:${deployment.address}`));
     const primary = await write(client, wallets.seller, {
-      to: deployment.address, data: encodeFunctionData({ abi: seatRelayAbi, functionName: "buyPrimary", args: [1n, purchaseId] }),
+      to: deployment.address, data: encodeFunctionData({ abi: seatRelistAbi, functionName: "buyPrimary", args: [1n, purchaseId] }),
     });
     const ticketId = await client.readContract({
       ...target, functionName: "primaryPurchaseTicket", args: [wallets.seller.address, purchaseId],
     });
     const originalPermit = await signCheckIn(client, deployment, wallets.seller, wallets.gate.address, ticketId);
     const listing = await write(client, wallets.seller, {
-      to: deployment.address, data: encodeFunctionData({ abi: seatRelayAbi, functionName: "listForResale", args: [ticketId] }),
+      to: deployment.address, data: encodeFunctionData({ abi: seatRelistAbi, functionName: "listForResale", args: [ticketId] }),
     });
     await approveUSD8(client, wallets.buyer, deployment, tier.price);
     console.log(`Primary sale ${primary.transactionHash}, listing ${listing.transactionHash}`);
