@@ -1,0 +1,161 @@
+param(
+    [ValidateSet('addresses', 'demo', 'showcase', 'service', 'admin', 'product-test')]
+    [string] $Action = 'addresses',
+    [string] $ProofPath = 'data/demo-proof.json',
+    [string] $EventName,
+    [ValidateSet('gate-role', 'queue-operator')]
+    [string] $AdminCommand,
+    [string] $EventAddress,
+    [string] $RoleAddress,
+    [ValidateSet('enable', 'disable')]
+    [string] $GateAction
+)
+
+$ErrorActionPreference = 'Stop'
+if ($Action -eq 'product-test' -and -not $PSBoundParameters.ContainsKey('ProofPath')) {
+    $ProofPath = 'data/product-proof.json'
+}
+Add-Type -AssemblyName System.Security
+$seatWalletDir = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'SeatRelay\aevum-testnet'
+$seatCast = (Get-Command cast.exe -ErrorAction Stop).Source
+$seatScope = [System.Security.Cryptography.DataProtectionScope]::CurrentUser
+$seatRoles = [ordered]@{
+    'deployer' = 'SEATRELAY_DEPLOYER_KEY'
+    'seller' = 'SEATRELAY_SELLER_KEY'
+    'expired-buyer' = 'SEATRELAY_EXPIRED_BUYER_KEY'
+    'buyer' = 'SEATRELAY_BUYER_KEY'
+    'operator' = 'SEATRELAY_OPERATOR_KEY'
+    'gate' = 'SEATRELAY_GATE_KEY'
+    'backup-gate' = 'SEATRELAY_BACKUP_GATE_KEY'
+    'relayer' = 'SEATRELAY_RELAYER_KEY'
+}
+
+function Invoke-SeatWalletCast([string] $command, [string] $password, [string] $passwordVariable) {
+    $seatProcessInfo = [System.Diagnostics.ProcessStartInfo]::new()
+    $seatProcessInfo.FileName = $seatCast
+    $seatProcessInfo.Arguments = $command
+    $seatProcessInfo.UseShellExecute = $false
+    $seatProcessInfo.CreateNoWindow = $true
+    $seatProcessInfo.RedirectStandardOutput = $true
+    $seatProcessInfo.RedirectStandardError = $true
+    $seatProcessInfo.RedirectStandardInput = $true
+    $seatProcessInfo.EnvironmentVariables[$passwordVariable] = $password
+    $seatProcess = [System.Diagnostics.Process]::Start($seatProcessInfo)
+    try {
+        $seatProcess.StandardInput.Close()
+        $seatStdout = $seatProcess.StandardOutput.ReadToEndAsync()
+        $seatStderr = $seatProcess.StandardError.ReadToEndAsync()
+        if (-not $seatProcess.WaitForExit(20000)) {
+            $seatProcess.Kill()
+            throw 'Cast wallet command timed out.'
+        }
+        if ($seatProcess.ExitCode -ne 0) {
+            throw "Cast wallet command failed ($($seatProcess.ExitCode)). Check the encrypted keystore and DPAPI files."
+        }
+        return $seatStdout.GetAwaiter().GetResult()
+    } finally {
+        $seatProcessInfo.EnvironmentVariables.Remove($passwordVariable)
+        $seatProcess.Dispose()
+    }
+}
+
+function Read-SeatWallet([string] $role, [bool] $requireKey) {
+    $seatKeyStore = Join-Path $seatWalletDir "$role.json"
+    $seatPasswordFile = Join-Path $seatWalletDir "$role-password.dpapi"
+    $seatHasKey = Test-Path -LiteralPath $seatKeyStore -PathType Leaf
+    if (-not (Test-Path -LiteralPath $seatPasswordFile -PathType Leaf)) {
+        if ($seatHasKey -or $role -eq 'deployer') { throw "Missing DPAPI password for $role." }
+        $seatRandom = New-Object byte[] 32
+        $seatRng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+        try { $seatRng.GetBytes($seatRandom) } finally { $seatRng.Dispose() }
+        $seatBytes = [System.Text.Encoding]::UTF8.GetBytes([Convert]::ToBase64String($seatRandom))
+        try {
+            $seatProtected = [System.Security.Cryptography.ProtectedData]::Protect($seatBytes, $null, $seatScope)
+            $seatFile = [System.IO.File]::Open($seatPasswordFile, [System.IO.FileMode]::CreateNew)
+            try { $seatFile.Write($seatProtected, 0, $seatProtected.Length) } finally { $seatFile.Dispose() }
+        } finally {
+            [Array]::Clear($seatRandom, 0, $seatRandom.Length)
+            [Array]::Clear($seatBytes, 0, $seatBytes.Length)
+        }
+    }
+
+    if (-not $seatHasKey -and $role -eq 'deployer') { throw 'Existing deployer keystore is missing.' }
+    $seatBytes = [System.Security.Cryptography.ProtectedData]::Unprotect(
+        [System.IO.File]::ReadAllBytes($seatPasswordFile), $null, $seatScope
+    )
+    try {
+        $seatPassword = [System.Text.Encoding]::UTF8.GetString($seatBytes)
+        if (-not $seatHasKey) {
+            $null = Invoke-SeatWalletCast "wallet new --color never `"$seatWalletDir`" $role.json" $seatPassword 'CAST_PASSWORD'
+        }
+        $seatMetadata = Get-Content -Raw -Encoding UTF8 -LiteralPath $seatKeyStore | ConvertFrom-Json
+        if ($seatMetadata.version -ne 3 -or -not $seatMetadata.crypto.ciphertext) {
+            throw "Invalid encrypted keystore for $role."
+        }
+        if (-not $requireKey -and $seatMetadata.address -match '^(0x)?[a-fA-F0-9]{40}$') {
+            return '0x' + ($seatMetadata.address -replace '^0x', '')
+        }
+        $seatOutput = Invoke-SeatWalletCast "wallet decrypt-keystore --color never --keystore-dir `"$seatWalletDir`" $role.json" $seatPassword 'CAST_UNSAFE_PASSWORD'
+        $seatPrivateKey = [regex]::Match($seatOutput, '(?i)(?:0x)?[\da-f]{64}(?![\da-f])')
+        if (-not $seatPrivateKey.Success) { throw "Cast did not return a key for $role." }
+        $seatKey = '0x' + ($seatPrivateKey.Value -replace '^0x', '')
+        if ($requireKey) { return $seatKey }
+
+        $seatPrevious = [Environment]::GetEnvironmentVariable('SEATRELAY_ADDRESS_KEY', 'Process')
+        try {
+            [Environment]::SetEnvironmentVariable('SEATRELAY_ADDRESS_KEY', $seatKey, 'Process')
+            $seatPublic = & node -e "import('viem/accounts').then(({privateKeyToAccount}) => console.log(privateKeyToAccount(process.env.SEATRELAY_ADDRESS_KEY).address))"
+            if ($LASTEXITCODE -ne 0 -or $seatPublic -notmatch '^0x[a-fA-F0-9]{40}$') { throw "Could not derive $role address." }
+            return $seatPublic
+        } finally {
+            [Environment]::SetEnvironmentVariable('SEATRELAY_ADDRESS_KEY', $seatPrevious, 'Process')
+        }
+    } finally {
+        [Array]::Clear($seatBytes, 0, $seatBytes.Length)
+        $seatPassword = $null
+    }
+}
+
+if (-not (Test-Path -LiteralPath $seatWalletDir -PathType Container)) { throw 'Encrypted deployer directory is missing.' }
+if ($Action -eq 'addresses') {
+    foreach ($seatRole in $seatRoles.Keys) { "$seatRole $(Read-SeatWallet $seatRole $false)" }
+    exit 0
+}
+
+$seatSavedEnvironment = @{}
+try {
+    $seatUseRoles = switch ($Action) {
+        'service' { @('operator', 'relayer') }
+        'admin' { @('deployer') }
+        'product-test' { $seatRoles.Keys }
+        'showcase' { $seatRoles.Keys | Where-Object { $_ -ne 'relayer' } }
+        'demo' { $seatRoles.Keys | Where-Object { $_ -ne 'relayer' } }
+        default { $seatRoles.Keys }
+    }
+    foreach ($seatRole in $seatUseRoles) {
+        $seatVariable = $seatRoles[$seatRole]
+        $seatSavedEnvironment[$seatVariable] = [Environment]::GetEnvironmentVariable($seatVariable, 'Process')
+        [Environment]::SetEnvironmentVariable($seatVariable, (Read-SeatWallet $seatRole $true), 'Process')
+    }
+    if ($Action -eq 'service') {
+        & node dist/service/src/main.js
+    } elseif ($Action -eq 'product-test') {
+        $seatSavedEnvironment['SEATRELAY_BROWSER_CHAIN'] = [Environment]::GetEnvironmentVariable('SEATRELAY_BROWSER_CHAIN', 'Process')
+        $seatSavedEnvironment['SEATRELAY_BROWSER_PROOF'] = [Environment]::GetEnvironmentVariable('SEATRELAY_BROWSER_PROOF', 'Process')
+        [Environment]::SetEnvironmentVariable('SEATRELAY_BROWSER_CHAIN', '44005', 'Process')
+        [Environment]::SetEnvironmentVariable('SEATRELAY_BROWSER_PROOF', $ProofPath, 'Process')
+        & node --test service/test/browser.mjs
+    } elseif ($Action -eq 'admin') {
+        & node dist/service/src/cli.js $AdminCommand $EventAddress $RoleAddress $GateAction
+    } elseif ($Action -eq 'showcase') {
+        & node dist/service/src/cli.js showcase $EventName
+    } else {
+        & node dist/service/src/cli.js demo $ProofPath $EventName
+    }
+    $seatExit = $LASTEXITCODE
+} finally {
+    foreach ($seatVariable in $seatSavedEnvironment.Keys) {
+        [Environment]::SetEnvironmentVariable($seatVariable, $seatSavedEnvironment[$seatVariable], 'Process')
+    }
+}
+exit $seatExit

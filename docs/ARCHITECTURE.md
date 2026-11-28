@@ -1,0 +1,79 @@
+# SeatRelay architecture
+
+SeatRelay assigns a sold-out category's listed tickets to eligible wallet holders in waitlist order. A resale settles the original category price and transfers admission in one transaction. The gate verifies a permit from the current holder and records one check-in.
+
+## Components and sources of truth
+
+| Component | Responsibility |
+| --- | --- |
+| Solidity event contract | One deployment per event. Stores categories, price and capacity, treasury, sale and admission windows, current holders, listings, offers, gate roles, and check-ins. Version 2 also records cancellation and refunds. [Contract source](../contracts/src/SeatRelay.sol) |
+| TypeScript service | Registers deployments, manages Sign-In with Ethereum sessions, stores each event and category's queue in SQLite, indexes confirmed logs, and exposes status, reports, and organizer operations. [Integration API](API.md) |
+| Reservation worker | Allocates the next eligible wallet, simulates the reservation against live state, and journals signed transactions for recovery. The operator role can reserve offers. Attendees authorize their own payments. [Worker source](../service/src/worker.ts) |
+| Relayer | Optional version 2 service that pays gas to forward an attendee's signed authorization for one active resale. Use a separate funded signer from the queue operator. [Sponsored resale API](API.md#gas-sponsored-resale) |
+| Ticket desk and CLI | The browser app handles checkout, queue status, QR admission, and event operations. The CLI deploys events, runs the timed fixture, inspects receipts, exports reconciliation, and supports operator recovery. [Run instructions](../README.md#operate-or-integrate) |
+
+The contract is authoritative for payments, ownership, and admission. SQLite is authoritative for who enrolled and their order. An organizer can open a waitlist to the public or control it through invitations. FIFO applies to eligible enrolled wallets. An opaque attendee ID supplied during import can prevent enrollment under another wallet using the same ID. Keep the association between IDs and personal information in the organizer's own system. [Pilot operations](PILOT.md)
+
+## Ticket lifecycle
+
+```mermaid
+stateDiagram-v2
+    state "Held" as Held
+    state "Listed" as Listed
+    state "Reserved" as Reserved
+    state "Checked in" as Used
+    state "Refunded" as Refunded
+    [*] --> Held : Primary purchase
+    Held --> Listed : Holder lists ticket
+    Listed --> Reserved : Operator reserves for a buyer
+    Reserved --> Listed : Offer expires
+    Listed --> Held : Holder withdraws listing
+    Reserved --> Held : Payment settles and holder changes
+    Held --> Used : Gate submits a valid permit
+    Listed --> Used : Gate submits a valid permit after resale closes
+    Held --> Refunded : Current holder claims after cancellation
+    Listed --> Refunded : Current holder claims after cancellation
+    Reserved --> Refunded : Current holder claims after cancellation
+```
+
+The organizer configures the ERC-20 token, treasury, initial operator and gates, categories, and windows at deployment. Category IDs are assigned in order starting at 1. Prices, capacities, and maximum offer duration are positive. Timestamps are block time in Unix seconds. The ordering is `saleClose <= resaleClose <= checkInOpen < checkInClose`. Primary sales end at `saleClose` and resale operations end at `resaleClose`. Check-in includes `checkInOpen` and excludes `checkInClose`.
+
+| Operation | Rules |
+| --- | --- |
+| `buyPrimary(tierId, purchaseId)` | A buyer other than the treasury pays the exact category price from allowance to the treasury. The contract enforces available capacity and records the purchase ID per wallet for lookup and duplicate prevention. One successful transaction issues the ticket and records `PrimaryPurchased`. |
+| `listForResale(ticketId)` | The holder of an unused ticket can list after its category sells out and before resale closes. The holder keeps admission while the ticket is listed. Each listing receives a new ID. |
+| `reserveOffer(ticketId, listingId, lastOfferId, buyer, expiresAt)` | Only the queue operator can reserve. The expected listing and last offer IDs prevent stale transactions. Each ticket and each buyer per category can have at most one active offer. The buyer must differ from the holder. Expiry must be after the current block time and at or before both resale close and the configured duration limit. |
+| `withdrawListing(ticketId, listingId)` | The holder can withdraw a matching listing while resale is open and no offer is active. An offer expires at its deadline by block time. The next reservation can proceed without a separate expiry transaction. |
+| `acceptOffer(ticketId, offerId)` | The reserved buyer pays the original category price directly to the recorded holder from allowance. The contract clears the listing and offer, increments the ownership version, and emits `TicketResold`. A failed token transfer reverts the handoff. |
+| `acceptOfferWithAuthorization` | In version 2, the contract accepts an EIP-3009 authorization whose nonce binds chain ID, event, ticket, listing, offer, buyer, seller, and amount. It receives the exact payment as payee and forwards it to the seller in the same transaction. The authorization cannot outlive the offer. [EIP-3009](https://eips.ethereum.org/EIPS/eip-3009) |
+| `checkIn(ticketId, version, holder, gateEpoch, deadline, signature)` | An enabled gate submits the holder's permit during the admission window. The contract checks holder, version, gate epoch, deadline, and prior use before marking the ticket checked in. |
+| `cancelEvent()` and `claimRefund(ticketId)` | In version 2, the organizer can cancel before check-in opens. The treasury funds all outstanding ticket prices at cancellation. The current holder can claim the original price once after cancellation. [Cancellation runbook](PILOT.md#cancellation-and-reconciliation) |
+
+The contract uses `SafeERC20` and reentrancy guards for payments. Amounts are integers in token base units. On Aevum, **2 tUSD8** is **2,000,000** base units. The receipt reader matches transfers from the configured token to the contract's business events. It accounts separately for treasury primary sales, seller resale payouts, cancellation funding, and refunds. The sponsored path has two transfers in one receipt. [Recorded transactions](DEMO.md)
+
+### Gate permits
+
+The EIP-712 domain is `SeatRelay`, version `1`, and includes chain ID and event contract address. The holder signs `ticketId`, `ownershipVersion`, `holder`, `gate`, `gateEpoch`, and `deadline`. The gate address comes from the transaction sender and the deadline must be after block time and at or before `checkInClose`. Resale increments the ownership version. Organizer changes to gate access advance its epoch, invalidating prior permits. Use a current holder's EOA signature and wait for confirmed check-in before admission. [EIP-712](https://eips.ethereum.org/EIPS/eip-712) · [Door operations](PILOT.md#at-the-door)
+
+## Queue allocation and recovery
+
+1. The attendee proves wallet control with Sign-In with Ethereum. The service verifies a short-lived one-use challenge, origin, and chain and issues a session bound to the wallet. Join requests reuse an existing nonterminal entry. A participant can leave a waiting, restricted, or closed queue without an in-flight reservation. After expiry they can rejoin at the end of the queue while resale remains open. [EIP-4361](https://eips.ethereum.org/EIPS/eip-4361) · [Queue endpoints](API.md#wallet-sessions-and-waitlist)
+2. The projection reads listings in confirmed log order. The worker considers the earliest eligible entry in the same event and category, skipping the holder for their own listing. A skip for one listing preserves the holder's position for other listings. If the candidate already has a newer on-chain offer, the worker waits for the index before assigning that listing.
+3. The worker checks live contract state and simulates the reservation before signing a legacy transaction. It stores the intent, nonce, hash, and signed payload before broadcast and processes a pending reservation before sending a new one with that signer.
+4. After confirmation, the projection derives the offer from the log. At expiry it can offer the same listing to the next eligible wallet. A reservation that fails without a confirmed offer leaves the attendee eligible in their original order. The app displays the indexed block and can read live contract state at checkout.
+
+The service indexes from the deployment block over HTTPS in pages of at most 1,000 blocks. It records events and each page's block hash in SQLite together. In case of a block hash change it rewinds to the latest matching stored checkpoint or the start of the deployment, then rebuilds from canonical logs. Queue enrollment survives this rewind. After ambiguous broadcasts, the worker checks the journal and receipt and can resend the same signed transaction. An operator can recover an expired pending reservation with a same-nonce replacement. Run one service worker per database and operator wallet. [Indexer source](../service/src/indexer.ts) · [Worker recovery](PILOT.md#worker-recovery)
+
+## Build and verification
+
+The contract targets Solidity 0.8.28 and Shanghai. Foundry runs the contract tests with OpenZeppelin and forge-std. The service uses Node.js, pnpm, viem, and SQLite. The original deployments and version 2 rehearsal receipts use Aevum Testnet, chain ID `44005`, with tQDAY for gas and the official six-decimal tUSD8 token. Published manifests and receipt evidence are in `deployments/`. Use separate manifests for local and new testnet runs. [Foundry configuration](../foundry.toml) · [Aevum deployments](../deployments/aevum.json) · [Version 2 proof](../deployments/product-testnet.json)
+
+| Area | Acceptance checks |
+| --- | --- |
+| Primary sale | Capacity and windows hold under concurrent purchases. The contract sets the price, rejects insufficient allowance or balance, and prevents duplicate tickets for the same purchase ID. |
+| Listing and resale | Stale listings and offers, wrong buyers, active-offer withdrawal, and exact expiry boundaries are rejected. Repeated resales preserve the category price. A failed transfer preserves ownership and offer state. |
+| Gate and cancellation | Ownership version, gate, event, role epoch, deadline, and one-use checks hold even under competing calls. Version 2 requires full cancellation funding and allows only one refund to the current holder. |
+| Isolation and recovery | Events and categories maintain independent state. Verify queue order after duplicate joins, worker restart, ambiguous broadcasts, and orphaned logs. Exercise manual recovery with the original signer. |
+| Settlement evidence | Match successful on-chain event amounts and recipients to tUSD8 transfers. Exercise the official token on a fork and replay a full checkout and door flow on a clean local fixture. |
+
+The project includes Solidity unit, fuzz, and invariant tests, an official-token fork suite, TypeScript and Anvil integration tests, and a browser rehearsal. Use the README for commands and the pilot guide for venue and operator validation. [Local verification](../README.md#reproduce-and-test-locally) · [Pilot acceptance](PILOT.md#pilot-acceptance)

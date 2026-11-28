@@ -1,0 +1,33 @@
+# SeatRelay pilot operations
+
+Choose one organizer that already takes stablecoin payments and has a waitlist. Rehearse with test tokens using a test event with the same gate staffing and expected arrival pattern. The organizer owns the association between attendee IDs and wallets.
+
+## Configure the event
+
+1. Use Organizer with the organizer wallet. Set the treasury, queue operator, gate wallets, category prices, and capacities. Check the sale, resale, and gate windows in the new event. Change venue details in Organizer.
+2. Give the queue operator and gate wallets enough gas. Fund a separate relayer if the event offers sponsored resale. Run the service with one operator and persistent SQLite. Back up the SQLite database using its backup API or stop the service before copying it with its WAL. The manifest alone cannot restore the order of the waitlist.
+3. If the event is invitation-only, turn on that setting and import wallets in their intended order. To assign unique attendee IDs, import `wallet,reference` with opaque IDs from the organizer's system. Existing reservations stay valid through their normal deadline. Leave the category field on **Invite only** if participants should enter the queue themselves.
+4. Serve the app over HTTPS for venue devices. Open it on both gate devices ahead of time. Ask an opted-in attendee to verify that their browser receives a real offer notification while the page is closed. Opening the app and checking the waitlist remains available if the device declines notifications.
+
+## At the door
+
+- Match the selected event and gate wallet. Ask the current holder to select that gate and sign a short-lived QR. Use **Read QR image** or paste the permit if the camera is unavailable.
+- Admit when the app reports a confirmed check-in. Record the time from scan to confirmation. If a permit is rejected, refresh ticket state and ask the current holder for a new one. Escalate repeated failures to the organizer.
+- During an outage, save the scanned permit and pause entry. Switch to the backup hotspot or an enabled second gate. The backup gate needs its own permit from the holder. Resume verification as soon as the connection returns. Request a fresh QR if the saved one expired. Have two staff compare the queue and confirmed receipts before resuming admission at both doors.
+- Revoke a lost gate wallet in Organizer. An address that is re-enabled has a new epoch and requires fresh permits.
+
+## Worker recovery
+
+1. Check the Organizer screen for the indexed block, last issue, pending hash, nonce, and operator gas. Compare the pending hash with the explorer and check that the configured signer matches the event.
+2. If the normal service is unavailable, stop it and run `pnpm cli queue-once <event>` with the same database and operator wallet. The worker reconciles any outstanding journal entry before signing a new reservation.
+3. If the pending reservation remains stuck past its signed expiry, use `pnpm cli queue-recover <event>` with the original signer. The command attempts an equal-nonce transaction to that signer. Confirm the replacement on chain before relying on a new allocation. Restart the service and check the queue again. A transaction that already mined is reconciled by the worker.
+
+## Cancellation and reconciliation
+
+Before check-in opens, the treasury must cover the full outstanding ticket amount. If treasury and organizer are separate wallets, the treasury approves funding in Organizer first. The organizer signs **Cancel event**. Cancellation freezes sales and check-in and moves the refund reserve to the event contract. Current holders claim their ticket price from **My tickets**. A seller already paid at resale has transferred the refund right to the buyer. Agree with the organizer on the communication and claim process before inviting participants.
+
+Export the CSV after the last check-in or refund. Reconcile primary payments to the treasury, resale payouts to sellers, and cancellation funding and refunds separately. Record the chain, block, and time used for the export.
+
+## Pilot acceptance
+
+Track a sold-out listing, one expired offer, the next offer, and a confirmed resale. Record the time from expiry to reassignment, purchase to confirmed payout and ownership change, and QR scan to confirmed entry. Include a rejected old-owner permit and connectivity loss at one gate. Record interventions and any duplicate or unresolved admissions. Compare these with the organizer's last manual resale. Ask the organizer what amount they would pay per event and what integration they need to adopt it. Confirm the venue and organizer's agreement before scheduling a paid event.

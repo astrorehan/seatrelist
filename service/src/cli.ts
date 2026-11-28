@@ -1,0 +1,240 @@
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { dirname } from "node:path";
+import { encodeFunctionData, erc20Abi, hashMessage, isHash, parseEther, parseUnits, type LocalAccount } from "viem";
+import {
+  AEVUM_CHAIN_ID, TUSD8, address, assertChain, contract, json, loadDeployments, publicClient, sameAddress, uint,
+  type ChainClient, type Deployment,
+} from "./chain.js";
+import { runDemo } from "./demo.js";
+import { seatRelayAbi } from "./generated/seatRelay.js";
+import { syncEvent } from "./indexer.js";
+import { buildReport, inspectReceipt, reportCsv } from "./report.js";
+import { Store } from "./store.js";
+import { accountFrom, checkIn, deployEvent, parseEventSetup, signCheckIn, transferUSD8, write, type Permit } from "./transactions.js";
+import { Worker, workerOptions } from "./worker.js";
+
+const [command, ...args] = process.argv.slice(2);
+const manifest = process.env.SEATRELAY_DEPLOYMENTS ?? "deployments/aevum.json";
+const chainId = Number(process.env.SEATRELAY_CHAIN_ID ?? AEVUM_CHAIN_ID);
+const categories = [
+  { name: "General", price: "2", capacity: 1 },
+  { name: "Supporter", price: "3", capacity: 2 },
+];
+
+function out(value: unknown) {
+  console.log(JSON.stringify(JSON.parse(json(value)), null, 2));
+}
+
+async function save(path: string, value: unknown) {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, JSON.stringify(JSON.parse(json(value)), null, 2) + "\n");
+}
+
+async function connect(expected: number) {
+  const client = publicClient(expected);
+  await assertChain(client, expected);
+  return client;
+}
+
+async function recordDeploy(result: Awaited<ReturnType<typeof deployEvent>>) {
+  let existing: unknown[];
+  try {
+    existing = JSON.parse(await readFile(manifest, "utf8")) as unknown[];
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    existing = [];
+  }
+  await save(manifest, [...existing, {
+    ...result.deployment,
+    constructorData: result.constructorData,
+    compiler: "0.8.28",
+    evm: "shanghai",
+    optimizerRuns: 200,
+    sourceRef: process.env.SEATRELAY_SOURCE_REF ?? undefined,
+  }]);
+  console.log(`Deployed ${result.deployment.name}: ${result.deployment.address} in ${result.deployment.deployTx}`);
+  return result.deployment;
+}
+
+async function fundDemo(
+  client: ChainClient, organizer: LocalAccount, token: Deployment["token"], wallets: ReturnType<typeof demoWallets>,
+) {
+  const nativeFloor = parseEther("0.015");
+  for (const wallet of [wallets.seller, wallets.buyer, wallets.operator, wallets.gate]) {
+    const balance = await client.getBalance({ address: wallet.address });
+    if (balance < nativeFloor) await write(client, organizer, { to: wallet.address, value: nativeFloor - balance });
+  }
+  for (const wallet of [wallets.seller, wallets.buyer]) {
+    const balance = await client.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [wallet.address] });
+    const price = parseUnits(categories[0].price, 6);
+    if (balance < price) await transferUSD8(client, organizer, token, wallet.address, price - balance);
+  }
+}
+
+function demoWallets() {
+  return {
+    seller: accountFrom("SEATRELAY_SELLER_KEY"),
+    expiredBuyer: accountFrom("SEATRELAY_EXPIRED_BUYER_KEY"),
+    buyer: accountFrom("SEATRELAY_BUYER_KEY"),
+    operator: accountFrom("SEATRELAY_OPERATOR_KEY"),
+    gate: accountFrom("SEATRELAY_GATE_KEY"),
+  };
+}
+
+async function commandDeploy() {
+  const path = args[0];
+  if (!path) throw new Error("Use deploy <event-config.json>");
+  const setup = parseEventSetup(JSON.parse(await readFile(path, "utf8")));
+  const client = await connect(chainId);
+  await recordDeploy(await deployEvent(client, accountFrom("SEATRELAY_DEPLOYER_KEY"), setup));
+}
+
+async function commandDemo() {
+  const client = await connect(chainId);
+  const organizer = accountFrom("SEATRELAY_DEPLOYER_KEY");
+  const wallets = demoWallets();
+  const backup = process.env.SEATRELAY_BACKUP_GATE_KEY ? accountFrom("SEATRELAY_BACKUP_GATE_KEY") : null;
+  const roles = [organizer.address, ...Object.values(wallets).map((wallet) => wallet.address), ...(backup ? [backup.address] : [])];
+  if (new Set(roles.map((role) => role.toLowerCase())).size !== roles.length) throw new Error("Use distinct demo wallets");
+  const token = chainId === AEVUM_CHAIN_ID ? TUSD8 : address(process.env.SEATRELAY_TOKEN);
+  const common = {
+    token, treasury: organizer.address, operator: wallets.operator.address,
+    gates: [wallets.gate.address, ...(backup ? [backup.address] : [])], categories,
+  };
+  if (command === "showcase") {
+    await recordDeploy(await deployEvent(client, organizer, {
+      ...common, name: args[0] ?? "SeatRelay Showcase",
+      saleSeconds: 30 * 86_400, resaleSeconds: 35 * 86_400, checkInSeconds: 86_400, maxOfferSeconds: 600,
+    }));
+    return;
+  }
+
+  const proof = args[0] ?? "data/demo-proof.json";
+  const configured = workerOptions();
+  const options = {
+    ...configured,
+    offerSeconds: process.env.SEATRELAY_OFFER_SECONDS ? Math.min(configured.offerSeconds, 120) : 32,
+  };
+  await fundDemo(client, organizer, token, wallets);
+  const event = await recordDeploy(await deployEvent(client, organizer, {
+    ...common, name: args[1] ?? "SeatRelay End-to-end Demo",
+    saleSeconds: 120, resaleSeconds: Math.max(150, options.offerSeconds * 2 + 60),
+    checkInSeconds: 1_800, maxOfferSeconds: 120,
+  }));
+  const report = await runDemo(client, event, wallets, `data/demo-${event.address}.sqlite`, options);
+  await save(proof, report);
+  console.log(`Public receipt evidence saved to ${proof}`);
+}
+
+async function knownEvents(): Promise<Deployment[]> {
+  const deployments = await loadDeployments(manifest);
+  const configured = process.env.SEATRELAY_DB ?? `data/seatrelay-${deployments[0].chainId}.sqlite`;
+  if (configured === ":memory:" || !existsSync(configured)) return deployments;
+  const store = new Store(configured, deployments[0].chainId);
+  try {
+    return [...deployments, ...store.registeredEvents().filter((event) => !deployments.some(({ address }) => address === event.address))];
+  } finally {
+    store.close();
+  }
+}
+
+async function existingEvent(): Promise<Deployment> {
+  const deployments = await knownEvents();
+  if (!args[0]) return deployments[0];
+  const selected = deployments.find((entry) => sameAddress(entry.address, args[0]));
+  if (!selected) throw new Error("Event address is not in the current deployment manifest");
+  return selected;
+}
+
+async function main() {
+  if (command === "deploy") return commandDeploy();
+  if (command === "demo" || command === "showcase") return commandDemo();
+  if (command === "purchase-id") return console.log(hashMessage(args[0] ?? crypto.randomUUID()));
+  if (!["report", "receipt", "permit", "check-in", "gate-role", "queue-operator", "queue-once", "queue-recover"].includes(command)) {
+    console.log(`SeatRelay CLI
+  deploy <event-config.json>
+  showcase [event-name]
+  demo [proof.json] [event-name]
+  receipt <event-address> <tx-hash>
+  report <event-address> [--csv]
+  permit <event-address> <ticket-id> <gate-address>
+  check-in <event-address> <permit.json>
+  gate-role <event-address> <gate-address> <enable|disable>
+  queue-operator <event-address> <operator-address>
+  queue-once <event-address>
+  queue-recover <event-address>
+  purchase-id [reference]`);
+    return;
+  }
+
+  const event = await existingEvent();
+  const client = await connect(event.chainId);
+  if (command === "gate-role" || command === "queue-operator") {
+    const organizer = accountFrom("SEATRELAY_DEPLOYER_KEY");
+    const change = address(args[1]);
+    let data;
+    if (command === "gate-role") {
+      if (args[2] !== "enable" && args[2] !== "disable") throw new Error("Specify enable or disable");
+      const gateArgs = [change, args[2] === "enable"] as const;
+      await client.simulateContract({ ...contract(event), account: organizer.address, functionName: "setGate", args: gateArgs });
+      data = encodeFunctionData({ abi: seatRelayAbi, functionName: "setGate", args: gateArgs });
+    } else {
+      await client.simulateContract({ ...contract(event), account: organizer.address, functionName: "setQueueOperator", args: [change] });
+      data = encodeFunctionData({ abi: seatRelayAbi, functionName: "setQueueOperator", args: [change] });
+    }
+    const result = await write(client, organizer, { to: event.address, data });
+    if (command === "gate-role") {
+      const [epoch, enabled] = await client.readContract({ ...contract(event), functionName: "gates", args: [change] });
+      return out({ gate: change, enabled, epoch, hash: result.transactionHash });
+    }
+    return out({ operator: change, hash: result.transactionHash });
+  }
+  if (command === "queue-once" || command === "queue-recover") {
+    const events = await knownEvents();
+    const store = new Store(process.env.SEATRELAY_DB ?? `data/seatrelay-${event.chainId}.sqlite`, event.chainId);
+    try {
+      const worker = new Worker(client, store, [event, ...events.filter((entry) => entry.address !== event.address)],
+        workerOptions(), accountFrom("SEATRELAY_OPERATOR_KEY"));
+      if (command === "queue-recover") return out(await worker.releaseExpired(event));
+      const state = await worker.tick(event.address);
+      const pending = store.nextJob();
+      return out({ state, pending: pending ? { hash: pending.hash, event: pending.event, nonce: pending.nonce } : null });
+    } finally {
+      store.close();
+    }
+  }
+  if (command === "receipt") {
+    if (!args[1] || !isHash(args[1])) throw new Error("Provide a transaction hash");
+    return out(await inspectReceipt(client, event, args[1]));
+  }
+  if (command === "permit") {
+    return out(await signCheckIn(client, event, accountFrom("SEATRELAY_BUYER_KEY"), address(args[2]), uint(args[1])));
+  }
+  if (command === "check-in") {
+    if (!args[1]) throw new Error("Provide the signed permit JSON file");
+    const input = JSON.parse(await readFile(args[1], "utf8")) as Permit;
+    const permit = {
+      ...input, gate: address(input.gate), holder: address(input.holder), ticketId: uint(input.ticketId),
+      ownershipVersion: uint(input.ownershipVersion), gateEpoch: uint(input.gateEpoch), deadline: uint(input.deadline),
+    };
+    const receipt = await checkIn(client, event, accountFrom("SEATRELAY_GATE_KEY"), permit);
+    return console.log(receipt.transactionHash);
+  }
+  const store = new Store(process.env.SEATRELAY_REPORT_DB ?? ":memory:", event.chainId);
+  try {
+    await syncEvent(client, store, event, workerOptions().confirmations);
+    const report = await buildReport(client, store, event);
+    if (args.includes("--csv")) process.stdout.write(reportCsv(report));
+    else out(report);
+  } finally {
+    store.close();
+  }
+}
+
+await main().catch((error: unknown) => {
+  const message = error instanceof Error && "shortMessage" in error ? String(error.shortMessage)
+    : error instanceof Error ? error.message : "unknown error";
+  console.error(message.split("\n")[0]);
+  process.exitCode = 1;
+});

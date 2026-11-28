@@ -1,0 +1,92 @@
+# SeatRelay integration
+
+Sign payments and admission permits from the participant or gate wallet. The API returns public state and transaction calldata. Prices, tickets, and offer numbers are integer values. JSON encodes chain integers as decimal strings, and timestamp fields use Unix seconds except SIWE `expiresAt`, which is Unix milliseconds.
+
+## Public endpoints
+
+| Method and route | Purpose |
+| --- | --- |
+| `GET /events` | Chain details, event registry, contract versions, shareable event details, relayer availability, and browser push public key. The browser RPC is separate from the server RPC. |
+| `GET /health` | Worker mode, cursor, last successful sync, pending reservation hash, and latest issue. |
+| `GET /transactions/{hash}` | Pending, successful, or reverted transaction state and number of confirmations. |
+| `GET /events/{address}/tiers/{tierId}` | Price in base units, sold, capacity, sale, resale and gate windows, cancellation, chain time, and worker state. Tier IDs start at one. |
+| `GET /events/{address}/tickets/{ticketId}` | Holder, ownership version, listing ID, effective offer, admission window, and refund state. |
+| `GET /events/{address}/wallets/{wallet}/tickets` | Confirmed tickets and ownership activity for a wallet. Includes the last indexed block. |
+| `GET /events/{address}/purchases/{purchaseId}?wallet={wallet}` | Looks up a confirmed primary purchase and its hash, including when the wallet replaced the submitted transaction. |
+| `GET /events/{address}/wallets/{wallet}/balance` | Native gas and tUSD8 balances in base units. |
+| `GET /events/{address}/gates` | Enabled gates in the confirmed index. Permit preparation verifies the current on-chain gate and epoch. |
+| `GET /events/{address}/receipts/{hash}` | Reconciled payment, reservation, and check-in events. For payment events, it verifies token address, amount, payer and recipient against the receipt. |
+| `POST /events/{address}/prepare` | Returns ordered unsigned transaction requests. The sender approves each request through their wallet. The contract checks current state at execution. |
+| `POST /events/{address}/check-in-permit` | Returns `domain`, `types`, `primaryType` and `message` for the current ticket holder. Pass `{ ticketId, holder, gate }`. |
+
+`prepare` requires `action` and `wallet` plus the following fields.
+
+| Action | Fields |
+| --- | --- |
+| `buy` | `tierId`, stable nonzero bytes32 `purchaseId`. Reuse that ID when checking a retry. If already settled the endpoint returns the ticket. |
+| `list` | `ticketId`. The contract expects the current holder and a sold-out category. |
+| `withdraw` | `ticketId`, current `listingId`. Available when the ticket has no active reservation. |
+| `accept` | `ticketId`, `offerId`. Use the reserved wallet. Allowance and checkout are two receipts when approval is required. |
+| `check-in` | `ticketId`, `holder`, `ownershipVersion`, `gateEpoch`, `deadline`, `signature`. The `wallet` must be the gate address in the signed permit. |
+| `gate-role` | `roleWallet` and `enabled`. Use the organizer wallet. |
+| `queue-operator` | `roleWallet`. Use the organizer wallet. |
+| `fund-cancellation` | Use the treasury wallet. Approval covers the outstanding refund amount. |
+| `cancel-event` | Use the organizer wallet. Opens refunds before check-in and transfers the required funding from the treasury. If organizer and treasury are the same wallet, preparation includes approval when needed. |
+| `refund` | `ticketId`. Use the current holder wallet after cancellation. |
+
+For an EIP-1193 connector, use the intended chain and account when sending `{ from, to, data, value: "0x0" }`. Wait for approval success and prepare checkout again to detect an expired offer or changed stock. Persist the transaction hash and purchase ID before waiting for payment. Retry the same purchase ID after a reload. At the door, wait for the confirmation count advertised by `GET /events`. For holder permits, sign the typed data with `signTypedData` or add the standard `EIP712Domain` declaration to use `eth_signTypedData_v4`. The QR format is the signed permit JSON with `event` and `chain` fields.
+
+## Wallet sessions and waitlist
+
+1. Request `POST /auth/nonce` with `{ address }`. Sign the returned `message` exactly as supplied. The challenge is bound to the configured origin and chain.
+2. Send `POST /auth/verify` with `{ nonce, signature }`. Use the returned session token in `Authorization: Bearer <token>`. An expired session can be renewed with a fresh challenge.
+3. Use `PUT /events/{address}/tiers/{tierId}/queue/me` to join. Call `GET` on the same route to see `state`, `entryId`, approximate `position`, and `asOfBlock`. States are `absent`, `waiting`, `assigning`, `reserved`, `purchased`, `expired`, `withdrawn`, `restricted`, and `closed`. When reserved, the response has `offer.ticketId`, `offer.offerId` and `offer.expiresAt`. New joins return 410 after resale closes or the organizer cancels, 403 when an invitation is required, and 503 when automatic offers are unavailable.
+4. A waiting wallet can use `DELETE` to leave. To rejoin after expiry, withdrawal or purchase, send `{ afterEntryId: <terminal entry ID> }` on `PUT`. The explicit entry ID keeps retries of an older request from re-enrolling the wallet after a terminal transition.
+
+The checkout and gate should read the contract response for the latest state. The waitlist shows a projection of confirmed blocks and can lag during an RPC outage.
+
+Use `PUT /push/subscription` to attach a browser push subscription to the authenticated wallet. Send the subscription JSON returned by `PushManager`. Use `DELETE` on the same route with `{ endpoint }` to detach it. Use HTTPS and persist the database so the service retains its signing keys and subscriptions.
+
+## Organizer endpoints
+
+These endpoints require a SIWE session. The organizer can manage the selected event. The treasury wallet can inspect its event and separately approve cancellation funding with `prepare`.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /organizer/permissions` | Reports whether the SIWE wallet may deploy and register an event in this instance. |
+| `POST /organizer/prepare-event` | Returns unsigned version 2 deployment calldata from the event configuration. Send it through the organizer wallet with no destination address. |
+| `POST /organizer/register-event` | Accepts the configuration and `hash`. Verifies the organizer, deployed code, token, and category count from the receipt and transaction, then saves the event in SQLite. |
+| `GET /events/{address}/admin` | Roles, gas, cursor, queue metrics, pending reservation, and refund funding. |
+| `PUT /events/{address}/admin/details` | Saves `venue`, `description`, and `startsAt` in Unix seconds. |
+| `PUT /events/{address}/admin/access` | Sets `restricted` to require an organizer invitation. |
+| `DELETE /events/{address}/admin/access` | Removes an invitation for `wallet`. Active on-chain offers keep their existing deadlines. |
+| `POST /events/{address}/admin/import` | Accepts `wallets` as an ordered array of `{ wallet, reference? }`. An optional `tierId` enrolls each wallet in that order. A duplicate attendee reference with a different wallet rolls back the import. |
+| `GET /events/{address}/admin/report` | Reconciles payments, payouts, check-ins, reservations, cancellation funding, and refunds. Use `?format=csv` for rows with ticket and category IDs. |
+
+## Gas-sponsored resale
+
+For version 2 events with a relayer, request typed data with `POST /events/{address}/resale-authorization` and `{ ticketId, offerId }` under the reserved wallet's SIWE session. Sign `ReceiveWithAuthorization` with tUSD8's domain. Send `{ ticketId, offerId, validAfter, validBefore, signature }` to `POST /events/{address}/relay`. Save the returned `hash` and check confirmations as for a wallet transaction. The contract binds the authorization to the buyer, event, ticket, listing, offer, original price, seller and expiry. Reconciliation verifies both tUSD8 transfer legs.
+
+## Hosting and operations
+
+| Variable | Default and use |
+| --- | --- |
+| `SEATRELAY_DEPLOYMENTS` | `deployments/aevum.json`. One manifest per chain. |
+| `SEATRELAY_DB` | `data/seatrelay-{chainId}.sqlite`. Use a persisted writable directory. |
+| `SEATRELAY_RPC` | Official Aevum RPC on chain 44005. Overrides the server endpoint. |
+| `SEATRELAY_WALLET_RPC` | Official Aevum RPC on chain 44005. Public endpoint exposed to wallets. |
+| `SEATRELAY_ORIGIN` | `http://127.0.0.1:8787`. Use the actual template origin for SIWE and CORS. |
+| `SEATRELAY_OPERATOR_KEY` | Runtime secret for the testnet queue operator. Omit it for evidence replay or a read-only index. |
+| `SEATRELAY_RELAYER_KEY` | Optional separate testnet signer for EIP-3009 resale. It pays tQDAY gas for authorized purchases. |
+| `SEATRELAY_ORGANIZERS` | Comma-separated wallets allowed to register events. Organizers of already registered events can also register further events. |
+| `SEATRELAY_PUSH` | Set `off` to disable browser notifications. |
+| `SEATRELAY_PUSH_SUBJECT` | Optional VAPID contact URI. Defaults to the HTTPS form of the configured app origin. |
+| `SEATRELAY_CONFIRMATIONS` | `2`. Confirmation policy for indexing. |
+| `SEATRELAY_OFFER_SECONDS` | `90`. The contract clamps the available window by the resale deadline and maximum configured duration. |
+| `SEATRELAY_GAS_PRICE_CAP` | `10000000000` wei per gas. |
+
+Deploy config is a JSON object with `name`, `token`, `treasury`, `operator`, `gates` as an address array, `categories` as an ordered array of `{ name, price, capacity }`, and positive `saleSeconds`, `resaleSeconds`, `checkInSeconds` and `maxOfferSeconds`. Optional `details` has the same fields as the organizer metadata route. Prices use decimal strings with at most six decimal places. The deployer becomes organizer. The check-in window begins when resale closes. The browser deployment endpoint uses the instance payment token.
+
+For a fresh timed Aevum demo, inject distinct testnet role keys as `SEATRELAY_DEPLOYER_KEY`, `SEATRELAY_SELLER_KEY`, `SEATRELAY_EXPIRED_BUYER_KEY`, `SEATRELAY_BUYER_KEY`, `SEATRELAY_OPERATOR_KEY` and `SEATRELAY_GATE_KEY`. The deployer distributes tQDAY for demo transactions and tops up the two paying participants to 2 tUSD8 each. Set `SEATRELAY_BACKUP_GATE_KEY` to provision a second gate. In a separate service process, pass only the operator key.
+
+The worker queues one reservation per signer at a time, saves its signed bytes and hash before broadcasting, and checks confirmed logs, receipt, and operator nonce after a restart. For a stalled queue, inspect the Organizer diagnostics and use the recovery steps with the original SQLite database. [Pilot operations](PILOT.md#worker-recovery) · [API source](../service/src/api.ts) · [Worker source](../service/src/worker.ts)

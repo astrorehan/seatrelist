@@ -1,0 +1,32 @@
+{
+  "name": "seatrelay",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.4.1",
+  "engines": {
+    "node": ">=22.16.0"
+  },
+  "scripts": {
+    "contracts:export": "node scripts/export-contract.mjs",
+    "build": "tsc && esbuild scripts/qr-entry.mjs --bundle --format=esm --minify --outfile=dist/service/public/qr.js",
+    "test": "pnpm build && node --test dist/service/test/*.test.js",
+    "test:browser": "pnpm build && node --test service/test/browser.mjs",
+    "service": "node dist/service/src/main.js",
+    "cli": "node dist/service/src/cli.js"
+  },
+  "dependencies": {
+    "viem": "2.58.8",
+    "web-push": "4.0.0"
+  },
+  "devDependencies": {
+    "@openzeppelin/contracts": "5.4.0",
+    "@types/node": "~22.19.0",
+    "@types/web-push": "3.6.4",
+    "esbuild": "0.28.2",
+    "jsqr": "1.4.0",
+    "playwright": "1.65.1",
+    "qrcode": "1.5.4",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,179 @@
+const workerLabels = {
+  ready: "Active", disabled: "Disabled", "operator-mismatch": "Connected worker uses a different wallet",
+  degraded: "RPC or worker error", stalled: "Pending reservation is stalled",
+};
+
+function localTime(seconds) {
+  if (!seconds) return "";
+  const instant = new Date(seconds * 1000);
+  return new Date(instant.valueOf() - instant.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+}
+
+function details(field, prefix) {
+  const startsAt = field(prefix + "start").value;
+  return {
+    startsAt: startsAt ? Math.floor(new Date(startsAt).valueOf() / 1000) : null,
+    venue: field(prefix + "venue").value,
+    description: field(prefix + "notes").value,
+  };
+}
+
+export function organizerActions(context) {
+  const {
+    field, request, signIn, eventPath, selectedEvent, getAccount, getWorker, getAdmin, date, formatPrice,
+    renderFields, send, registerCreated, setState, updateControls,
+  } = context;
+
+  async function change(section, method, value) {
+    const path = `${eventPath()}/admin/${section}`;
+    const token = await signIn();
+    return request(path, method, value, token);
+  }
+
+  async function load() {
+    const token = await signIn();
+    const path = eventPath();
+    const signer = getAccount();
+    const [{ create }, admin] = await Promise.all([
+      request("/organizer/permissions", "GET", undefined, token),
+      request(`${path}/admin`, "GET", undefined, token).catch((error) => {
+        if (error.status !== 403) throw error;
+        return null;
+      }),
+    ]);
+    if (path !== eventPath() || signer !== getAccount()) return;
+    setState(admin, create);
+    field("new-treasury").value ||= signer;
+    field("new-operator").value ||= getWorker() ?? "";
+    field("admin-status").textContent = admin?.canManage ? "Organizer connected." :
+      admin?.canFund ? "Treasury wallet connected." : "This wallet has no role on the selected event.";
+    if (!admin) {
+      field("admin-health").replaceChildren();
+      return;
+    }
+    renderFields(field("admin-health"), [
+      ["Organizer", admin.organizer], ["Treasury", admin.treasury], ["Queue operator", admin.operator],
+      ["Operator gas", admin.operatorGas], ["Worker", workerLabels[admin.worker] ?? admin.worker],
+      ["Indexed block", admin.cursor?.block ?? "Waiting for chain"],
+      ["Waiting", admin.backlog.waiting], ["Assigning", admin.backlog.assigning],
+      ["Reserved", admin.backlog.reserved], ["Purchased", admin.backlog.purchased],
+      ["Expired", admin.backlog.expired], ["Restricted", admin.backlog.restricted],
+      ...(admin.issue ? [["Latest issue", admin.issue]] : []),
+      ...(admin.pending ? [["Pending reservation", admin.pending.hash],
+        ["Pending since", admin.pending.createdAt ? date(admin.pending.createdAt / 1000) : "Unknown"],
+        ["Recovery command", `pnpm cli queue-recover ${admin.pending.event}`]] : []),
+    ]);
+    renderFields(field("admin-gates"), admin.gates.map(({ address, epoch, enabled }) => [
+      `Gate · epoch ${epoch}`, `${enabled ? "Enabled" : "Revoked"} · ${address}`,
+    ]));
+    const event = selectedEvent();
+    field("event-start").value = localTime(event.details?.startsAt);
+    field("event-venue").value = event.details?.venue ?? "";
+    field("event-notes").value = event.details?.description ?? "";
+    field("access-restricted").checked = admin.restricted;
+    field("import-tier").replaceChildren(new Option("Invite only", ""), ...event.categories.map((name, index) =>
+      new Option(name, String(index + 1))));
+    field("invited-wallet").replaceChildren(new Option("Choose a wallet", ""), ...admin.wallets.map((wallet) => new Option(wallet, wallet)));
+    field("confirm-cancel").checked = false;
+    field("refund-status").textContent = admin.state.cancelled
+      ? `Cancelled · ${formatPrice(admin.refundableAmount)} tUSD8 remains claimable by current holders.`
+      : Number(admin.state.time) >= Number(admin.state.checkInOpen) ? "Cancellation closed when check-in opened."
+        : `The treasury must fund ${formatPrice(admin.refundableAmount ?? 0)} tUSD8 before the event can be cancelled.`;
+    updateControls();
+  }
+
+  return {
+    admin: load,
+    async "event-details"() {
+      const { details: updated } = await change("details", "PUT", details(field, "event-"));
+      selectedEvent().details = updated;
+      const when = [updated.startsAt ? date(updated.startsAt) : "", updated.venue].filter(Boolean).join(" · ");
+      field("event-when").textContent = when;
+      field("event-when").hidden = !when;
+      field("event-description").textContent = updated.description;
+      field("event-description").hidden = !updated.description;
+      return "Event details saved.";
+    },
+    async role() {
+      const action = field("role-change").value;
+      const roleWallet = field("role-wallet").value.trim();
+      await send(action === "operator" ? "queue-operator" : "gate-role", { roleWallet, enabled: action === "enable" });
+      await load();
+      return "Role updated on chain. The confirmed gate list may take a block to refresh.";
+    },
+    async access() {
+      await change("access", "PUT", { restricted: field("access-restricted").checked });
+      await load();
+      return "Waitlist access updated.";
+    },
+    async import() {
+      const wallets = field("import-wallets").value.trim().split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+        .filter((line, index) => index > 0 || !/^wallet(?:,|$)/i.test(line))
+        .map((line) => {
+          const [wallet, reference, ...extra] = line.split(",").map((part) => part.trim());
+          if (extra.length) throw new Error("Use wallet,reference on each line.");
+          return { wallet, reference };
+        });
+      const { allowed, enrolled } = await change("import", "POST", { wallets, tierId: field("import-tier").value || null });
+      field("import-wallets").value = "";
+      await load();
+      return `Imported ${allowed} wallet(s). Added ${enrolled} to the waitlist in file order.`;
+    },
+    async "remove-wallet"() {
+      await change("access", "DELETE", { wallet: field("invited-wallet").value });
+      await load();
+      return "Invitation removed.";
+    },
+    async report() {
+      const report = await change("report", "GET");
+      renderFields(field("report-totals"), [
+        ["Primary sales", `${report.primaryUSD8} tUSD8`], ["Resale payouts", `${report.resaleUSD8} tUSD8`],
+        ["Cancellation funding", `${report.fundedUSD8} tUSD8`], ["Refunded", `${report.refundUSD8} tUSD8`],
+        ["Check-ins", report.evidence.reduce((total, entry) => total + entry.checkIns.length, 0)],
+        ["Indexed block", report.asOfBlock ?? "Waiting for chain"],
+      ]);
+    },
+    async export() {
+      const endpoint = `${eventPath()}/admin/report?format=csv`;
+      const response = await fetch(endpoint, { headers: { Authorization: `Bearer ${await signIn()}` } });
+      if (!response.ok) throw new Error("Report export is unavailable. Refresh the organizer tools and try again.");
+      const download = document.createElement("a");
+      download.href = URL.createObjectURL(await response.blob());
+      download.download = "seatrelay-report.csv";
+      download.click();
+      setTimeout(() => URL.revokeObjectURL(download.href), 1000);
+    },
+    async "fund-cancellation"() {
+      if (!getAdmin()?.canFund) throw new Error("Connect the treasury wallet.");
+      await send("fund-cancellation", {});
+      await load();
+      return "Treasury funding approved. The organizer can now cancel the event.";
+    },
+    async "cancel-event"() {
+      if (!field("confirm-cancel").checked) throw new Error("Confirm that you want to close this event and fund refunds.");
+      await send("cancel-event", {});
+      await load();
+      return "Event cancelled. Current holders can claim refunds from My tickets.";
+    },
+    async "create-event"() {
+      const categories = field("new-categories").value.trim().split(/\r?\n/).filter(Boolean).map((line) => {
+        const [name, price, capacity, ...extra] = line.split(",").map((part) => part.trim());
+        if (!name || !price || !capacity || extra.length) throw new Error("Use name,price,capacity for each category.");
+        return { name, price, capacity: Number(capacity) };
+      });
+      const result = await send("create-event", {
+        name: field("new-name").value,
+        details: details(field, "new-"),
+        treasury: field("new-treasury").value,
+        operator: field("new-operator").value,
+        gates: field("new-gates").value.split(/\s+/).filter(Boolean),
+        categories,
+        saleSeconds: Number(field("new-sale").value),
+        resaleSeconds: Number(field("new-resale").value),
+        checkInSeconds: Number(field("new-checkin").value),
+        maxOfferSeconds: Number(field("new-offer").value),
+      });
+      return registerCreated(result.event);
+    },
+  };
+}

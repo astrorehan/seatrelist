@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+  <symbol id="arrow-right" viewBox="0 0 24 24">
+    <path d="M4 12h15m-6-6 6 6-6 6"/>
+  </symbol>
+  <symbol id="arrow-up-right" viewBox="0 0 24 24">
+    <path d="M6 18 18 6M8 6h10v10"/>
+  </symbol>
+  <symbol id="chevron" viewBox="0 0 24 24">
+    <path d="m6 9 6 6 6-6"/>
+  </symbol>
+  <symbol id="down" viewBox="0 0 24 24">
+    <path d="M12 4v15m-5-5 5 5 5-5"/>
+  </symbol>
+  <symbol id="moon" viewBox="0 0 24 24">
+    <path d="M20.8 14.3A8.7 8.7 0 0 1 9.7 3.2a9 9 0 1 0 11.1 11.1Z"/>
+  </symbol>
+  <symbol id="sun" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="4"/>
+    <path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/>
+  </symbol>
+  <symbol id="ticket" viewBox="0 0 24 24">
+    <path d="M4 5h16a2 2 0 0 1 2 2v2a3 3 0 1 0 0 6v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-2a3 3 0 1 0 0-6V7a2 2 0 0 1 2-2Z"/>
+    <path d="M14 5v3m0 3v2m0 3v3"/>
+  </symbol>
+  <symbol id="wallet" viewBox="0 0 24 24">
+    <path d="M20 8V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2m0 0a2 2 0 0 0 2 2h14a2 2 0 0 1 2 2v2M3 6v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-2"/>
+    <path d="M17 12h5v4h-5a2 2 0 0 1 0-4Zm.25 2h.01"/>
+  </symbol>
+  <symbol id="users" viewBox="0 0 24 24">
+    <circle cx="9" cy="7" r="3"/>
+    <path d="M2.5 20v-2a4 4 0 0 1 4-4h5a4 4 0 0 1 4 4v2m1-16a3 3 0 0 1 0 6m1 4a4 4 0 0 1 4 4v2"/>
+  </symbol>
+  <symbol id="clock" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="9"/>
+    <path d="M12 7v5l3 2"/>
+  </symbol>
+  <symbol id="check" viewBox="0 0 24 24">
+    <path d="m5 12 4 4L19 6"/>
+  </symbol>
+  <symbol id="shield" viewBox="0 0 24 24">
+    <path d="M12 22s7-3 7-9V5l-7-3-7 3v8c0 6 7 9 7 9Z"/>
+    <path d="m9 12 2 2 4-4"/>
+  </symbol>
+  <symbol id="receipt" viewBox="0 0 24 24">
+    <path d="M5 3h14v18l-3.5-2-3.5 2-3.5-2L5 21zm3.5 6h7m-7 4h7"/>
+  </symbol>
+</svg>

@@ -1,0 +1,266 @@
+{
+  "chainId": 44005,
+  "sale": {
+    "deployment": {
+      "address": "0x645101C28F7a052aaA68286b02A86999C42f7045",
+      "name": "SeatRelay Product Flow",
+      "categories": [
+        "General",
+        "Supporter"
+      ],
+      "details": {
+        "venue": "SeatRelay workshop",
+        "description": "",
+        "startsAt": null
+      },
+      "chainId": 44005,
+      "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
+      "deployBlock": 4321038,
+      "deployTx": "0x9ece9a0b00997299b63df260d38e6d012db6a95aaf015fdc377d13c549dd4e40",
+      "version": 2
+    },
+    "asOfBlock": 4321177,
+    "payments": [
+      {
+        "kind": "primary",
+        "block": 4321048,
+        "hash": "0x44271d780125f5eaf6cc052d6a3014cd387da451c7acbca5c04ab5a6323ab073",
+        "ticketId": "1",
+        "tierId": "1",
+        "offerId": null,
+        "from": "0x96d4E34d5FAC243Ecd22e82dB2148a0AE4F82812",
+        "to": "0xa048b521A0B0fB9CFf56863A56362e903E106eef",
+        "amount": "1000000",
+        "tUSD8": "1"
+      },
+      {
+        "kind": "resale",
+        "block": 4321094,
+        "hash": "0x8f0dc9005e94d6642a67157ff4beaad1c7a24f23d2b990df6636697b2c0e9473",
+        "ticketId": "1",
+        "tierId": "1",
+        "offerId": "2",
+        "from": "0x2682048b0182B9BCc49EB2A1C3a8f24952fAec39",
+        "to": "0x96d4E34d5FAC243Ecd22e82dB2148a0AE4F82812",
+        "amount": "1000000",
+        "tUSD8": "1",
+        "sponsored": true
+      }
+    ],
+    "primaryUSD8": "1",
+    "resaleUSD8": "1",
+    "refundUSD8": "0",
+    "fundedUSD8": "0",
+    "evidence": [
+      {
+        "hash": "0x44271d780125f5eaf6cc052d6a3014cd387da451c7acbca5c04ab5a6323ab073",
+        "block": 4321048,
+        "payments": [
+          {
+            "kind": "primary",
+            "block": 4321048,
+            "hash": "0x44271d780125f5eaf6cc052d6a3014cd387da451c7acbca5c04ab5a6323ab073",
+            "ticketId": "1",
+            "tierId": "1",
+            "offerId": null,
+            "from": "0x96d4E34d5FAC243Ecd22e82dB2148a0AE4F82812",
+            "to": "0xa048b521A0B0fB9CFf56863A56362e903E106eef",
+            "amount": "1000000",
+            "tUSD8": "1"
+          }
+        ],
+        "offers": [],
+        "checkIns": [],
+        "cancellations": []
+      },
+      {
+        "hash": "0x1de3f43b6f3a57172f69bb6870e4fcd90e1fdb208fc77378aa8dcdb8e470e35b",
+        "block": 4321057,
+        "payments": [],
+        "offers": [
+          {
+            "ticketId": "1",
+            "listingId": "1",
+            "buyer": "0xdAfC6D96Ff61653a7b5C72C11D11Bf57db51bC72",
+            "offerId": "1",
+            "expiresAt": "1795845482"
+          }
+        ],
+        "checkIns": [],
+        "cancellations": []
+      },
+      {
+        "hash": "0x26e6f9c05318d171cc5f0a1c1bb497652085d7b0aa65c302bd126d7e579fd719",
+        "block": 4321090,
+        "payments": [],
+        "offers": [
+          {
+            "ticketId": "1",
+            "listingId": "1",
+            "buyer": "0x2682048b0182B9BCc49EB2A1C3a8f24952fAec39",
+            "offerId": "2",
+            "expiresAt": "1795845515"
+          }
+        ],
+        "checkIns": [],
+        "cancellations": []
+      },
+      {
+        "hash": "0x8f0dc9005e94d6642a67157ff4beaad1c7a24f23d2b990df6636697b2c0e9473",
+        "block": 4321094,
+        "payments": [
+          {
+            "kind": "resale",
+            "block": 4321094,
+            "hash": "0x8f0dc9005e94d6642a67157ff4beaad1c7a24f23d2b990df6636697b2c0e9473",
+            "ticketId": "1",
+            "tierId": "1",
+            "offerId": "2",
+            "from": "0x2682048b0182B9BCc49EB2A1C3a8f24952fAec39",
+            "to": "0x96d4E34d5FAC243Ecd22e82dB2148a0AE4F82812",
+            "amount": "1000000",
+            "tUSD8": "1",
+            "sponsored": true
+          }
+        ],
+        "offers": [],
+        "checkIns": [],
+        "cancellations": []
+      },
+      {
+        "hash": "0xf75e53bce0617787a74c6466ea89496e5fdb994ad50c247844f8316497c021f9",
+        "block": 4321177,
+        "payments": [],
+        "offers": [],
+        "checkIns": [
+          {
+            "ticketId": "1",
+            "holder": "0x2682048b0182B9BCc49EB2A1C3a8f24952fAec39",
+            "gate": "0x7eEAD2e1650C5A58e6939681A8fF1a12f60aEc59",
+            "version": "2"
+          }
+        ],
+        "cancellations": []
+      }
+    ]
+  },
+  "cancelled": {
+    "deployment": {
+      "address": "0x12E290ae33e3feDFadFBf20Fa72A877Bf418a64F",
+      "name": "SeatRelay Refund Flow",
+      "categories": [
+        "General",
+        "Supporter"
+      ],
+      "details": {
+        "venue": "SeatRelay workshop",
+        "description": "",
+        "startsAt": null
+      },
+      "chainId": 44005,
+      "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
+      "deployBlock": 4321182,
+      "deployTx": "0xf6160692dfd58e53c054e373caf8388ba9fe94af8157ba625cab72cf28d8b611",
+      "version": 2
+    },
+    "asOfBlock": 4321200,
+    "payments": [
+      {
+        "kind": "primary",
+        "block": 4321189,
+        "hash": "0xb17c1a176633b6d875aa562f0f97cc66f7cfb82d2dc58301a9ccfa4d4b9a58e4",
+        "ticketId": "1",
+        "tierId": "1",
+        "offerId": null,
+        "from": "0x96d4E34d5FAC243Ecd22e82dB2148a0AE4F82812",
+        "to": "0xa048b521A0B0fB9CFf56863A56362e903E106eef",
+        "amount": "1000000",
+        "tUSD8": "1"
+      },
+      {
+        "kind": "refund",
+        "block": 4321199,
+        "hash": "0xfa3a53ff5c7180bbb683947810257000c3cdea9369264d3c9e7664c84ca54b25",
+        "ticketId": "1",
+        "tierId": "1",
+        "offerId": null,
+        "from": "0x12E290ae33e3feDFadFBf20Fa72A877Bf418a64F",
+        "to": "0x96d4E34d5FAC243Ecd22e82dB2148a0AE4F82812",
+        "amount": "1000000",
+        "tUSD8": "1"
+      }
+    ],
+    "primaryUSD8": "1",
+    "resaleUSD8": "0",
+    "refundUSD8": "1",
+    "fundedUSD8": "1",
+    "evidence": [
+      {
+        "hash": "0xb17c1a176633b6d875aa562f0f97cc66f7cfb82d2dc58301a9ccfa4d4b9a58e4",
+        "block": 4321189,
+        "payments": [
+          {
+            "kind": "primary",
+            "block": 4321189,
+            "hash": "0xb17c1a176633b6d875aa562f0f97cc66f7cfb82d2dc58301a9ccfa4d4b9a58e4",
+            "ticketId": "1",
+            "tierId": "1",
+            "offerId": null,
+            "from": "0x96d4E34d5FAC243Ecd22e82dB2148a0AE4F82812",
+            "to": "0xa048b521A0B0fB9CFf56863A56362e903E106eef",
+            "amount": "1000000",
+            "tUSD8": "1"
+          }
+        ],
+        "offers": [],
+        "checkIns": [],
+        "cancellations": []
+      },
+      {
+        "hash": "0xe6bb1df5edc4d96a3990f31dcb1cfcf285ed8cd7e135dc7dad4804562852ec76",
+        "block": 4321195,
+        "payments": [],
+        "offers": [],
+        "checkIns": [],
+        "cancellations": [
+          {
+            "treasury": "0xa048b521A0B0fB9CFf56863A56362e903E106eef",
+            "amount": "1000000"
+          }
+        ]
+      },
+      {
+        "hash": "0xfa3a53ff5c7180bbb683947810257000c3cdea9369264d3c9e7664c84ca54b25",
+        "block": 4321199,
+        "payments": [
+          {
+            "kind": "refund",
+            "block": 4321199,
+            "hash": "0xfa3a53ff5c7180bbb683947810257000c3cdea9369264d3c9e7664c84ca54b25",
+            "ticketId": "1",
+            "tierId": "1",
+            "offerId": null,
+            "from": "0x12E290ae33e3feDFadFBf20Fa72A877Bf418a64F",
+            "to": "0x96d4E34d5FAC243Ecd22e82dB2148a0AE4F82812",
+            "amount": "1000000",
+            "tUSD8": "1"
+          }
+        ],
+        "offers": [],
+        "checkIns": [],
+        "cancellations": []
+      }
+    ]
+  },
+  "measurements": {
+    "gateMs": 3471,
+    "nextOfferAfterExpirySeconds": 3,
+    "secondOfferToResaleSeconds": 4
+  },
+  "build": {
+    "compiler": "0.8.28",
+    "evm": "shanghai",
+    "optimizerRuns": 200,
+    "creationBytecodeHash": "0x6004b4ebeec187579eae8f42839166d6ca0e33199cae3b279c601f90b2fb3371"
+  }
+}

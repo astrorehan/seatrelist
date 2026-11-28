@@ -1,0 +1,146 @@
+{
+  "deployment": {
+    "name": "SeatRelay Aevum Demo",
+    "address": "0x8f21B4E677Ed0d48d086750117e21930964bca04",
+    "chainId": 44005,
+    "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
+    "deployBlock": 4313869,
+    "deployTx": "0x38ea18a79b2b42cf1a14255740c28bc0c54c46db408dfdab0f2450618cee5a73",
+    "categories": [
+      "General",
+      "Supporter"
+    ]
+  },
+  "asOfBlock": 4314017,
+  "payments": [
+    {
+      "kind": "primary",
+      "block": 4313874,
+      "hash": "0xf0898d27cc0b3e3f77d0643398b79b554fdaa089f6dc9a6f95c483a2a6ee0993",
+      "ticketId": "1",
+      "offerId": null,
+      "from": "0x96d4E34d5FAC243Ecd22e82dB2148a0AE4F82812",
+      "to": "0xa048b521A0B0fB9CFf56863A56362e903E106eef",
+      "amount": "2000000",
+      "tUSD8": "2"
+    },
+    {
+      "kind": "resale",
+      "block": 4313921,
+      "hash": "0x71e1eca6dec42012390f59a22382b0e0e369377f340d54d23ea6279e596c390d",
+      "ticketId": "1",
+      "offerId": "2",
+      "from": "0x2682048b0182B9BCc49EB2A1C3a8f24952fAec39",
+      "to": "0x96d4E34d5FAC243Ecd22e82dB2148a0AE4F82812",
+      "amount": "2000000",
+      "tUSD8": "2"
+    }
+  ],
+  "primaryUSD8": "2",
+  "resaleUSD8": "2",
+  "evidence": [
+    {
+      "hash": "0xf0898d27cc0b3e3f77d0643398b79b554fdaa089f6dc9a6f95c483a2a6ee0993",
+      "block": 4313874,
+      "payments": [
+        {
+          "kind": "primary",
+          "block": 4313874,
+          "hash": "0xf0898d27cc0b3e3f77d0643398b79b554fdaa089f6dc9a6f95c483a2a6ee0993",
+          "ticketId": "1",
+          "offerId": null,
+          "from": "0x96d4E34d5FAC243Ecd22e82dB2148a0AE4F82812",
+          "to": "0xa048b521A0B0fB9CFf56863A56362e903E106eef",
+          "amount": "2000000",
+          "tUSD8": "2"
+        }
+      ],
+      "offers": [],
+      "checkIns": []
+    },
+    {
+      "hash": "0xf3efe3a26349f6ceba702ef2040e2d1c60bc9e930f02f0c6e098a1922dffc12e",
+      "block": 4313882,
+      "payments": [],
+      "offers": [
+        {
+          "ticketId": "1",
+          "listingId": "1",
+          "buyer": "0xdAfC6D96Ff61653a7b5C72C11D11Bf57db51bC72",
+          "offerId": "1",
+          "expiresAt": "1795838217"
+        }
+      ],
+      "checkIns": []
+    },
+    {
+      "hash": "0x224c3bafae696867686046508f85b34aa70f1e5531d426eef5eb102fdd3ab391",
+      "block": 4313916,
+      "payments": [],
+      "offers": [
+        {
+          "ticketId": "1",
+          "listingId": "1",
+          "buyer": "0x2682048b0182B9BCc49EB2A1C3a8f24952fAec39",
+          "offerId": "2",
+          "expiresAt": "1795838251"
+        }
+      ],
+      "checkIns": []
+    },
+    {
+      "hash": "0x71e1eca6dec42012390f59a22382b0e0e369377f340d54d23ea6279e596c390d",
+      "block": 4313921,
+      "payments": [
+        {
+          "kind": "resale",
+          "block": 4313921,
+          "hash": "0x71e1eca6dec42012390f59a22382b0e0e369377f340d54d23ea6279e596c390d",
+          "ticketId": "1",
+          "offerId": "2",
+          "from": "0x2682048b0182B9BCc49EB2A1C3a8f24952fAec39",
+          "to": "0x96d4E34d5FAC243Ecd22e82dB2148a0AE4F82812",
+          "amount": "2000000",
+          "tUSD8": "2"
+        }
+      ],
+      "offers": [],
+      "checkIns": []
+    },
+    {
+      "hash": "0x717188d6e12afb861bf6ea33f792356787f1d34f89ee13230cad5411b292db0f",
+      "block": 4314017,
+      "payments": [],
+      "offers": [],
+      "checkIns": [
+        {
+          "ticketId": "1",
+          "holder": "0x2682048b0182B9BCc49EB2A1C3a8f24952fAec39",
+          "gate": "0xD3B889662F4E915117ca63249CBfe7aBD8E03989",
+          "version": "2"
+        }
+      ]
+    }
+  ],
+  "transactions": {
+    "primary": "0xf0898d27cc0b3e3f77d0643398b79b554fdaa089f6dc9a6f95c483a2a6ee0993",
+    "listing": "0x530034de44f6ada4b693407e0b0a975b277bda55b342e7778bd70db544e2320b",
+    "resale": "0x71e1eca6dec42012390f59a22382b0e0e369377f340d54d23ea6279e596c390d",
+    "checkIn": "0x717188d6e12afb861bf6ea33f792356787f1d34f89ee13230cad5411b292db0f"
+  },
+  "assertions": {
+    "expiredError": "OfferUnavailable",
+    "replayError": "OfferUnavailable",
+    "oldHolderError": "InvalidCheckInPermit",
+    "reuseError": "AlreadyCheckedIn",
+    "expiredBuyerTokenDelta": "0",
+    "workerRestarted": true
+  },
+  "roles": {
+    "seller": "0x96d4E34d5FAC243Ecd22e82dB2148a0AE4F82812",
+    "expiredBuyer": "0xdAfC6D96Ff61653a7b5C72C11D11Bf57db51bC72",
+    "buyer": "0x2682048b0182B9BCc49EB2A1C3a8f24952fAec39",
+    "operator": "0x58Db9c645E7d79FA07DC32AEeE0091a54FbB0e49",
+    "gate": "0xD3B889662F4E915117ca63249CBfe7aBD8E03989"
+  }
+}

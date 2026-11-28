@@ -1,0 +1,48 @@
+import { parseEventLogs } from "viem";
+import type { ChainClient, Deployment } from "./chain.js";
+import { seatRelayAbi } from "./generated/seatRelay.js";
+import type { ChainEvent, Store } from "./store.js";
+
+const PAGE_SIZE = 1_000;
+
+export async function syncEvent(client: ChainClient, store: Store, deployment: Deployment, confirmations: number) {
+  const head = Number(await client.getBlockNumber());
+  const target = head - confirmations + 1;
+  let cursor = store.cursor(deployment.address);
+
+  if (cursor) {
+    const block = cursor.block <= head ? await client.getBlock({ blockNumber: BigInt(cursor.block) }) : undefined;
+    if (block?.hash !== cursor.hash) {
+      const previous = store.checkpoints(deployment.address);
+      cursor = undefined;
+      for (const checkpoint of previous) {
+        if (checkpoint.block > target) continue;
+        const canonical = await client.getBlock({ blockNumber: BigInt(checkpoint.block) });
+        if (canonical.hash === checkpoint.hash) {
+          cursor = checkpoint;
+          break;
+        }
+      }
+      store.rewind(deployment.address, cursor?.block ?? deployment.deployBlock - 1);
+    }
+  }
+
+  let start = (cursor?.block ?? deployment.deployBlock - 1) + 1;
+  while (start <= target) {
+    const end = Math.min(target, start + PAGE_SIZE - 1);
+    const blockNumber = BigInt(end);
+    const before = await client.getBlock({ blockNumber });
+    const logs = await client.getLogs({ address: deployment.address, fromBlock: BigInt(start), toBlock: blockNumber });
+    const after = await client.getBlock({ blockNumber });
+    if (!before.hash || before.hash !== after.hash) throw new Error("Aevum changed while reading a log page");
+    const entries: ChainEvent[] = parseEventLogs({ abi: seatRelayAbi, logs }).map((log) => ({
+      block: Number(log.blockNumber),
+      index: log.logIndex,
+      tx: log.transactionHash,
+      name: log.eventName,
+      args: log.eventName === "EIP712DomainChanged" ? {} : log.args,
+    }));
+    store.commitPage(deployment.address, { block: end, time: Number(after.timestamp), hash: before.hash }, entries);
+    start = end + 1;
+  }
+}

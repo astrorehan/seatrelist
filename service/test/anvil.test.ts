@@ -1,0 +1,181 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtemp, readFile, rm, rmdir } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { createTestClient, decodeFunctionData, encodeFunctionData, hashMessage, http, parseTransaction, type Abi, type Hex } from "viem";
+import { mnemonicToAccount } from "viem/accounts";
+import { address, contract, publicClient } from "../src/chain.js";
+import { seatRelayAbi } from "../src/generated/seatRelay.js";
+import { Projection } from "../src/projection.js";
+import { buildReport } from "../src/report.js";
+import { Store } from "../src/store.js";
+import { waitUntil } from "../src/demo.js";
+import { approveUSD8, checkIn, deployEvent, signCheckIn, write } from "../src/transactions.js";
+import { Worker } from "../src/worker.js";
+
+test("Anvil recovers ambiguous and expired reservations, resells once and reconciles payments", { timeout: 55_000 }, async () => {
+  const socket = createServer();
+  socket.listen(0, "127.0.0.1");
+  await once(socket, "listening");
+  const bound = socket.address();
+  assert(bound && typeof bound !== "string");
+  await new Promise<void>((resolve) => socket.close(() => resolve()));
+
+  const path = await mkdtemp(join(tmpdir(), "seatrelay-local-test-"));
+  const anvil = spawn("anvil", ["--port", String(bound.port), "--hardfork", "shanghai", "--silent"], {
+    windowsHide: true, stdio: "ignore",
+  });
+  let spawnError: Error | undefined;
+  anvil.on("error", (error) => { spawnError = error; });
+  const oldRpc = process.env.SEATRELAY_RPC;
+  process.env.SEATRELAY_RPC = `http://127.0.0.1:${bound.port}`;
+  let store: Store | undefined;
+  try {
+    const client = publicClient(31337);
+    for (let attempt = 0; ; attempt++) {
+      if (spawnError) throw spawnError;
+      const response = await fetch(process.env.SEATRELAY_RPC, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: '{"jsonrpc":"2.0","method":"eth_chainId","id":1,"params":[]}', signal: AbortSignal.timeout(500),
+      }).catch(() => null);
+      if (response?.ok) break;
+      if (attempt > 30) throw new Error("Anvil did not start");
+      await delay(100);
+    }
+    const control = createTestClient({ chain: client.chain, transport: http(), mode: "anvil" });
+    const mnemonic = "test test test test test test test test test test test junk";
+    const [admin, seller, first, buyer, operator, gate] = Array.from({ length: 6 }, (_, addressIndex) =>
+      mnemonicToAccount(mnemonic, { addressIndex }),
+    );
+    const mock = JSON.parse(await readFile("out/MockUSD8.sol/MockUSD8.json", "utf8")) as {
+      abi: Abi; bytecode: { object: Hex };
+    };
+    const tokenReceipt = await write(client, admin, { data: mock.bytecode.object });
+    const token = address(tokenReceipt.contractAddress);
+    for (const wallet of [seller, buyer]) {
+      await write(client, admin, { to: token, data: encodeFunctionData({ abi: mock.abi, functionName: "mint", args: [wallet.address, 2_000_000n] }) });
+    }
+    const { deployment } = await deployEvent(client, admin, {
+      name: "Local demo", token, treasury: admin.address, operator: operator.address, gates: [gate.address],
+      categories: [{ name: "General", price: "2", capacity: 1 }, { name: "Supporter", price: "3", capacity: 2 }],
+      saleSeconds: 30, resaleSeconds: 100, checkInSeconds: 300, maxOfferSeconds: 15,
+    });
+    const target = contract(deployment);
+    const dbPath = join(path, "queue.sqlite");
+    store = new Store(dbPath);
+    const options = { confirmations: 1, offerSeconds: 15, gasPriceCap: 10_000_000_000n };
+    const recorded: Hex[] = [];
+    const networkFault: typeof client = {
+      ...client,
+      async sendRawTransaction(request) {
+        const hash = await client.sendRawTransaction(request);
+        recorded.push(hash);
+        throw new Error("Simulated connection loss after sending");
+      },
+    };
+    let worker = new Worker(networkFault, store, [deployment], options, operator);
+    await worker.tick();
+    store.enqueue(deployment.address, "1", first.address, deployment.deployBlock);
+    store.enqueue(deployment.address, "1", buyer.address, deployment.deployBlock);
+    await approveUSD8(client, seller, deployment, 2_000_000n);
+    const purchaseId = hashMessage("purchase");
+    await write(client, seller, {
+      to: deployment.address, data: encodeFunctionData({ abi: seatRelayAbi, functionName: "buyPrimary", args: [1n, purchaseId] }),
+    });
+    const outdated = await signCheckIn(client, deployment, seller, gate.address, 1n);
+    await write(client, seller, {
+      to: deployment.address, data: encodeFunctionData({ abi: seatRelayAbi, functionName: "listForResale", args: [1n] }),
+    });
+    assert.equal(await worker.tick(), "submitted");
+    assert.equal(store.nextJob()?.hash, recorded[0]);
+    await control.mine({ blocks: 1 });
+    store.close();
+    store = new Store(dbPath);
+    worker = new Worker(client, store, [deployment], options, operator);
+    await waitUntil(async () => (await worker.tick()) === "success" ? true : undefined, "first receipt", 8_000);
+    assert.equal(store.nextJob(), undefined);
+    const firstOffer = new Projection(store, deployment).status("1", first.address).offer;
+    assert.equal(firstOffer?.offerId, "1");
+
+    await control.setNextBlockTimestamp({ timestamp: BigInt(firstOffer!.expiresAt) });
+    await control.mine({ blocks: 1 });
+    assert.equal(await worker.tick(), "submitted");
+    await control.mine({ blocks: 1 });
+    await waitUntil(async () => (await worker.tick()) === "success" ? true : undefined, "second receipt", 8_000);
+    const next = new Projection(store, deployment);
+    assert.equal(next.status("1", first.address).state, "expired");
+    assert.equal(next.status("1", buyer.address).offer?.offerId, "2");
+
+    await approveUSD8(client, buyer, deployment, 2_000_000n);
+    await write(client, buyer, {
+      to: deployment.address, data: encodeFunctionData({ abi: seatRelayAbi, functionName: "acceptOffer", args: [1n, 2n] }),
+    });
+    const opens = await client.readContract({ ...target, functionName: "checkInOpen" });
+    await control.setNextBlockTimestamp({ timestamp: opens });
+    await control.mine({ blocks: 1 });
+    await assert.rejects(checkIn(client, deployment, gate, outdated), /InvalidCheckInPermit/);
+    const permit = await signCheckIn(client, deployment, buyer, gate.address, 1n);
+    await checkIn(client, deployment, gate, permit);
+    await assert.rejects(checkIn(client, deployment, gate, permit), /AlreadyCheckedIn/);
+    await worker.tick();
+    const report = await buildReport(client, store, deployment);
+    assert.equal(report.primaryUSD8, "2");
+    assert.equal(report.resaleUSD8, "2");
+    assert.equal(report.payments[1].to, seller.address);
+    assert.equal(report.evidence.flatMap((entry) => entry.offers).length, 2);
+    assert.equal(report.evidence.flatMap((entry) => entry.checkIns).length, 1);
+
+    const { deployment: recovery } = await deployEvent(client, admin, {
+      name: "Operator recovery", token, treasury: admin.address, operator: operator.address, gates: [],
+      categories: [{ name: "General", price: "2", capacity: 1 }],
+      saleSeconds: 45, resaleSeconds: 100, checkInSeconds: 120, maxOfferSeconds: 20,
+    });
+    const recoveryOptions = { ...options, gasPriceCap: 1_000_000_000_000n };
+    const unavailable = { ...client, async sendRawTransaction() { throw new Error("Offline before sending"); } };
+    const recoveringWorker = new Worker(unavailable, store, [recovery], recoveryOptions, operator);
+    await recoveringWorker.tick();
+    store.enqueue(recovery.address, "1", buyer.address, recovery.deployBlock);
+    await approveUSD8(client, seller, recovery, 2_000_000n);
+    await write(client, seller, { to: recovery.address, data: encodeFunctionData({
+      abi: seatRelayAbi, functionName: "buyPrimary", args: [1n, hashMessage("recovery-purchase")],
+    }) });
+    await write(client, seller, { to: recovery.address, data: encodeFunctionData({
+      abi: seatRelayAbi, functionName: "listForResale", args: [1n],
+    }) });
+    assert.equal(await recoveringWorker.tick(), "submitted");
+    const job = store.nextJob(recovery.address);
+    assert.ok(job);
+    const transaction = parseTransaction(job.raw);
+    assert.ok(transaction.data);
+    const reserve = decodeFunctionData({ abi: seatRelayAbi, data: transaction.data });
+    assert.equal(reserve.functionName, "reserveOffer");
+    const restoredWorker = new Worker(client, store, [recovery], recoveryOptions, operator);
+    await assert.rejects(restoredWorker.releaseExpired(recovery), /original reservation deadline/);
+    await control.setNextBlockTimestamp({ timestamp: reserve.args[4] });
+    await control.mine({ blocks: 1 });
+    const replacement = await restoredWorker.releaseExpired(recovery);
+    assert.equal(replacement.state, "replacement-broadcast");
+    await client.waitForTransactionReceipt({ hash: replacement.hash });
+    assert.equal(await restoredWorker.tick(), "nonce-used");
+    assert.equal(store.nextJob(recovery.address), undefined);
+    assert.equal(new Projection(store, recovery).status("1", buyer.address).state, "waiting");
+    assert.equal(await restoredWorker.tick(), "submitted");
+  } finally {
+    store?.close();
+    if (oldRpc === undefined) delete process.env.SEATRELAY_RPC; else process.env.SEATRELAY_RPC = oldRpc;
+    if (anvil.pid && anvil.exitCode === null) {
+      const closed = once(anvil, "exit");
+      anvil.kill();
+      await closed;
+    }
+    for (const name of ["queue.sqlite", "queue.sqlite-wal", "queue.sqlite-shm"]) {
+      await rm(join(path, name), { force: true });
+    }
+    await rmdir(path);
+  }
+});
