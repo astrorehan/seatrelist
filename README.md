@@ -17,7 +17,7 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo
 
 Open `http://127.0.0.1:8787` and choose **Open app**. Select **SeatRelist Aevum Demo** and choose **Read ticket** under **Gate** to load ticket **1**. The **Receipts** view has links to the recorded transactions. You can inspect existing evidence without connecting a wallet. To connect and buy from **SeatRelist Product Showcase**, use an EOA with testnet tQDAY and tUSD8. Run the worker in operator mode for automatic reservations.
 
-The [Vercel configuration](vercel.json) uses the Container preset and the root `Dockerfile`. For Git deployments, connect the repository with `main` as the Production Branch, set the root directory to `.`, and expose Vercel system environment variables. The hosted demo uses an in-memory index and runs with automatic reservations disabled. Use an always-on service with persistent SQLite for automatic offers. [Vercel Container Runtime](https://vercel.com/docs/functions/runtimes/container) · [Hosting and operations](docs/API.md#hosting-and-operations)
+The `aevum-ticketing` Vercel project uses `main` of [astrorehan/seatrelist](https://github.com/astrorehan/seatrelist) as its production source. The [Vercel configuration](vercel.json) selects the Container preset and the root `Dockerfile`. The hosted demo uses an in-memory index and runs with automatic reservations disabled. Use an always-on service with persistent SQLite for automatic offers. [Vercel Container Runtime](https://vercel.com/docs/functions/runtimes/container) · [Hosting and operations](docs/API.md#hosting-and-operations)
 
 ### Run the ticket desk
 
