@@ -1,4 +1,4 @@
-/* SeatRelay landing design tokens — Paper (light) & Ink (dark) with Electric Cobalt */
+/* SeatRelist landing design tokens — Paper (light) & Ink (dark) with Electric Cobalt */
 :root.landing-page {
   --background: #fffaf5;
   --foreground: #121111;
@@ -174,19 +174,23 @@
 }
 
 .hero-header h1 {
-  font-size: clamp(3.15rem, 8.2vw, 6.45rem);
+  font-size: clamp(2rem, 1.125rem + 6vw, 6.45rem);
   font-weight: 500;
-  line-height: .95;
+  line-height: .98;
   letter-spacing: -.048em;
   text-wrap: balance;
 }
-.hero-line { display: block; }
-.hero-line + .hero-line { margin-top: .02em; }
-.hero-line span { display: inline-block; animation: sharpen .72s var(--ease) both; }
-.hero-line:first-child span:nth-child(2) { animation-delay: .065s; }
-.hero-line:last-child span { animation-delay: .13s; }
-.hero-line:last-child span:nth-child(2) { animation-delay: .195s; }
-.hero-line:last-child span:nth-child(3) { animation-delay: .26s; }
+.hero-line { display: block; animation: sharpen .72s var(--ease) both; }
+.hero-line + .hero-line { margin-top: .02em; animation-delay: .08s; }
+.hero-lead {
+  max-width: 38rem;
+  color: color-mix(in srgb, var(--foreground) 72%, transparent);
+  font-size: clamp(1.0625rem, 1.5vw, 1.22rem);
+  font-weight: 500;
+  line-height: 1.58;
+  letter-spacing: -.01em;
+  text-wrap: balance;
+}
 @keyframes sharpen {
   from { opacity: 0; filter: blur(11px); transform: translateY(.12em); }
   to { opacity: 1; filter: blur(0); transform: none; }
@@ -494,7 +498,7 @@
   color: #121111;
 }
 
-/* Hero lower copy, CTAs, proof ticker, wallet strip */
+/* Hero actions, proof ticker, and wallet support */
 .hero-copy {
   position: relative;
   z-index: 4;
@@ -504,15 +508,6 @@
   gap: 1.55rem;
   margin-top: -1.5rem;
   text-align: center;
-}
-.hero-copy > p {
-  max-width: 41rem;
-  color: color-mix(in srgb, var(--foreground) 72%, transparent);
-  font-size: clamp(1.0625rem, 1.5vw, 1.22rem);
-  font-weight: 500;
-  line-height: 1.58;
-  letter-spacing: -.01em;
-  text-wrap: balance;
 }
 .hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
 .hero-ticker {
@@ -1694,9 +1689,7 @@
 
 @media (max-width: 42rem) {
   .landing .nav-link { display: none; }
-  .hide-sm { display: none; }
   .hero-header { padding-top: 3.1rem; }
-  .hero-header h1 { font-size: clamp(2.85rem, 13.5vw, 4.4rem); }
   .hero-stage { height: auto; margin-top: 1.75rem; }
   .hero-phone-wrap { position: relative; left: auto; transform: none; width: 17.5rem; margin-inline: auto; }
   .phone-screen { min-height: auto; padding: 2.65rem .82rem 3.2rem; }
@@ -1717,6 +1710,7 @@
   .tracker-toast { left: auto; right: .85rem; transform: rotate(2.5deg); width: 14.5rem; }
   .closing { border-radius: 2.15rem; }
   .landing-footer { flex-direction: column; }
+  .footer-cols { max-width: 100%; grid-template-columns: repeat(2, minmax(0, 8.5rem)); column-gap: 1rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

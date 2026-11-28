@@ -128,7 +128,7 @@ async function verifyBrowserPush({ context, page }, origin, event) {
       self.registration.showNotification = original;
     }
   }, { tag, event: event.name, expiresAt: Math.floor(Date.now() / 1000) + 120, url: `/app?event=${event.address}&tier=2#tickets` });
-  assert.equal(notification.title, "Your SeatRelay offer is ready");
+  assert.equal(notification.title, "Your SeatRelist offer is ready");
   assert.equal(notification.options.tag, tag);
   assert.equal(new URL(notification.options.data.url).searchParams.get("tier"), "2");
 }

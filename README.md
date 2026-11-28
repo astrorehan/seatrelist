@@ -1,6 +1,6 @@
-# SeatRelay
+# SeatRelist
 
-SeatRelay lets a sold-out event offer a ticket to its waitlist at the original price. On QDay Aevum Testnet, a single resale transaction pays the current holder in tUSD8 and makes the buyer the new holder. The gate admits that holder once.
+SeatRelist lets a sold-out event offer a ticket to its waitlist at the original price. On QDay Aevum Testnet, a single resale transaction pays the current holder in tUSD8 and makes the buyer the new holder. The gate admits that holder once.
 
 The prototype targets Web3 event organizers who already accept wallet payments. Organizers control event configuration and waitlist admission. The contract enforces one buyer per active offer, the original ticket price, and the holder who can authorize check-in.
 
@@ -111,8 +111,8 @@ The test deployment uses chain ID **44005**, QDay's public RPC, and the official
 - [Testnet demo](docs/DEMO.md) contains recorded transactions and replay instructions.
 - [Pilot operations](docs/PILOT.md) covers organizer setup, check-in, and reconciliation.
 
-SeatRelay was built for the Digital Ownership track of **Aevum Builder Challenge #1**. [Challenge research and submission materials](hackathon/aevum-builder-challenge-1/README.md)
+SeatRelist was built for the Digital Ownership track of **Aevum Builder Challenge #1**. [Challenge research and submission materials](hackathon/aevum-builder-challenge-1/README.md)
 
 ## License and dependencies
 
-SeatRelay is released under MIT. OpenZeppelin Contracts, viem, web-push, qrcode, and esbuild are MIT. forge-std is MIT or Apache 2.0. TypeScript, jsQR, and Playwright are Apache 2.0. The repository links the MIT-licensed QDay starter kit for its network setup and toolchain. [License](LICENSE) · [QDay starter kit](https://github.com/qday-io/aevum-starter-kit)
+SeatRelist is released under MIT. OpenZeppelin Contracts, viem, web-push, qrcode, and esbuild are MIT. forge-std is MIT or Apache 2.0. TypeScript, jsQR, and Playwright are Apache 2.0. The repository links the MIT-licensed QDay starter kit for its network setup and toolchain. [License](LICENSE) · [QDay starter kit](https://github.com/qday-io/aevum-starter-kit)

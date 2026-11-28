@@ -114,7 +114,7 @@ function send(response: ServerResponse, data: unknown, status = 200) {
 }
 
 function requireV2(event: Deployment) {
-  if (event.version !== 2) throw new HttpError(409, "This event uses the original SeatRelay contract");
+  if (event.version !== 2) throw new HttpError(409, "This feature requires a version 2 event contract");
 }
 
 function getSignature(input: unknown) {
@@ -570,7 +570,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         return send(response, { error: String(error.shortMessage).split("\n")[0] }, 409);
       }
       console.warn(error instanceof Error ? error.message : "SeatRelay API error");
-      return send(response, { error: "SeatRelay could not complete the request" }, 503);
+      return send(response, { error: "SeatRelist could not complete the request" }, 503);
     }
   });
 }

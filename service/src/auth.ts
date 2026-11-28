@@ -31,7 +31,7 @@ export class Auth {
       version: "1",
       chainId: this.chainId,
       nonce,
-      statement: "Sign in to the SeatRelay waitlist.",
+      statement: "Sign in to the SeatRelist waitlist.",
       issuedAt: new Date(now),
       expirationTime: new Date(expiresAt),
     });

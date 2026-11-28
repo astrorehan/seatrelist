@@ -34,7 +34,7 @@ self.addEventListener("push", (event) => {
   if (!offer || Date.now() / 1000 >= offer.expiresAt) return;
   const url = new URL(offer.url, self.location.origin);
   if (url.origin !== self.location.origin || url.pathname !== "/app") return;
-  event.waitUntil(self.registration.showNotification("Your SeatRelay offer is ready", {
+  event.waitUntil(self.registration.showNotification("Your SeatRelist offer is ready", {
     body: `${offer.event} · Expires ${new Date(offer.expiresAt * 1000).toLocaleTimeString()}`,
     tag: offer.tag,
     data: { url: url.href },

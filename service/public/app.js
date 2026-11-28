@@ -59,7 +59,7 @@ async function request(url, method = "GET", body, token) {
   });
   const payload = await response.json();
   if (!response.ok) {
-    throw Object.assign(new Error(payload.error ?? "SeatRelay could not complete the request."), { status: response.status });
+    throw Object.assign(new Error(payload.error ?? "SeatRelist could not complete the request."), { status: response.status });
   }
   return payload;
 }
@@ -201,7 +201,7 @@ async function selectChain() {
 async function connect() {
   if (!getWallet()) {
     field("wallet-help").hidden = false;
-    throw new Error("Open SeatRelay in a browser with an injected EVM wallet.");
+    throw new Error("Open SeatRelist in a browser with an injected EVM wallet.");
   }
   field("wallet-help").hidden = true;
   const [active] = await wallet.request({ method: "eth_requestAccounts" });
@@ -537,7 +537,7 @@ async function send(action, details, resumeKey) {
           let transaction;
           if (action === "create-event") {
             const { data } = await request("/organizer/prepare-event", "POST", operation.details, await signIn());
-            transaction = { label: "Deploy SeatRelay event", data };
+            transaction = { label: "Deploy SeatRelist event", data };
           } else {
             const { requests, existingTicket } = await request(`${endpoint}/prepare`, "POST", {
               ...operation.details, wallet: signingAccount, action,
@@ -661,7 +661,7 @@ function showReceipt(receipt, recorded = false) {
   if (!entries.length) {
     const empty = document.createElement("p");
     empty.className = "muted";
-    empty.textContent = "This transaction has no SeatRelay activity for the selected event.";
+    empty.textContent = "This transaction has no SeatRelist activity for the selected event.";
     entries.push(empty);
   }
   field("receipt-entries").replaceChildren(...entries);
@@ -739,7 +739,7 @@ const permitKey = () => `seatrelay:gate-permit:${catalog.chain.id}/${eventSelect
 
 function readPermit(value) {
   let permit;
-  try { permit = JSON.parse(value); } catch { throw new Error("Scan a SeatRelay check-in QR or paste the signed permit."); }
+  try { permit = JSON.parse(value); } catch { throw new Error("Scan a SeatRelist check-in QR or paste the signed permit."); }
   if (!permit || !/^0x[0-9a-fA-F]{130}$/.test(permit.signature) || !ethAddress.test(permit.holder) || !ethAddress.test(permit.gate)
       || !/^\d+$/.test(permit.ticketId) || !/^\d+$/.test(permit.deadline)) throw new Error("Invalid signed check-in permit.");
   if ((permit.event && permit.event.toLowerCase() !== eventSelect.value.toLowerCase()) ||
@@ -1081,7 +1081,7 @@ async function run(action) {
     const result = await action();
     if (result) writeMessage(result, "success");
   } catch (error) {
-    writeMessage(error?.message ?? "SeatRelay could not complete the request.", "error");
+    writeMessage(error?.message ?? "SeatRelist could not complete the request.", "error");
   } finally {
     busy = false;
     updateControls();

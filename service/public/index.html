@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Resell tickets at their original price to the next person on the waitlist. Built on QDay Aevum Testnet.">
-  <title>SeatRelay · Face-value tickets on Aevum</title>
+  <title>SeatRelist · Resell tickets at their original price</title>
   <link rel="icon" href="/assets/seatrelay.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/assets/seatrelay.png?v=2">
   <link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
@@ -19,9 +19,9 @@
 
   <header class="site-header">
     <nav class="nav-pill" aria-label="Main">
-      <a class="brand" href="/" aria-label="SeatRelay home">
+      <a class="brand" href="/" aria-label="SeatRelist home">
         <img class="brand-icon" src="/assets/seatrelay.svg?v=2" alt="" width="30" height="30">
-        <span>SeatRelay</span>
+        <span>SeatRelist</span>
       </a>
       <a class="nav-link" href="#how-it-works">How it works</a>
       <a class="nav-link" href="#demo">Demo</a>
@@ -45,12 +45,13 @@
       <div class="hero-header container">
         <a class="hero-network" href="https://qday.io/build">
           <span class="pulse-dot" aria-hidden="true"><span></span></span>
-          <span>On QDay Aevum Testnet<span class="hide-sm"> · Face-value resale · EIP-712 gate</span></span>
+          <span>On QDay Aevum Testnet</span>
         </a>
         <h1 id="hero-heading">
-          <span class="hero-line"><span>Tickets</span> <span>move.</span></span>
-          <span class="hero-line"><span>Prices</span> <span>stay</span> <span>put.</span></span>
+          <span class="hero-line">Resell your ticket</span>
+          <span class="hero-line">at its original price.</span>
         </h1>
+        <p class="hero-lead">Can’t make it? The next person on the waitlist can buy your ticket.</p>
       </div>
 
       <div class="hero-stage">
@@ -129,9 +130,9 @@
           </span>
         </a>
 
-        <!-- Centerpiece Ink Phone displaying live-styled SeatRelay Ticket Desk -->
+        <!-- Centerpiece phone displaying the SeatRelist ticket desk -->
         <div class="hero-phone-wrap">
-          <a class="hero-phone" href="/app" aria-label="Open SeatRelay Ticket Desk">
+          <a class="hero-phone" href="/app" aria-label="Open SeatRelist ticket desk">
             <div class="phone-frame">
               <div class="phone-island" aria-hidden="true"><span class="phone-cam"></span></div>
               <div class="phone-screen">
@@ -197,7 +198,6 @@
       </div>
 
       <div class="hero-copy container">
-        <p>When someone can’t go, the next person on the waitlist can buy their ticket at the original price. One transaction pays the seller and transfers the right to enter.</p>
         <div class="hero-actions">
           <a class="button button-large button-primary" href="/app">Open the app <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
           <a class="button button-large button-outline" href="/app?demo=resale#receipts">View demo receipt</a>
@@ -221,7 +221,7 @@
     </section>
 
     <!-- Scroll-lit statement & waitlist-to-gate flow -->
-    <section class="statement-band" aria-label="SeatRelay for sold-out events">
+    <section class="statement-band" aria-label="SeatRelist for sold-out events">
       <div class="statement-pin" data-scroll-reveal>
         <div class="statement-sticky container">
           <p class="statement-text" data-reveal-text>A sold-out event can still have an open seat. When plans change, the contract locks the original price and passes the ticket to the next wallet in line.</p>
@@ -236,7 +236,7 @@
             <h2 class="text-title">From the waitlist, straight to the gate.</h2>
           </div>
 
-          <div class="flow-diagram" data-flow-diagram role="img" aria-label="Listed tickets, FIFO waitlist wallets, tUSD8 payment and wallet signatures flow through the SeatRelay contract into a direct seller payout, updated holder version, and one-time gate admission.">
+          <div class="flow-diagram" data-flow-diagram role="img" aria-label="Listed tickets, FIFO waitlist wallets, tUSD8 payment and wallet signatures flow through the event contract into a direct seller payout, updated holder version, and one-time gate admission.">
             <svg class="flow-beams" data-flow-svg aria-hidden="true"></svg>
 
             <div class="flow-inputs">
@@ -262,7 +262,7 @@
               <div class="flow-hub" data-beam-hub>
                 <img src="/assets/seatrelay.svg?v=2" alt="" width="54" height="54" loading="lazy">
               </div>
-              <span class="text-label">SeatRelay</span>
+              <span class="text-label">SeatRelist</span>
             </div>
 
             <div class="flow-outputs">
@@ -349,7 +349,7 @@
       </div>
 
       <p class="proof-footnote text-mono">
-        Sources: verified SeatRelay contract 0x8f21…ca04 on QDay Aevum Testnet (chain 44005). Primary block 4313874 · Resale block 4313921 · Check-in block 4314017.
+        Sources: verified event contract 0x8f21…ca04 on QDay Aevum Testnet (chain 44005). Primary block 4313874 · Resale block 4313921 · Check-in block 4314017.
       </p>
     </section>
 
@@ -362,7 +362,7 @@
             <h2 class="text-title" id="how-heading">From one wallet to the next.</h2>
           </div>
           <div class="how-header-right">
-            <p>SeatRelay handles the handoff from the waitlist to the door — enforcing original prices, settling tUSD8 directly to the seller, and admitting only the current holder.</p>
+            <p>SeatRelist handles the handoff from the waitlist to the door by enforcing original prices, paying the seller directly in tUSD8, and admitting only the current holder.</p>
             <a class="button button-outline chapter-btn" href="/app">Open the ticket desk</a>
           </div>
         </div>
@@ -490,7 +490,7 @@
 
         <p class="how-foot">
           <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"></use></svg>
-          SeatRelay never holds ticket funds. Your own wallet approves every purchase, listing, and door permit.
+          SeatRelist never holds ticket funds. Your own wallet approves every purchase, listing, and door permit.
         </p>
       </div>
     </section>
@@ -571,7 +571,7 @@
                   <div class="approval-row">
                     <span class="approval-logo"><img src="/assets/seatrelay.svg?v=2" alt="" width="24" height="24" loading="lazy"></span>
                     <span class="approval-copy">
-                      <strong>SeatRelay event contract</strong>
+                      <strong>Event contract</strong>
                       <small>Pay seller 2.00 tUSD8 · Update holder v2</small>
                     </span>
                     <span class="approval-btn approval-btn-green">Atomic</span>
@@ -714,7 +714,7 @@
               </span>
               <span class="ecosystem-card-copy">
                 <strong>Rabby</strong>
-                <small>Connect to SeatRelay from an injected EVM wallet.</small>
+                <small>Connect to SeatRelist from an injected EVM wallet.</small>
               </span>
             </a>
           </li>
@@ -722,7 +722,7 @@
       </div>
 
       <p class="ecosystem-note text-mono">
-        Every contract is verified on QDay Aevum Testnet. SeatRelay adds no resale fee: <span class="muted">sellers receive 100% of original face value.</span>
+        Every contract is verified on QDay Aevum Testnet. SeatRelist adds no resale fee, so <span class="muted">sellers receive the full original price.</span>
       </p>
     </section>
 
@@ -801,7 +801,7 @@
 
   <footer class="landing-footer container">
     <div class="footer-brand-col">
-      <a class="brand" href="/"><img class="brand-icon" src="/assets/seatrelay.svg?v=2" alt="" width="30" height="30"> SeatRelay</a>
+      <a class="brand" href="/"><img class="brand-icon" src="/assets/seatrelay.svg?v=2" alt="" width="30" height="30"> SeatRelist</a>
       <p class="footer-blurb">Face-value event ticketing on QDay Aevum Testnet. Contracts enforce original prices, FIFO offers, direct tUSD8 settlement, and one-use door permits.</p>
       <a class="text-label footer-challenge" href="https://qday.io/builder-challenge">Built for Aevum Builder Challenge #1</a>
     </div>
