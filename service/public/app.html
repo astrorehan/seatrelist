@@ -349,7 +349,7 @@
     </div>
 
     <div class="tool-view" id="receipts" data-panel hidden>
-      <div class="result-card chapter-dark receipt-result" id="receipt-result" hidden>
+      <section class="result-card chapter-dark receipt-result" id="receipt-result" aria-labelledby="receipt-block" tabindex="-1" hidden>
         <div class="panel-line result-heading">
           <span class="candy-pill candy-green"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#check"></use></svg><span id="receipt-source">Confirmed transaction</span></span>
           <a class="text-link" id="explorer" target="_blank" rel="noopener noreferrer" hidden>
@@ -357,18 +357,21 @@
           </a>
         </div>
         <h2 class="receipt-block text-mono" id="receipt-block"></h2>
+        <p class="muted" id="receipt-recorded-note" hidden>Showing the saved testnet receipt. Live verification is temporarily unavailable.</p>
         <ol class="step-spine receipt-entries" id="receipt-entries"></ol>
         <details class="raw-data">
           <summary>Raw receipt data</summary>
           <pre id="receipt-status"></pre>
         </details>
-      </div>
+      </section>
       <section class="desk-panel tool-panel demo-links" aria-labelledby="demo-receipts-heading">
         <h2 id="demo-receipts-heading">Recorded testnet transactions</h2>
+        <a href="/app?demo=primary#receipts">Original purchase <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
+        <a href="/app?demo=resale#receipts">Resale to the next buyer <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
+        <a href="/app?demo=check-in#receipts">Gate check-in <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
+        <a href="/app?demo=first-offer#receipts">Offer #1 reservation <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
+        <a href="/app?demo=second-offer#receipts">Offer #2 reservation <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
         <a href="/app?demo=standby#receipts">Automatic standby purchase <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
-        <a href="/app?demo=first-offer#receipts">First offer reservation <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
-        <a href="/app?demo=resale#receipts">Resale <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
-        <a href="/app?demo=check-in#receipts">Check-in <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
       </section>
       <form class="desk-panel tool-panel receipt-form" data-action="receipt">
         <h2>Verify a transaction</h2>

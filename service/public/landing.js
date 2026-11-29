@@ -1,217 +1,57 @@
 (() => {
-  const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const menu = document.querySelector(".nav-menu");
+  const links = document.getElementById(menu.getAttribute("aria-controls"));
+  const nav = menu.closest("nav");
+  const isOpen = () => menu.getAttribute("aria-expanded") === "true";
+  const closeMenu = () => menu.setAttribute("aria-expanded", "false");
 
-  // 1. Scroll-lit statement word reveal (strictly class-based for zero inline styles under CSP)
-  function initScrollReveal() {
-    const pin = document.querySelector("[data-scroll-reveal]");
-    const paragraph = document.querySelector("[data-reveal-text]");
-    if (!pin || !paragraph) return;
+  menu.addEventListener("click", () => menu.setAttribute("aria-expanded", String(!isOpen())));
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !isOpen()) return;
+    closeMenu();
+    menu.focus();
+  });
+  document.addEventListener("click", (event) => {
+    if (isOpen() && !nav.contains(event.target)) closeMenu();
+  });
+  links.addEventListener("click", (event) => {
+    const link = event.target.closest("a");
+    if (!link || !isOpen() || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    closeMenu();
+    const heading = document.getElementById(link.hash.slice(1))?.querySelector("h2");
+    requestAnimationFrame(() => heading?.focus({ preventScroll: true }));
+  });
+  matchMedia("(max-width: 52rem)").addEventListener("change", closeMenu);
+  menu.hidden = false;
 
-    const words = (paragraph.textContent ?? "").trim().split(/\s+/).filter(Boolean);
-    paragraph.textContent = "";
-    const spans = words.map((word) => {
-      const span = document.createElement("span");
-      span.className = "reveal-word";
-      span.textContent = word;
-      paragraph.append(span, " ");
-      return span;
-    });
-
-    let raf = 0;
-    function update() {
-      raf = 0;
-      const staticMode = reducedMotion.matches || innerWidth <= 672;
-      pin.classList.toggle("is-static", staticMode);
-      if (staticMode) {
-        spans.forEach((span) => span.classList.add("is-lit"));
-        return;
-      }
-      const rect = pin.getBoundingClientRect();
-      const scrollable = Math.max(1, pin.offsetHeight - innerHeight);
-      const progress = Math.min(1, Math.max(0, -rect.top / scrollable));
-      const litCount = Math.max(1, Math.round(progress * spans.length));
-      for (let i = 0; i < spans.length; i++) {
-        spans[i].classList.toggle("is-lit", i < litCount);
-      }
-    }
-
-    function schedule() {
-      if (!raf) raf = requestAnimationFrame(update);
-    }
-
-    update();
-    addEventListener("scroll", schedule, { passive: true });
-    addEventListener("resize", schedule, { passive: true });
-  }
-
-  // 2. Curved animated SVG beams for Waitlist-to-Door flow diagram
-  function initFlowBeams() {
-    const diagram = document.querySelector("[data-flow-diagram]");
-    const svg = diagram?.querySelector("[data-flow-svg]");
-    const hub = diagram?.querySelector("[data-beam-hub]");
-    if (!diagram || !svg || !hub) return;
-
-    const inputs = [...diagram.querySelectorAll("[data-beam-from]")];
-    const outputs = [...diagram.querySelectorAll("[data-beam-to]")];
-    const ns = "http://www.w3.org/2000/svg";
-
-    function el(tag, attrs) {
-      const node = document.createElementNS(ns, tag);
-      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
-      return node;
-    }
-
-    function centerOf(target, root) {
-      const r = target.getBoundingClientRect();
-      return { x: r.left - root.left + r.width / 2, y: r.top - root.top + r.height / 2 };
-    }
-
-    function draw() {
-      const root = diagram.getBoundingClientRect();
-      if (!root.width || !root.height) return;
-      svg.setAttribute("viewBox", `0 0 ${root.width} ${root.height}`);
-      svg.setAttribute("width", String(root.width));
-      svg.setAttribute("height", String(root.height));
-      svg.textContent = "";
-
-      const defs = el("defs", {});
-      const gIn = el("linearGradient", { id: "beam-grad-in", x1: "0%", y1: "0%", x2: "100%", y2: "0%" });
-      gIn.append(
-        el("stop", { offset: "0%", "stop-color": "#486dff", "stop-opacity": "0" }),
-        el("stop", { offset: "35%", "stop-color": "#274bdb" }),
-        el("stop", { offset: "75%", "stop-color": "#58a6ff" }),
-        el("stop", { offset: "100%", "stop-color": "#fdc830", "stop-opacity": "0" }),
-      );
-      const gOut = el("linearGradient", { id: "beam-grad-out", x1: "0%", y1: "0%", x2: "100%", y2: "0%" });
-      gOut.append(
-        el("stop", { offset: "0%", "stop-color": "#274bdb", "stop-opacity": "0" }),
-        el("stop", { offset: "35%", "stop-color": "#486dff" }),
-        el("stop", { offset: "75%", "stop-color": "#50b224" }),
-        el("stop", { offset: "100%", "stop-color": "#50b224", "stop-opacity": "0" }),
-      );
-      defs.append(gIn, gOut);
-      svg.append(defs);
-
-      const hubPt = centerOf(hub, root);
-
-      const inputCurves = [-58, -12, 58, 12];
-      inputs.forEach((node, i) => {
-        const tile = node.querySelector(".flow-tile") ?? node;
-        const a = centerOf(tile, root);
-        const curve = inputCurves[i] ?? 0;
-        const midX = (a.x + hubPt.x) / 2;
-        const midY = (a.y + hubPt.y) / 2 + curve;
-        const d = `M ${a.x.toFixed(1)},${a.y.toFixed(1)} Q ${midX.toFixed(1)},${midY.toFixed(1)} ${hubPt.x.toFixed(1)},${hubPt.y.toFixed(1)}`;
-        svg.append(el("path", { d, class: "beam-base" }));
-        svg.append(el("path", { d, class: `beam-pulse beam-pulse-in d-${(i % 4) + 1}` }));
-      });
-
-      outputs.forEach((tile, i) => {
-        const b = centerOf(tile, root);
-        const curve = (i - 1) * -26;
-        const midX = (hubPt.x + b.x) / 2;
-        const midY = (hubPt.y + b.y) / 2 + curve;
-        const d = `M ${hubPt.x.toFixed(1)},${hubPt.y.toFixed(1)} Q ${midX.toFixed(1)},${midY.toFixed(1)} ${b.x.toFixed(1)},${b.y.toFixed(1)}`;
-        svg.append(el("path", { d, class: "beam-base" }));
-        svg.append(el("path", { d, class: `beam-pulse beam-pulse-out d-${(i % 4) + 1}` }));
-      });
-    }
-
-    draw();
-    if (typeof ResizeObserver !== "undefined") {
-      new ResizeObserver(draw).observe(diagram);
-    } else {
-      addEventListener("resize", draw, { passive: true });
-    }
-  }
-
-  // 3. Interactive auto-advancing Guarantees showcase
-  function initGuarantees() {
-    const tabList = document.querySelector("[data-trust-tabs]");
-    const stage = document.querySelector("[data-trust-stage]");
-    if (!tabList || !stage) return;
-
-    const buttons = [...tabList.querySelectorAll("[data-trust-btn]")];
-    const panels = [...stage.querySelectorAll("[data-trust-panel]")];
-    const labelEl = stage.querySelector("[data-trust-label]");
-    const countEl = stage.querySelector("[data-trust-count]");
-    const titles = [
-      "Price locked at face value",
-      "Expired offers cost nothing",
-      "One admission, current holder only",
-      "Sponsored resale & refunds built in",
-    ];
-    let current = 0;
-
-    function activate(index) {
-      current = ((index % buttons.length) + buttons.length) % buttons.length;
-      buttons.forEach((btn, i) => {
-        const active = i === current;
-        btn.classList.remove("is-playing");
-        btn.classList.toggle("is-active", active);
-        btn.setAttribute("aria-pressed", String(active));
-        if (active && !reducedMotion.matches) {
-          void btn.offsetWidth;
-          btn.classList.add("is-playing");
-        }
-      });
-      panels.forEach((panel, i) => {
-        const active = i === current;
-        panel.hidden = !active;
-        panel.classList.toggle("is-active", active);
-      });
-      if (labelEl) labelEl.textContent = `/ 0${current + 1} — ${titles[current] ?? ""}`;
-      if (countEl) countEl.textContent = `${current + 1} / ${buttons.length}`;
-    }
-
-    buttons.forEach((btn, i) => {
-      btn.addEventListener("click", () => activate(i));
-      const bar = btn.querySelector(".trust-progress");
-      bar?.addEventListener("animationend", () => {
-        if (i === current && !reducedMotion.matches) activate(current + 1);
-      });
-    });
-
-    const pause = () => tabList.classList.add("is-paused");
-    const resume = () => tabList.classList.remove("is-paused");
-    tabList.addEventListener("mouseenter", pause);
-    tabList.addEventListener("mouseleave", resume);
-    tabList.addEventListener("focusin", pause);
-    tabList.addEventListener("focusout", resume);
-
-    activate(0);
-  }
-
-  // 4. Hydrate live on-chain demo proof numbers if available
   async function hydrateProof() {
-    try {
-      const response = await fetch("/demo-proof.json");
-      if (!response.ok) return;
-      const proof = await response.json();
-      const resale = proof?.payments?.find((p) => p.kind === "resale");
-      if (!resale) return;
-      const amount = Number(resale.tUSD8);
-      if (Number.isFinite(amount)) {
-        const formatted = `${amount.toFixed(2)} tUSD8`;
-        document.querySelectorAll('[data-proof="price"], [data-proof="payout"]').forEach((node) => {
-          node.textContent = formatted;
-        });
-      }
-      if (resale.block) {
-        const raw = String(resale.block);
-        const pretty = Number(resale.block).toLocaleString("en-US");
-        document.querySelectorAll('[data-proof="resale-block"]').forEach((node) => { node.textContent = raw; });
-        document.querySelectorAll('[data-proof="resale-block-formatted"]').forEach((node) => { node.textContent = pretty; });
-      }
-    } catch {
-      // Static verified numbers remain visible if proof JSON is unavailable.
+    const response = await fetch("/demo-proof.json");
+    if (!response.ok) return;
+    const { evidence, payments, transactions } = await response.json();
+    const primary = payments.find(({ hash }) => hash === transactions.primary);
+    const resale = payments.find(({ hash }) => hash === transactions.resale);
+    const checkIn = evidence.find(({ hash }) => hash === transactions.checkIn);
+    if (!primary || !resale || !checkIn) return;
+
+    const amount = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 });
+    const block = new Intl.NumberFormat("en-US");
+    const shortAddress = (address) => address.slice(0, 6) + "…" + address.slice(-4);
+    const copy = {
+      "primary-price": amount.format(primary.tUSD8) + " tUSD8",
+      "resale-price": amount.format(resale.tUSD8) + " tUSD8",
+      "resale-amount": amount.format(resale.tUSD8),
+      "primary-block": block.format(primary.block),
+      "resale-block": block.format(resale.block),
+      "check-in-block": block.format(checkIn.block),
+      buyer: shortAddress(resale.from),
+      seller: shortAddress(resale.to),
+    };
+    for (const node of document.querySelectorAll("[data-proof]")) {
+      node.textContent = copy[node.dataset.proof];
     }
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
-    initScrollReveal();
-    initFlowBeams();
-    initGuarantees();
-    void hydrateProof();
+  void hydrateProof().catch(() => {
+    // Keep the receipt values from the recorded run when the JSON is unavailable.
   });
 })();
