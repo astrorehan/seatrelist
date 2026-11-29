@@ -966,6 +966,12 @@ function receiptEntry(title, amount, details, tone = "green", symbol = "check") 
   return timelineStep(entry, tone, symbol);
 }
 
+const paymentRoles = {
+  primary: ["Buyer", "Event treasury"],
+  resale: ["Buyer", "Seller"],
+  refund: ["Event contract", "Ticket holder"],
+};
+
 function showReceipt(receipt, recorded = false) {
   const explorer = field("explorer");
   const url = explorerUrl("tx", receipt.hash);
@@ -973,15 +979,19 @@ function showReceipt(receipt, recorded = false) {
   if (url) explorer.href = url;
   field("receipt-source").textContent = recorded ? "Recorded receipt" : "Confirmed transaction";
   field("receipt-block").textContent = `Block ${receipt.block}`;
+  field("receipt-recorded-note").hidden = !recorded;
   const entries = [
-    ...receipt.payments.map((payment) => receiptEntry(
-      payment.kind === "refund" ? "Ticket refund" : payment.standbyOrder ? "Standby purchase at face value" : payment.sponsored ? "Gas-sponsored resale payout"
-        : payment.kind === "resale" ? "Resale payout" : "Primary purchase",
-      `${payment.tUSD8} tUSD8`,
-      [["Ticket", `#${payment.ticketId}`], ["From", payment.from], ["To", payment.to],
-        ...(payment.offerId ? [["Offer", `#${payment.offerId}`]] : [])],
-      "green", "coins",
-    )),
+    ...receipt.payments.map((payment) => {
+      const [payer, recipient] = paymentRoles[payment.kind] ?? ["From", "To"];
+      return receiptEntry(
+        payment.kind === "refund" ? "Ticket refund" : payment.standbyOrder ? "Standby purchase at face value" : payment.sponsored ? "Gas-sponsored resale payout"
+          : payment.kind === "resale" ? "Resale payout" : "Primary purchase",
+        `${payment.tUSD8} tUSD8`,
+        [["Ticket", `#${payment.ticketId}`], [payer, payment.from], [recipient, payment.to],
+          ...(payment.offerId ? [["Offer", `#${payment.offerId}`]] : [])],
+        "green", "coins",
+      );
+    }),
     ...receipt.offers.map((offer) => receiptEntry(`Offer #${offer.offerId} reserved`, undefined, [
       ["Ticket", `#${offer.ticketId}`], ["Buyer", offer.buyer], ["Expires", date(offer.expiresAt)],
     ], "amber", "clock")),
@@ -1334,6 +1344,7 @@ async function demo(proof, key) {
   }
   if (view !== "receipts") return;
   const rows = {
+    primary: proof.transactions.primary,
     resale: proof.transactions.resale,
     "check-in": proof.transactions.checkIn,
     "first-offer": proof.evidence.find(({ offers }) => offers.some(({ offerId }) => offerId === "1"))?.hash,
@@ -1350,8 +1361,8 @@ async function replayReceipt(recorded) {
     await inspectReceipt();
   } catch {
     showReceipt(recorded, true);
-    writeMessage("Showing the saved testnet receipt. Live verification is temporarily unavailable.");
   }
+  if (view === "receipts" && location.hash === "#receipts") focusPanel("receipt-result");
 }
 
 async function initialize() {

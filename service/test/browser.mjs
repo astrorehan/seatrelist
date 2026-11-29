@@ -54,7 +54,7 @@ async function watchText(page, selector, value, timeout = 20_000) {
 }
 
 async function verifyPageLayout(browser, origin) {
-  const page = await browser.newPage({ viewport: { width: 390, height: 800 }, reducedMotion: "reduce" });
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -87,12 +87,42 @@ async function verifyPageLayout(browser, origin) {
     await scrollbar.press("Home");
     await page.waitForFunction(() => scrollY === 0);
     await assertViewportFits();
+    const landingNav = page.getByRole("navigation", { name: "Main" });
+    const menu = landingNav.getByRole("button", { name: "Menu" });
+    const recorded = landingNav.getByRole("link", { name: "Recorded resale" });
+    assert.equal(await recorded.isVisible(), false);
+    await menu.press("Enter");
+    await recorded.focus();
+    await page.keyboard.press("Escape");
+    assert.equal(await menu.getAttribute("aria-expanded"), "false");
+    assert.equal(await menu.evaluate((button) => document.activeElement === button), true);
+    await menu.press("Space");
+    await recorded.press("Enter");
+    await page.waitForURL("**/#demo");
+    await page.waitForFunction(() => {
+      const heading = document.getElementById("demo-heading");
+      return document.activeElement === heading && heading.getBoundingClientRect().top >=
+        document.querySelector(".site-header").getBoundingClientRect().bottom;
+    });
+    assert.equal(await menu.getAttribute("aria-expanded"), "false");
+
+    const guarantees = page.getByRole("region", { name: "Guarantees" });
+    await guarantees.getByText("One admission, current holder only", { exact: true }).press("Enter");
+    assert.match(await guarantees.locator("details[open]").innerText(), /EIP-712 permit/);
+    await guarantees.getByText("Expired offers cost nothing", { exact: true }).press("Space");
+    assert.match(await guarantees.locator("details[open]").innerText(), /next eligible buyer/);
+
     await page.getByRole("button", { name: "Switch to dark theme" }).click();
-    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Find events" }).click();
-    assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
-    assert.equal(new URL(page.url()).searchParams.get("listing"), "official");
     const official = page.getByRole("region", { name: "Official event listings" });
     const demos = page.getByRole("region", { name: "SeatRelist testnet demos" });
+    await page.locator(".hero-actions").getByRole("link", { name: "Browse testnet tickets" }).click();
+    await demos.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("listing"), "demo");
+    assert.equal(await official.count(), 0);
+    await page.goBack();
+    await page.getByRole("link", { name: /^Visit organizer ticket sites/ }).click();
+    assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+    assert.equal(new URL(page.url()).searchParams.get("listing"), "official");
     await official.waitFor();
     assert.equal(await demos.count(), 0);
     assert.equal(await page.locator("#wallet").isVisible(), false);
@@ -141,6 +171,78 @@ async function verifyPageLayout(browser, origin) {
     assert.equal(gutter, 0, "The root CSS must prevent a native scrollbar gutter even if JavaScript fails to load");
   } finally {
     await withoutScripts.close();
+  }
+}
+
+async function verifyRecordedReceipts(browser, origin) {
+  const proof = JSON.parse(await readFile(new URL("../../deployments/proof.json", import.meta.url), "utf8"));
+  const explorer = "https://explorer-test.qday.info";
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+  let useSavedReceipt = false;
+  try {
+    await page.route(`${origin}/events`, async (route) => {
+      const catalog = await (await route.fetch()).json();
+      await route.fulfill({ json: {
+        ...catalog, chain: { ...catalog.chain, id: proof.deployment.chainId, explorer }, events: [proof.deployment],
+      } });
+    });
+    await page.route(`${origin}/events/${proof.deployment.address}/receipts/*`, (route) => {
+      const hash = new URL(route.request().url()).pathname.split("/").at(-1);
+      const evidence = proof.evidence.find((entry) => entry.hash === hash);
+      return evidence && !useSavedReceipt
+        ? route.fulfill({ json: evidence })
+        : route.fulfill({ status: 503, json: { error: "Live receipt unavailable" } });
+    });
+
+    const verifyReceipt = async (hash, entry) => {
+      const evidence = proof.evidence.find((row) => row.hash === hash);
+      await watchText(page, "#receipt-block", `Block ${evidence.block}`);
+      await watchText(page, "#receipt-entries", entry);
+      assert.equal(await page.locator("#explorer").getAttribute("href"), `${explorer}/tx/${hash}`);
+      assert.equal(await page.locator("#wallet").isVisible(), false);
+      await page.waitForFunction(() => {
+        const receipt = document.getElementById("receipt-result");
+        const heading = document.getElementById("receipt-block").getBoundingClientRect();
+        const header = document.querySelector(".app-header").getBoundingClientRect();
+        return document.activeElement === receipt && heading.top >= header.bottom && heading.bottom <= innerHeight;
+      });
+    };
+
+    await page.goto(origin);
+    await page.locator(".hero-actions").getByRole("link", { name: "View a completed resale" }).click();
+    await verifyReceipt(proof.transactions.resale, "Resale payout");
+    for (const [role, wallet] of [["Buyer", proof.roles.buyer], ["Seller", proof.roles.seller]]) {
+      const address = page.locator(`#receipt-entries dt:text-is("${role}") + dd`);
+      assert.equal(await address.textContent(), wallet);
+    }
+    await page.goBack();
+
+    const steps = [
+      [/^Original purchase/, proof.transactions.primary, "Primary purchase"],
+      [/^Resale to the next buyer/, proof.transactions.resale, "Resale payout"],
+      [/^Gate check-in/, proof.transactions.checkIn, "Ticket #1 checked in"],
+      ...proof.evidence.flatMap(({ hash, offers }) => offers.map(({ offerId }) => [
+        `Offer #${offerId} reservation`, hash, `Offer #${offerId} reserved`,
+      ])),
+    ];
+    for (const [name, hash, entry] of steps) {
+      await page.locator("#demo").getByRole("link", { name }).click();
+      await verifyReceipt(hash, entry);
+      await page.goBack();
+    }
+
+    const phone = page.getByRole("link", { name: "View recorded resale", exact: true });
+    await page.evaluate(() => document.fonts.ready);
+    await phone.evaluate((link) => link.scrollIntoView({ block: "center" }));
+    const scrollBefore = await page.evaluate(() => scrollY);
+    useSavedReceipt = true;
+    await phone.click();
+    await verifyReceipt(proof.transactions.resale, "Resale payout");
+    assert.equal(await page.locator("#receipt-recorded-note").isVisible(), true);
+    await page.goBack();
+    await page.waitForFunction((expected) => Math.abs(scrollY - expected) <= 2, scrollBefore);
+  } finally {
+    await page.close();
   }
 }
 
@@ -297,7 +399,10 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     }, 950);
 
     browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
-    if (!live) await verifyPageLayout(browser, origin);
+    if (!live) {
+      await verifyPageLayout(browser, origin);
+      await verifyRecordedReceipts(browser, origin);
+    }
     const admin = await walletPage(browser, client, organizer, origin);
     const sellerUI = await walletPage(browser, client, seller, origin);
     const firstUI = await walletPage(browser, client, first, origin);
