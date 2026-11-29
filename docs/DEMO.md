@@ -13,13 +13,19 @@ The 2027 listings link to the organizers. The historical sessions open SeatRelis
 | Java Jazz Festival | Jon Batiste's Friday special show, May 29 at NICE, PIK 2. [Festival lineup](https://www.javajazzfestival.com/page-lineup.php) |
 | Synchronize Fest 2026 | Kangen Band on the Dynamic Stage, October 18 at Gambir Expo Kemayoran. [ANTARA performance report](https://www.antaranews.com/berita/5795505/tampil-di-synchronize-2026-andika-harap-kangen-band-tak-bubar-lagi) |
 
+## Standby checkout on Aevum
+
+The public version 3 showcase settled ticket **1** for **2 tUSD8** after the buyer closed the ticket desk and the seller listed the seat. The Cloudflare queue operator paid gas, the seller received the full price, and the returning buyer opened **My tickets** on the public Vercel app. Open **Receipts → Automatic standby purchase** to inspect the payment without a wallet. [Receipt in the app](https://aevum-ticketing.vercel.app/app?demo=standby#receipts) · [Explorer transaction](https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63) · [Recorded receipt](../deployments/standby-testnet.json)
+
+Microsoft Edge also received **Standby purchased your ticket** through Windows Push Notification Services with all SeatRelist tabs closed. The public notification check registers a temporary browser subscription, verifies wallet sign-in, reads the native notification and detaches the subscription. [Closed-tab check](../service/test/public-push.mjs)
+
 ## Standby checkout on Anvil
 
 The local event appears as **Synchronize Fest 2026**. SeatRelist creates the example inventory and uses test tokens for the rehearsal. [Festival website](https://synchronizefestival.com/)
 
 Run `pnpm test:browser` after the Foundry build and Playwright Chromium setup. The final local scenario creates a version 3 event and an attendee joins the General queue for **1 tUSD8**. The attendee revokes an initial authorization, enables a new one with zero native gas, and takes their browser offline. A seller then buys and lists the only seat. The worker pays the seller, the queue reports the purchase hash, and the attendee finds ticket **1** in **My tickets** after reconnecting. [Browser rehearsal](../service/test/browser.mjs)
 
-Run `pnpm test` to see the worker give an unfunded buyer a manual offer and recover a later standby settlement after a restart. Run `forge test --fork-url aevum --match-test testOfficialTokenStandbyWithoutAllowance` to exercise a standby payment against the official tUSD8 contract on a local fork. The published showcase and public receipts below cover the earlier event versions.
+Run `pnpm test` to see the worker give an unfunded buyer a manual offer and recover a later standby settlement after a restart. Run `forge test --fork-url aevum --match-test testOfficialTokenStandbyWithoutAllowance` to exercise a standby payment against the official tUSD8 contract on a local fork.
 
 ## Version 2 browser rehearsal
 

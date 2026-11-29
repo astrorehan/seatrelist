@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('addresses', 'demo', 'showcase', 'service', 'admin', 'product-test', 'public-standby', 'cloud-secrets')]
+    [ValidateSet('addresses', 'demo', 'showcase', 'service', 'admin', 'product-test', 'public-standby', 'public-push', 'cloud-secrets')]
     [string] $Action = 'addresses',
     [string] $ProofPath = 'data/demo-proof.json',
     [string] $EventName,
@@ -132,6 +132,7 @@ try {
     $seatUseRoles = switch ($Action) {
         'cloud-secrets' { @('operator', 'relayer') }
         'public-standby' { @('deployer', 'seller', 'buyer') }
+        'public-push' { @('buyer') }
         'service' { @('operator', 'relayer') }
         'admin' { @('deployer') }
         'product-test' { $seatRoles.Keys }
@@ -147,8 +148,13 @@ try {
     if ($Action -eq 'cloud-secrets') {
         $seatConfig = @{ SEATRELIST_OPERATOR_KEY = $env:SEATRELIST_OPERATOR_KEY; SEATRELIST_RELAYER_KEY = $env:SEATRELIST_RELAYER_KEY }
         $seatConfig | ConvertTo-Json -Compress | pnpm exec wrangler secret bulk
+    } elseif ($Action -eq 'public-push') {
+        & node service/test/public-push.mjs
     } elseif ($Action -eq 'public-standby') {
-        if ($PSBoundParameters.ContainsKey('ProofPath')) { $env:SEATRELIST_BROWSER_PROOF = $ProofPath }
+        if ($PSBoundParameters.ContainsKey('ProofPath')) {
+            $seatSavedEnvironment['SEATRELIST_BROWSER_PROOF'] = $env:SEATRELIST_BROWSER_PROOF
+            $env:SEATRELIST_BROWSER_PROOF = $ProofPath
+        }
         & node service/test/public-standby.mjs
     } elseif ($Action -eq 'service') {
         & node dist/service/src/main.js

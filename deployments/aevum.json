@@ -195,6 +195,7 @@
     "evm": "shanghai",
     "optimizerRuns": 200,
     "sourceVerified": true,
+    "sourceRef": "89b57c062b238704775210be8c71c98494f60618",
     "details": {
       "venue": "QDay Aevum Testnet",
       "description": "Join the General waitlist to try automatic checkout at face value. The worker pays gas when a holder lists the sold-out seat.",

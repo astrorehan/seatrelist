@@ -85,6 +85,7 @@ const staticFiles = new Map<string, [string, string]>([
   ["/fonts/figtree.woff2", ["fonts/figtree.woff2", "font/woff2"]],
   ["/fonts/geist-mono.woff2", ["fonts/geist-mono.woff2", "font/woff2"]],
   ["/demo-proof.json", ["../../deployments/proof.json", "application/json; charset=utf-8"]],
+  ["/standby-proof.json", ["../../deployments/standby-testnet.json", "application/json; charset=utf-8"]],
 ]);
 
 async function readBody(request: IncomingMessage, limit = 8_192): Promise<Record<string, unknown>> {

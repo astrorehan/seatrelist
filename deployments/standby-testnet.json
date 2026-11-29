@@ -1,0 +1,40 @@
+{
+  "chainId": 44005,
+  "origin": "https://aevum-ticketing.vercel.app",
+  "event": "0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9",
+  "ticketId": "1",
+  "holder": "0x2682048b0182B9BCc49EB2A1C3a8f24952fAec39",
+  "operator": "0x58Db9c645E7d79FA07DC32AEeE0091a54FbB0e49",
+  "receipt": {
+    "hash": "0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63",
+    "block": 4420007,
+    "payments": [
+      {
+        "kind": "resale",
+        "block": 4420007,
+        "hash": "0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63",
+        "ticketId": "1",
+        "tierId": "1",
+        "offerId": "1",
+        "from": "0x2682048b0182B9BCc49EB2A1C3a8f24952fAec39",
+        "to": "0x96d4E34d5FAC243Ecd22e82dB2148a0AE4F82812",
+        "amount": "2000000",
+        "tUSD8": "2",
+        "sponsored": true,
+        "standbyOrder": "0xf99b79d637066627a72d0c30e34d385bacc9e916115986dec3f55dc2bf0bd536"
+      }
+    ],
+    "listings": [],
+    "offers": [
+      {
+        "ticketId": "1",
+        "listingId": "1",
+        "buyer": "0x2682048b0182B9BCc49EB2A1C3a8f24952fAec39",
+        "offerId": "1",
+        "expiresAt": "1795945772"
+      }
+    ],
+    "checkIns": [],
+    "cancellations": []
+  }
+}

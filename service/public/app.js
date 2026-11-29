@@ -181,9 +181,10 @@ function showCheckoutGuidance({ primary, reserved, resale, offersReady, canJoin 
     else if (primary && !account) guidance = `To buy this test ticket, use a wallet with tUSD8 and ${catalog.chain.nativeCurrency.symbol} for gas.`;
     else if (!primary && canJoin) guidance = "Join the waitlist for the next available ticket at face value.";
     else if (!primary && !resale) guidance = "Sales for this test category have ended. Choose another demo event to try checkout.";
-    else if (!primary && !offersReady) guidance = "No checkout is available for this category while automatic offers are paused.";
+    else if (!primary && !offersReady && tier.worker !== "degraded") guidance = "No checkout is available for this category while automatic offers are paused.";
 
-    if (resale && !offersReady) waitlist = "Automatic offers are paused for this demo. You can explore the recorded resale to see how an offer works.";
+    if (resale && tier.worker === "degraded") waitlist = "Checking the queue service. Availability will refresh automatically.";
+    else if (resale && !offersReady) waitlist = "Automatic offers are paused for this demo. You can explore the recorded resale to see how an offer works.";
     else if (!resale && !tier.cancelled) waitlist = "The waitlist closed when resale ended.";
   }
   for (const [id, copy] of [["checkout-guidance", guidance], ["waitlist-availability", waitlist]]) {
@@ -1340,6 +1341,10 @@ async function demo(proof, key) {
   };
   const recorded = proof.evidence.find(({ hash }) => hash === rows[key]);
   if (!recorded) throw new Error("Unknown demo transaction.");
+  await replayReceipt(recorded);
+}
+
+async function replayReceipt(recorded) {
   setReceiptHash(recorded.hash);
   try {
     await inspectReceipt();
@@ -1382,12 +1387,15 @@ async function initialize() {
     writeMessage("That SeatRelist event is no longer listed. Choose another event.", "error");
   }
   if (demoKey) {
-    const proof = await request("/demo-proof.json");
-    const deployment = catalog.events.find(({ address }) => address.toLowerCase() === proof.deployment.address.toLowerCase());
+    const standby = demoKey === "standby";
+    const proof = await request(standby ? "/standby-proof.json" : "/demo-proof.json");
+    const address = standby ? proof.event : proof.deployment.address;
+    const deployment = catalog.events.find((event) => event.address.toLowerCase() === address.toLowerCase());
     if (!deployment) throw new Error("This instance does not serve the recorded Aevum demo.");
     eventSelect.value = deployment.address;
     pickEvent();
-    await demo(proof, demoKey);
+    if (standby && view === "receipts") await replayReceipt(proof.receipt);
+    else if (!standby) await demo(proof, demoKey);
   }
   if (view === "tickets" && navigator.onLine) await showTier();
   if (view === "gate" && navigator.onLine) await loadGates().catch(() => {});

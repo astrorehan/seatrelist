@@ -20,7 +20,7 @@ function connection(storage) {
         get: (...args) => sql.exec(query, ...args).next().value,
         run(...args) {
           sql.exec(query, ...args);
-          return { get changes() { return sql.exec("SELECT changes() AS n").one().n; } };
+          return { changes: sql.exec("SELECT changes() AS n").one().n };
         },
       };
     },
