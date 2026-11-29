@@ -11,6 +11,13 @@
   <symbol id="down" viewBox="0 0 24 24">
     <path d="M12 4v15m-5-5 5 5 5-5"/>
   </symbol>
+  <symbol id="search" viewBox="0 0 24 24">
+    <circle cx="10.5" cy="10.5" r="5.5"/>
+    <path d="m15 15 4.5 4.5"/>
+  </symbol>
+  <symbol id="sliders" viewBox="0 0 24 24">
+    <path d="M4 7h16m-7-3v6M4 17h16m-11-3v6"/>
+  </symbol>
   <symbol id="moon" viewBox="0 0 24 24">
     <path d="M20.8 14.3A8.7 8.7 0 0 1 9.7 3.2a9 9 0 1 0 11.1 11.1Z"/>
   </symbol>

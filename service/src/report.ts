@@ -15,6 +15,7 @@ export interface PaymentRow {
   amount: string;
   tUSD8: string;
   sponsored?: boolean;
+  standbyOrder?: Hash;
 }
 
 export async function inspectReceipt(client: ChainClient, deployment: Deployment, hash: Hash) {
@@ -30,6 +31,7 @@ export async function inspectReceipt(client: ChainClient, deployment: Deployment
     logs: receipt.logs.filter((log) => sameAddress(log.address, deployment.token)),
   });
   const payments: PaymentRow[] = [];
+  const standbyFills = seatLogs.filter((log) => log.eventName === "StandbyFilled");
   for (const log of seatLogs) {
     if (log.eventName !== "PrimaryPurchased" && log.eventName !== "TicketResold" && log.eventName !== "TicketRefunded") continue;
     const { amount, ticketId } = log.args;
@@ -49,6 +51,9 @@ export async function inspectReceipt(client: ChainClient, deployment: Deployment
     const outbound = kind === "resale" ? exact(deployment.address, to) : [];
     const sponsored = inbound.length === 1 && outbound.length === 1 && inbound[0].logIndex < outbound[0].logIndex;
     if (!direct && !sponsored) throw new Error(`Expected exact tUSD8 settlement in ${hash}`);
+    const standby = log.eventName === "TicketResold" && standbyFills.find(({ args }) =>
+      args.ticketId === ticketId && args.offerId === log.args.offerId);
+    if (standby && !sponsored) throw new Error(`Expected both standby payment transfers in ${hash}`);
     payments.push({
       kind,
       block: Number(receipt.blockNumber),
@@ -58,6 +63,7 @@ export async function inspectReceipt(client: ChainClient, deployment: Deployment
       offerId: log.eventName === "TicketResold" ? log.args.offerId.toString() : null,
       from: address(from), to: address(to), amount: amount.toString(), tUSD8: formatUnits(amount, 6),
       ...(sponsored ? { sponsored: true } : {}),
+      ...(standby ? { standbyOrder: standby.args.orderRef } : {}),
     });
   }
   return {
@@ -95,6 +101,7 @@ export async function buildReport(client: ChainClient, store: Store, deployment:
     payments,
     primaryUSD8: formatUnits(totals.primary, 6),
     resaleUSD8: formatUnits(totals.resale, 6),
+    standbyPurchases: payments.filter((row) => row.standbyOrder).length,
     refundUSD8: formatUnits(totals.refund, 6),
     fundedUSD8: formatUnits(evidence.reduce((sum, entry) => sum + entry.cancellations.reduce((total, row) => total + row.amount, 0n), 0n), 6),
     evidence,
@@ -119,6 +126,6 @@ export function reportCsv(report: Awaited<ReturnType<typeof buildReport>>) {
       amount: entry.amount, tUSD8: formatUnits(entry.amount, 6),
     });
   }
-  const columns = ["kind", "block", "hash", "ticketId", "offerId", "from", "to", "amount", "tUSD8", "tierId", "expiresAt", "sponsored"];
+  const columns = ["kind", "block", "hash", "ticketId", "offerId", "from", "to", "amount", "tUSD8", "tierId", "expiresAt", "sponsored", "standbyOrder"];
   return columns.join(",") + "\n" + rows.map((row) => columns.map((column) => row[column] ?? "").join(",")).join("\n") + "\n";
 }

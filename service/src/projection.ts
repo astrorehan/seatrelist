@@ -10,6 +10,7 @@ interface Reservation {
   expiresAt: number;
   block: number;
   hash: Hash;
+  standbyFilled?: boolean;
 }
 
 interface Listing {
@@ -27,7 +28,8 @@ export interface QueueStatus {
   entryId: number | null;
   position: number | null;
   asOfBlock: number | null;
-  offer?: Omit<Reservation, "block" | "buyer" | "hash" | "tierId">;
+  offer?: Pick<Reservation, "ticketId" | "offerId" | "expiresAt">;
+  purchase?: { ticketId: string; hash: Hash; standby: boolean };
 }
 
 function queueKey(tier: string, buyer: Address) {
@@ -38,7 +40,7 @@ export class Projection {
   private readonly listings = new Map<string, Listing>();
   private readonly tiers = new Map<string, string>();
   private readonly reservations = new Map<string, Reservation>();
-  private readonly settled = new Set<string>();
+  private readonly settled = new Map<string, Hash>();
   private readonly pending: Set<number>;
   private readonly entries: QueueEntry[];
   private readonly access: ReturnType<Store["access"]>;
@@ -80,8 +82,13 @@ export class Projection {
       listing.latestOffer = reservation;
       this.reservations.set(queueKey(tier, reservation.buyer), reservation);
     } else if (log.name === "TicketResold") {
-      this.settled.add(`${ticketId}/${uint(args.offerId)}`);
+      this.settled.set(`${ticketId}/${uint(args.offerId)}`, log.tx);
       this.listings.delete(ticketId);
+    } else if (log.name === "StandbyFilled") {
+      const offer = this.reservations.get(queueKey(tier, address(args.buyer)));
+      if (offer && offer.ticketId === ticketId && offer.offerId === String(args.offerId) && offer.hash === log.tx) {
+        offer.standbyFilled = true;
+      }
     } else if (log.name === "ListingWithdrawn" || log.name === "TicketCheckedIn") {
       this.listings.delete(ticketId);
     }
@@ -112,6 +119,12 @@ export class Projection {
       return { state, entryId: null, position: null, asOfBlock };
     }
     const state = this.state(entry, closed);
+    if (state === "purchased") {
+      const offer = this.reservations.get(queueKey(tier, buyer))!;
+      const hash = this.settled.get(`${offer.ticketId}/${offer.offerId}`)!;
+      return { state, entryId: entry.id, position: null, asOfBlock,
+        purchase: { ticketId: offer.ticketId, hash, standby: Boolean(offer.standbyFilled) } };
+    }
     if (state === "reserved") {
       const { ticketId, offerId, expiresAt } = this.reservations.get(queueKey(tier, buyer))!;
       return { state, entryId: entry.id, position: null, asOfBlock, offer: { ticketId, offerId, expiresAt } };
@@ -122,9 +135,13 @@ export class Projection {
     return { state, entryId: entry.id, position, asOfBlock };
   }
 
-  activeReservations(time: number) {
-    return [...this.reservations.values()].filter((offer) =>
-      offer.expiresAt > time && !this.settled.has(`${offer.ticketId}/${offer.offerId}`));
+  notifications(time: number) {
+    return [...this.reservations.values()].flatMap((offer) => {
+      // Allow delivery of a purchase confirmation after the original offer window.
+      const expiresAt = offer.expiresAt + (offer.standbyFilled ? 86_400 : 0);
+      if (expiresAt <= time || (!offer.standbyFilled && this.settled.has(`${offer.ticketId}/${offer.offerId}`))) return [];
+      return [{ ...offer, expiresAt }];
+    });
   }
 
   backlog(closed: boolean) {

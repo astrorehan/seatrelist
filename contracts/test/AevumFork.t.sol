@@ -61,7 +61,8 @@ contract AevumForkTest is Test {
         relay.listForResale(ticketId);
         vm.stopPrank();
         relay.reserveOffer(ticketId, 1, 0, buyer, t + 60);
-        (bytes32 nonce, SeatRelist.PaymentAuthorization memory authorization) = _sign(relay, ticketId, buyer, buyerKey, t - 1);
+        (bytes32 nonce,,, uint64 expiresAt) = relay.resaleAuthorization(ticketId, 1, buyer);
+        SeatRelist.PaymentAuthorization memory authorization = _sign(relay, buyer, buyerKey, nonce, t - 1, expiresAt);
 
         vm.prank(relayer);
         relay.acceptOfferWithAuthorization(ticketId, 1, buyer, authorization);
@@ -82,6 +83,31 @@ contract AevumForkTest is Test {
         assertEq(TOKEN.balanceOf(address(relay)), 0);
     }
 
+    function testOfficialTokenStandbyWithoutAllowance() public {
+        vm.skip(block.chainid != 44005);
+        (address buyer, uint256 key) = makeAddrAndKey("standby-wallet");
+        address seller = makeAddr("standby-seller");
+        uint64 t = uint64(block.timestamp);
+        SeatRelist relay = _event(t);
+        bytes32 order = keccak256("waiting before listing");
+        (bytes32 nonce,,) = relay.standbyAuthorization(1, buyer, order);
+        SeatRelist.PaymentAuthorization memory authorization = _sign(relay, buyer, key, nonce, 0, t + 180);
+        deal(address(TOKEN), seller, PRICE);
+        deal(address(TOKEN), buyer, PRICE);
+        vm.startPrank(seller);
+        TOKEN.approve(address(relay), PRICE);
+        uint256 ticket = relay.buyPrimary(1, keccak256("standby-primary"));
+        relay.listForResale(ticket);
+        vm.stopPrank();
+        relay.reserveStandbyOffer(ticket, 1, 0, buyer, t + 20, order, authorization);
+        assertTrue(IOfficialUSD8(address(TOKEN)).authorizationState(buyer, nonce));
+        assertEq(TOKEN.allowance(buyer, address(relay)), 0);
+        assertEq(TOKEN.balanceOf(seller), PRICE);
+        assertEq(TOKEN.balanceOf(buyer), 0);
+        assertEq(TOKEN.balanceOf(address(relay)), 0);
+        assertEq(relay.getTicket(ticket).holder, buyer);
+    }
+
     function _event(uint64 t) private returns (SeatRelist) {
         SeatRelist.EventConfig memory config = SeatRelist.EventConfig(
             address(TOKEN), address(this), address(this), address(this), t + 100, t + 200, t + 200, t + 300, 60
@@ -91,13 +117,12 @@ contract AevumForkTest is Test {
         return new SeatRelist(config, categories, new address[](0));
     }
 
-    function _sign(SeatRelist relay, uint256 ticketId, address buyer, uint256 buyerKey, uint64 validAfter)
-        private view returns (bytes32 nonce, SeatRelist.PaymentAuthorization memory authorization)
+    function _sign(SeatRelist relay, address buyer, uint256 buyerKey, bytes32 nonce, uint64 validAfter, uint64 validBefore)
+        private view returns (SeatRelist.PaymentAuthorization memory)
     {
-        (bytes32 key, uint256 amount,, uint64 expiresAt) = relay.resaleAuthorization(ticketId, 1, buyer);
         bytes32 digest = keccak256(abi.encodePacked("\x19\x01", IOfficialUSD8(address(TOKEN)).DOMAIN_SEPARATOR(),
-            keccak256(abi.encode(RECEIVE_TYPEHASH, buyer, address(relay), amount, validAfter, expiresAt, key))));
+            keccak256(abi.encode(RECEIVE_TYPEHASH, buyer, address(relay), PRICE, validAfter, validBefore, nonce))));
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(buyerKey, digest);
-        return (key, SeatRelist.PaymentAuthorization(validAfter, expiresAt, v, r, s));
+        return SeatRelist.PaymentAuthorization(validAfter, validBefore, v, r, s);
     }
 }

@@ -29,22 +29,40 @@ export interface Deployment {
   categories: string[];
   version?: number;
   details?: EventDetails;
+  demoListing?: { title: string; category: string; photo?: string };
 }
 
 export interface EventDetails {
   venue: string;
   description: string;
   startsAt: number | null;
+  sessionDate?: string;
+  program?: string;
+  admission?: { seating: string; access: string }[];
 }
 
-export function eventDetails(value: unknown): EventDetails {
+export function eventDetails(value: unknown, categoryCount: number): EventDetails {
   if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("Invalid event details");
-  const { venue = "", description = "", startsAt = null } = value as Record<string, unknown>;
+  const { venue = "", description = "", startsAt = null, sessionDate = "", program = "", admission = [] } = value as Record<string, unknown>;
   if (typeof venue !== "string" || venue.length > 150 || typeof description !== "string" || description.length > 1_000 ||
       (startsAt !== null && (typeof startsAt !== "number" || !Number.isSafeInteger(startsAt) || startsAt <= 0 || startsAt > 253_402_300_799))) {
     throw new Error("Invalid venue, description or event start time");
   }
-  return { venue: venue.trim(), description: description.trim(), startsAt };
+  if (typeof sessionDate !== "string" || (sessionDate && (!/^\d{4}-\d{2}-\d{2}$/.test(sessionDate) ||
+      !Number.isFinite(Date.parse(sessionDate)) || new Date(sessionDate).toISOString().slice(0, 10) !== sessionDate || startsAt !== null))) {
+    throw new Error("Use a calendar date or an exact start time");
+  }
+  if (typeof program !== "string" || program.length > 180) throw new Error("Invalid matchup or performance");
+  if (!Array.isArray(admission) || admission.length > categoryCount) throw new Error("Admission must match the event categories");
+  const terms = admission.map((row: unknown) => {
+    if (!row || typeof row !== "object" || Array.isArray(row)) throw new Error("Invalid category admission");
+    const { seating = "", access = "" } = row as Record<string, unknown>;
+    if (typeof seating !== "string" || seating.length > 120 || typeof access !== "string" || access.length > 300) {
+      throw new Error("Invalid category seating or access");
+    }
+    return { seating: seating.trim(), access: access.trim() };
+  });
+  return { venue: venue.trim(), description: description.trim(), startsAt, sessionDate, program: program.trim(), admission: terms };
 }
 
 export function json(value: unknown): string {
@@ -107,13 +125,22 @@ export function parseDeployment(value: unknown): Deployment {
     chainId <= 0 || typeof deployBlock !== "number" || !Number.isSafeInteger(deployBlock) || deployBlock < 0 ||
     typeof deployTx !== "string" || !isHash(deployTx) || !Array.isArray(categories) || categories.length === 0 ||
     !categories.every((category): category is string => typeof category === "string" && !!category.trim()) ||
-    (version !== 1 && version !== 2)
+    (version !== 1 && version !== 2 && version !== 3)
   ) throw new Error("Invalid deployment manifest fields");
   const token = address(entry.token);
+  let demoListing: Deployment["demoListing"];
+  if (entry.demoListing !== undefined) {
+    const listing = entry.demoListing as Partial<NonNullable<Deployment["demoListing"]>> | null;
+    if (typeof listing?.title !== "string" || !listing.title.trim() ||
+        typeof listing.category !== "string" || !listing.category.trim()) throw new Error("Invalid demo listing");
+    demoListing = { title: listing.title.trim(), category: listing.category.trim(),
+      ...(typeof listing.photo === "string" ? { photo: listing.photo } : {}) };
+  }
   if (chainId === AEVUM_CHAIN_ID && !sameAddress(token, TUSD8)) throw new Error("Aevum requires official tUSD8");
   return {
     name, chainId, address: address(entry.address), token, deployBlock, deployTx, categories, version,
-    ...(entry.details === undefined ? {} : { details: eventDetails(entry.details) }),
+    ...(entry.details === undefined ? {} : { details: eventDetails(entry.details, categories.length) }),
+    ...(demoListing ? { demoListing } : {}),
   };
 }
 
@@ -143,7 +170,8 @@ export async function verifyDeployment(client: ChainClient, deployment: Deployme
   if (!sameAddress(token, deployment.token) || tierCount !== BigInt(deployment.categories.length)) {
     throw new Error(`Manifest does not match the contract at ${deployment.address}`);
   }
-  if (deployment.version === 2 && await client.readContract({ ...target, functionName: "productVersion" }) !== 2n) {
+  const version = deployment.version ?? 1;
+  if (version >= 2 && await client.readContract({ ...target, functionName: "productVersion" }) !== BigInt(version)) {
     throw new Error(`Unexpected SeatRelist version at ${deployment.address}`);
   }
 }
@@ -156,7 +184,7 @@ export async function eventState(client: ChainClient, deployment: Deployment) {
     client.readContract({ ...target, functionName: "resaleClose" }),
     client.readContract({ ...target, functionName: "checkInOpen" }),
     client.readContract({ ...target, functionName: "checkInClose" }),
-    deployment.version === 2 ? client.readContract({ ...target, functionName: "cancelled" }) : false,
+    (deployment.version ?? 1) >= 2 ? client.readContract({ ...target, functionName: "cancelled" }) : false,
   ]);
   return { saleClose, resaleClose, checkInOpen, checkInClose, cancelled, time: block.timestamp, block: block.number };
 }

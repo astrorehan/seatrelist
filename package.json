@@ -8,8 +8,9 @@
     "node": ">=22.16.0"
   },
   "scripts": {
+    "build:site": "node scripts/build-site.mjs",
     "contracts:export": "node scripts/export-contract.mjs",
-    "build": "tsc && esbuild scripts/qr-entry.mjs --bundle --format=esm --minify --outfile=dist/service/public/qr.js",
+    "build": "tsc && esbuild qr=scripts/qr-entry.mjs standby=scripts/standby-entry.mjs --bundle --format=esm --minify --outdir=dist/service/public",
     "test": "pnpm build && node --test dist/service/test/*.test.js",
     "test:browser": "pnpm build && node --test service/test/browser.mjs",
     "service": "node dist/service/src/main.js",
@@ -27,6 +28,7 @@
     "jsqr": "1.4.0",
     "playwright": "1.65.1",
     "qrcode": "1.5.4",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "wrangler": "4.169.1"
   }
 }

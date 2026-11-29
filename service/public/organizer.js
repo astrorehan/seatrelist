@@ -6,13 +6,17 @@ const workerLabels = {
 function localTime(seconds) {
   if (!seconds) return "";
   const instant = new Date(seconds * 1000);
-  return new Date(instant.valueOf() - instant.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+  return new Date(instant.valueOf() - instant.getTimezoneOffset() * 60_000).toISOString().slice(0, 19);
 }
 
 function details(field, prefix) {
-  const startsAt = field(prefix + "start").value;
+  const day = field(prefix + "start").value;
+  const time = field(prefix + "time").value;
+  if (time && !day) throw new Error("Choose the event date for this start time.");
   return {
-    startsAt: startsAt ? Math.floor(new Date(startsAt).valueOf() / 1000) : null,
+    startsAt: time ? Math.floor(new Date(day + "T" + time).valueOf() / 1000) : null,
+    sessionDate: time ? "" : day,
+    program: field(prefix + "program-input").value,
     venue: field(prefix + "venue").value,
     description: field(prefix + "notes").value,
   };
@@ -21,7 +25,7 @@ function details(field, prefix) {
 export function organizerActions(context) {
   const {
     field, request, signIn, eventPath, selectedEvent, getAccount, getWorker, getAdmin, date, formatPrice,
-    renderFields, send, registerCreated, setState, updateControls,
+    renderFields, send, registerCreated, setState, updateControls, refreshDetails,
   } = context;
 
   async function change(section, method, value) {
@@ -47,17 +51,21 @@ export function organizerActions(context) {
     field("new-operator").value ||= getWorker() ?? "";
     field("admin-status").textContent = admin?.canManage ? "Organizer connected." :
       admin?.canFund ? "Treasury wallet connected." : "This wallet has no role on the selected event.";
+    field("admin-status").dataset.state = admin ? "connected" : "restricted";
     if (!admin) {
       field("admin-health").replaceChildren();
+      field("admin-metrics").replaceChildren();
       return;
     }
+    renderFields(field("admin-metrics"), [
+      ["Waiting", admin.backlog.waiting], ["Assigning", admin.backlog.assigning],
+      ["Reserved", admin.backlog.reserved], ["Purchased", admin.backlog.purchased],
+      ["Expired", admin.backlog.expired], ["Restricted", admin.backlog.restricted],
+    ], { grouped: true });
     renderFields(field("admin-health"), [
       ["Organizer", admin.organizer], ["Treasury", admin.treasury], ["Queue operator", admin.operator],
       ["Operator gas", admin.operatorGas], ["Worker", workerLabels[admin.worker] ?? admin.worker],
       ["Indexed block", admin.cursor?.block ?? "Waiting for chain"],
-      ["Waiting", admin.backlog.waiting], ["Assigning", admin.backlog.assigning],
-      ["Reserved", admin.backlog.reserved], ["Purchased", admin.backlog.purchased],
-      ["Expired", admin.backlog.expired], ["Restricted", admin.backlog.restricted],
       ...(admin.issue ? [["Latest issue", admin.issue]] : []),
       ...(admin.pending ? [["Pending reservation", admin.pending.hash],
         ["Pending since", admin.pending.createdAt ? date(admin.pending.createdAt / 1000) : "Unknown"],
@@ -67,9 +75,20 @@ export function organizerActions(context) {
       `Gate · epoch ${epoch}`, `${enabled ? "Enabled" : "Revoked"} · ${address}`,
     ]));
     const event = selectedEvent();
-    field("event-start").value = localTime(event.details?.startsAt);
+    const [day, time] = localTime(event.details?.startsAt).split("T");
+    field("event-start").value = day || event.details?.sessionDate || "";
+    field("event-time").value = time ?? "";
+    field("event-program-input").value = event.details?.program ?? "";
     field("event-venue").value = event.details?.venue ?? "";
     field("event-notes").value = event.details?.description ?? "";
+    field("event-admission-editor").replaceChildren(...event.categories.map((name, i) => {
+      const group = field("category-admission-fields").content.firstElementChild.cloneNode(true);
+      group.querySelector("legend").textContent = name;
+      for (const input of group.querySelectorAll("input")) {
+        input.value = event.details?.admission?.[i]?.[input.name] ?? "";
+      }
+      return group;
+    }));
     field("access-restricted").checked = admin.restricted;
     field("import-tier").replaceChildren(new Option("Invite only", ""), ...event.categories.map((name, index) =>
       new Option(name, String(index + 1))));
@@ -85,13 +104,13 @@ export function organizerActions(context) {
   return {
     admin: load,
     async "event-details"() {
-      const { details: updated } = await change("details", "PUT", details(field, "event-"));
-      selectedEvent().details = updated;
-      const when = [updated.startsAt ? date(updated.startsAt) : "", updated.venue].filter(Boolean).join(" · ");
-      field("event-when").textContent = when;
-      field("event-when").hidden = !when;
-      field("event-description").textContent = updated.description;
-      field("event-description").hidden = !updated.description;
+      const event = selectedEvent();
+      const admission = Array.from(field("event-admission-editor").children, (group) => ({
+        seating: group.elements.seating.value, access: group.elements.access.value,
+      }));
+      const { details: updated } = await change("details", "PUT", { ...details(field, "event-"), admission });
+      event.details = updated;
+      if (event === selectedEvent()) refreshDetails();
       return "Event details saved.";
     },
     async role() {
@@ -128,6 +147,7 @@ export function organizerActions(context) {
       const report = await change("report", "GET");
       renderFields(field("report-totals"), [
         ["Primary sales", `${report.primaryUSD8} tUSD8`], ["Resale payouts", `${report.resaleUSD8} tUSD8`],
+        ...(selectedEvent().version === 3 ? [["Standby purchases", report.standbyPurchases]] : []),
         ["Cancellation funding", `${report.fundedUSD8} tUSD8`], ["Refunded", `${report.refundUSD8} tUSD8`],
         ["Check-ins", report.evidence.reduce((total, entry) => total + entry.checkIns.length, 0)],
         ["Indexed block", report.asOfBlock ?? "Waiting for chain"],
@@ -156,14 +176,17 @@ export function organizerActions(context) {
       return "Event cancelled. Current holders can claim refunds from My tickets.";
     },
     async "create-event"() {
+      const admission = [];
       const categories = field("new-categories").value.trim().split(/\r?\n/).filter(Boolean).map((line) => {
-        const [name, price, capacity, ...extra] = line.split(",").map((part) => part.trim());
-        if (!name || !price || !capacity || extra.length) throw new Error("Use name,price,capacity for each category.");
+        const [category, seating = "", access = "", ...extraTerms] = line.split("|").map((part) => part.trim());
+        const [name, price, capacity, ...extra] = category.split(",").map((part) => part.trim());
+        if (!name || !price || !capacity || extra.length || extraTerms.length) throw new Error("Use name,price,capacity with optional | seating | access for each category.");
+        admission.push({ seating, access });
         return { name, price, capacity: Number(capacity) };
       });
       const result = await send("create-event", {
         name: field("new-name").value,
-        details: details(field, "new-"),
+        details: { ...details(field, "new-"), admission },
         treasury: field("new-treasury").value,
         operator: field("new-operator").value,
         gates: field("new-gates").value.split(/\s+/).filter(Boolean),

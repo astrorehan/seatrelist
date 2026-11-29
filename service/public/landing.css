@@ -1,136 +1,4 @@
-/* SeatRelist landing design tokens — Paper (light) & Ink (dark) with Electric Cobalt */
-:root.landing-page {
-  --background: #fffaf5;
-  --foreground: #121111;
-  --card: #ffffff;
-  --muted: #f2efeb;
-  --muted-foreground: rgb(18 17 17 / .62);
-  --border: rgb(18 17 17 / .085);
-  --input: rgb(18 17 17 / .12);
-  --primary: #274bdb;
-  --primary-hi: #486dff;
-  --primary-foreground: #ffffff;
-  --brand-surface: #eef2ff;
-  --brand-border: rgb(39 75 219 / .24);
-  --ring: rgb(39 75 219 / .48);
-  --nav: #171717;
-  --shadow-gloss:
-    inset 0 2px 1px rgb(255 255 255 / .46),
-    inset 0 .6px .6px -1.25px rgb(255 255 255 / .72),
-    inset 0 2.3px 2.3px -2.5px rgb(255 255 255 / .56),
-    0 10px 22px -9px rgb(39 75 219 / .56);
-  --shadow-card: 0 1px 2px rgb(18 17 17 / .04), 0 12px 32px -12px rgb(18 17 17 / .12);
-  --shadow-float: 0 2px 4px rgb(18 17 17 / .04), 0 24px 48px -16px rgb(18 17 17 / .18);
-
-  scrollbar-color: var(--ring) transparent;
-  scrollbar-width: thin;
-}
-
-:root.landing-page[data-theme="dark"] {
-  --background: #0f0e0e;
-  --foreground: #fffaf5;
-  --card: #171616;
-  --muted: #211f1e;
-  --muted-foreground: rgb(255 250 245 / .6);
-  --border: rgb(255 255 255 / .085);
-  --input: rgb(255 255 255 / .12);
-  --primary: #3b62f6;
-  --primary-hi: #5d80ff;
-  --primary-foreground: #ffffff;
-  --brand-surface: rgb(59 98 246 / .18);
-  --brand-border: rgb(118 150 255 / .34);
-  --ring: rgb(93 128 255 / .55);
-  --nav: #211f1e;
-  --shadow-gloss:
-    inset 0 1.5px 1px rgb(255 255 255 / .42),
-    inset 0 .6px .6px -1.25px rgb(255 255 255 / .68),
-    0 10px 24px -8px rgb(59 98 246 / .52);
-  --shadow-card: inset 0 1px 0 rgb(255 255 255 / .04), 0 12px 32px -12px rgb(0 0 0 / .6);
-  --shadow-float: inset 0 1px 0 rgb(255 255 255 / .05), 0 24px 48px -16px rgb(0 0 0 / .72);
-}
-
-.landing-scrollbar { display: none; }
-
-@media (any-pointer: fine) and (forced-colors: none) {
-  :root.landing-page.has-overlay-scrollbar { scrollbar-width: none; }
-
-  .landing-scrollbar {
-    position: fixed;
-    top: 0;
-    right: 0;
-    z-index: 50;
-    display: block;
-    width: 12px;
-    height: 100%;
-    margin: 0;
-    appearance: none;
-    writing-mode: vertical-lr;
-    background: transparent;
-    pointer-events: none;
-    --scrollbar-thumb-color: var(--primary-hi);
-  }
-
-  .landing-scrollbar:is(:hover, :focus-visible) { --scrollbar-thumb-color: var(--primary); }
-  .landing-scrollbar:focus-visible { outline-offset: -2px; }
-
-  .landing-scrollbar::-webkit-slider-thumb {
-    appearance: none;
-    width: 12px;
-    height: var(--scrollbar-thumb-height);
-    border: 3px solid transparent;
-    border-radius: 999px;
-    background: var(--scrollbar-thumb-color) padding-box;
-    pointer-events: auto;
-  }
-
-  .landing-scrollbar::-moz-range-track { background: transparent; }
-  .landing-scrollbar::-moz-range-thumb {
-    box-sizing: border-box;
-    width: 12px;
-    height: var(--scrollbar-thumb-height);
-    border: 3px solid transparent;
-    border-radius: 999px;
-    background: var(--scrollbar-thumb-color) padding-box;
-    pointer-events: auto;
-  }
-}
-
-/* Always-dark obsidian contrast chapters */
-.chapter-dark {
-  --background: #121111;
-  --foreground: #fffaf5;
-  --card: #191818;
-  --muted: #232120;
-  --muted-foreground: rgb(255 250 245 / .6);
-  --border: rgb(255 255 255 / .09);
-  --input: rgb(255 255 255 / .14);
-  --primary: #3b62f6;
-  --primary-hi: #5d80ff;
-  --primary-foreground: #ffffff;
-  --success: #6fd23f;
-  --warning: #fda24a;
-  --destructive: #ff6a4d;
-  background: #121111;
-  color: #fffaf5;
-}
-:root.landing-page[data-theme="dark"] .chapter-dark {
-  background: #151414;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / .09), var(--shadow-float);
-}
-
-/* Refined container + glossy primary button override for landing */
-.landing .container { width: min(100% - 2rem, 72rem); }
-.landing .button-primary {
-  background: linear-gradient(180deg, var(--primary-hi), var(--primary));
-  color: var(--primary-foreground);
-  box-shadow: var(--shadow-gloss);
-}
-.landing .button-primary:hover:enabled,
-.landing a.button-primary:hover { filter: brightness(1.06); }
 .landing .button-large { min-height: 3.5rem; padding-inline: 1.85rem; border-radius: 1rem; font-size: 1.0625rem; }
-
-/* Candy fills */
-.candy-ember { background: linear-gradient(225deg, #ff7034, #de4016); }
 
 /* Floating navigation pill */
 .landing .nav-pill {
@@ -473,7 +341,7 @@
   justify-content: space-between;
   padding: .15rem .15rem 0;
 }
-.ps-live { font-family: var(--font-mono); font-size: .62rem; color: var(--primary); }
+.ps-live { font-family: var(--font-mono); font-size: .62rem; color: var(--accent-foreground); }
 
 .ps-offer {
   display: flex;
@@ -559,6 +427,7 @@
   text-align: center;
 }
 .hero-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+.hero-header .hero-actions { margin-top: 1.5rem; }
 .hero-ticker {
   display: inline-flex;
   align-items: center;
@@ -727,7 +596,7 @@
 }
 .flow-tile .icon { width: 1.45rem; height: 1.45rem; }
 .flow-tile img { object-fit: contain; }
-.flow-tile-cobalt { color: var(--primary); }
+.flow-tile-cobalt { color: var(--accent-foreground); }
 .flow-tile-green { color: var(--success); }
 
 .flow-center {
@@ -775,20 +644,6 @@
   gap: .85rem;
 }
 .candy-pills { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .45rem; }
-.candy-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: .4rem;
-  height: 2rem;
-  padding: 0 .85rem;
-  border-radius: 99rem;
-  color: #fff;
-  font-size: .78rem;
-  font-weight: 500;
-  white-space: nowrap;
-  box-shadow: inset 0 1.5px 1px rgb(255 255 255 / .4), 0 8px 18px -10px rgb(18 17 17 / .45);
-}
-.candy-pill .icon { width: .95rem; height: .95rem; }
 
 .proof-grid {
   display: grid;
@@ -1196,34 +1051,15 @@
 .tracker-toast-copy strong { font-size: .875rem; font-weight: 600; }
 .tracker-toast-copy small { font-size: .72rem; color: rgb(18 17 17 / .6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Shared Step Timeline spine */
-.step-spine { position: relative; list-style: none; padding: 0; }
-.step-item { position: relative; display: flex; align-items: center; gap: .85rem; padding-bottom: 1.15rem; }
-.step-item:last-child { padding-bottom: 0; }
-.step-item:not(:last-child)::before {
-  position: absolute;
-  top: 2.05rem;
-  bottom: .2rem;
-  left: .95rem;
-  width: 2px;
-  border-radius: 99rem;
-  background: var(--success);
-  content: "";
+.landing .step-spine {
+  --step-size: 2rem;
+  --step-gap: .85rem;
+  --step-space: 1.15rem;
+  --step-line: var(--success);
+  --step-line-width: 2px;
 }
-.step-item.step-failed:not(:last-child)::before { background: rgb(255 255 255 / .18); }
-.step-node {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  flex: none;
-  border-radius: .65rem;
-  color: #fff;
-  box-shadow: inset 0 1.5px 1px rgb(255 255 255 / .38);
-}
-.step-node .icon { width: 1rem; height: 1rem; stroke-width: 2.2; }
+.landing .step-item { align-items: center; }
+.landing .step-item.step-failed { --step-line: rgb(255 255 255 / .18); }
 .step-text { font-size: .86rem; font-weight: 500; color: #fffaf5; line-height: 1.3; }
 
 .how-foot {
@@ -1578,7 +1414,7 @@
   list-style: none;
   transition: color .2s var(--ease);
 }
-.faq summary:hover { color: var(--primary); }
+.faq summary:hover { color: var(--accent-foreground); }
 .faq summary::-webkit-details-marker { display: none; }
 .faq summary .icon { flex: none; color: var(--muted-foreground); transition: transform .26s var(--ease), color .2s var(--ease); }
 .faq details[open] summary .icon { transform: rotate(180deg); color: var(--foreground); }
@@ -1712,7 +1548,7 @@
 .footer-col { display: grid; align-content: start; gap: .62rem; font-size: .875rem; }
 .footer-col > .text-label { margin-bottom: .15rem; }
 .footer-col a { width: fit-content; color: color-mix(in srgb, var(--foreground) 84%, transparent); transition: color .2s var(--ease); }
-.footer-col a:hover { color: var(--primary); }
+.footer-col a:hover { color: var(--accent-foreground); }
 
 /* ==========================================================================
    RESPONSIVE BREAKPOINTS

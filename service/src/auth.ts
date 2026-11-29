@@ -1,26 +1,18 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import type { Store } from "./store.js";
 import { isHex, verifyMessage, type Address } from "viem";
 import { createSiweMessage, generateSiweNonce } from "viem/siwe";
 
 const FIVE_MINUTES = 5 * 60 * 1000;
 const ONE_HOUR = 60 * 60 * 1000;
 
-interface Challenge {
-  address: Address;
-  message: string;
-  expiresAt: number;
-}
+const sessionId = (token: string) => createHash("sha256").update(token).digest("hex");
 
 export class Auth {
-  private readonly challenges = new Map<string, Challenge>();
-  private readonly sessions = new Map<string, { address: Address; expiresAt: number }>();
-
-  constructor(private readonly origin: URL, private readonly chainId: number) {}
+  constructor(private readonly origin: URL, private readonly chainId: number, private readonly store: Store) {}
 
   issue(buyer: Address) {
     const now = Date.now();
-    for (const [nonce, challenge] of this.challenges) if (challenge.expiresAt <= now) this.challenges.delete(nonce);
-    if (this.challenges.size >= 2_000) throw new Error("Too many outstanding challenges");
     const nonce = generateSiweNonce();
     const expiresAt = now + FIVE_MINUTES;
     const message = createSiweMessage({
@@ -35,7 +27,7 @@ export class Auth {
       issuedAt: new Date(now),
       expirationTime: new Date(expiresAt),
     });
-    this.challenges.set(nonce, { address: buyer, message, expiresAt });
+    this.store.saveLogin(nonce, this.origin.origin, buyer, message, expiresAt);
     return { nonce, message, expiresAt };
   }
 
@@ -43,25 +35,21 @@ export class Auth {
     if (typeof nonce !== "string" || typeof signature !== "string" || !isHex(signature) || signature.length !== 132) {
       return null;
     }
-    const challenge = this.challenges.get(nonce);
-    if (!challenge || challenge.expiresAt <= Date.now()) return null;
-    const valid = await verifyMessage({ address: challenge.address, message: challenge.message, signature })
+    const challenge = this.store.login(nonce, this.origin.origin);
+    if (!challenge?.message) return null;
+    const valid = await verifyMessage({ address: challenge.buyer, message: challenge.message, signature })
       .catch(() => false);
-    if (!valid || this.challenges.get(nonce) !== challenge || challenge.expiresAt <= Date.now()) return null;
-    this.challenges.delete(nonce);
+    if (!valid || !this.store.consumeChallenge(nonce, this.origin.origin)) return null;
     const now = Date.now();
-    for (const [token, session] of this.sessions) if (session.expiresAt <= now) this.sessions.delete(token);
-    if (this.sessions.size >= 5_000) throw new Error("Too many active sessions");
     const token = randomBytes(32).toString("base64url");
-    this.sessions.set(token, { address: challenge.address, expiresAt: now + ONE_HOUR });
-    return { token, address: challenge.address, expiresAt: now + ONE_HOUR };
+    this.store.saveLogin(sessionId(token), this.origin.origin, challenge.buyer, null, now + ONE_HOUR);
+    return { token, address: challenge.buyer, expiresAt: now + ONE_HOUR };
   }
 
   bearer(header: string | undefined) {
     const match = /^Bearer ([\w-]+)$/.exec(header ?? "");
     if (!match) return null;
-    const session = this.sessions.get(match[1]);
-    if (!session || session.expiresAt <= Date.now()) return null;
-    return session.address;
+    const session = this.store.login(sessionId(match[1]), this.origin.origin);
+    return session?.message === null ? session.buyer : null;
   }
 }

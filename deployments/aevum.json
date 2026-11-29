@@ -1,6 +1,22 @@
 [
   {
     "name": "SeatRelist Aevum Demo",
+    "details": {
+      "sessionDate": "2026-11-28",
+      "venue": "Online · Aevum Testnet",
+      "program": "First sale, waitlist resale and gate check-in",
+      "description": "Recorded ticket desk rehearsal. Inspect ticket 1 to follow the change of holder.",
+      "admission": [
+        {
+          "seating": "Unassigned",
+          "access": "One testnet gate check-in."
+        },
+        {
+          "seating": "Unassigned",
+          "access": "One testnet gate check-in in the Supporter category."
+        }
+      ]
+    },
     "address": "0x8f21B4E677Ed0d48d086750117e21930964bca04",
     "chainId": 44005,
     "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
@@ -18,6 +34,27 @@
   },
   {
     "name": "SeatRelist Showcase",
+    "demoListing": {
+      "title": "FIFA World Cup 2026",
+      "category": "Sports",
+      "photo": "world-cup"
+    },
+    "details": {
+      "sessionDate": "2026-06-25",
+      "venue": "New York New Jersey Stadium · East Rutherford, NJ",
+      "program": "Ecuador vs Germany · Group E, Match 56",
+      "description": "Kickoff was 4:00 pm EDT.",
+      "admission": [
+        {
+          "seating": "Sideline stand · open seating",
+          "access": "Choose an available seat in the sideline section. One match entry."
+        },
+        {
+          "seating": "Behind the goal · open seating",
+          "access": "Enter the supporters’ end for this match. No assigned row or seat."
+        }
+      ]
+    },
     "address": "0x8580b0f4E89319aC0B3C1AE2f4eDF57E6ee99042",
     "chainId": 44005,
     "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
@@ -36,13 +73,30 @@
   {
     "address": "0x645101C28F7a052aaA68286b02A86999C42f7045",
     "name": "SeatRelist Product Flow",
+    "demoListing": {
+      "title": "Java Jazz Festival",
+      "category": "Music",
+      "photo": "java-jazz"
+    },
     "categories": [
       "General",
       "Supporter"
     ],
     "details": {
-      "venue": "SeatRelist workshop",
-      "description": "",
+      "venue": "Nusantara International Convention Exhibition (NICE) · PIK 2",
+      "sessionDate": "2026-05-29",
+      "program": "Friday at Java Jazz · Jon Batiste special show",
+      "description": "The festival ran May 29–31. Friday passes cover the festival stages, with special-show access in the Supporter category.",
+      "admission": [
+        {
+          "seating": "Festival floor · standing",
+          "access": "Friday festival stages only. The Jon Batiste special show is excluded."
+        },
+        {
+          "seating": "Special-show section · open seating",
+          "access": "Friday festival stages and the Jon Batiste special show, with one gate check-in."
+        }
+      ],
       "startsAt": null
     },
     "chainId": 44005,
@@ -65,8 +119,10 @@
       "Supporter"
     ],
     "details": {
-      "venue": "SeatRelist workshop",
-      "description": "",
+      "venue": "SeatRelist workshop · Aevum Testnet",
+      "sessionDate": "2026-11-28",
+      "program": "Cancelled event · refund rehearsal",
+      "description": "Explore the cancellation and refund receipt. Admission closed when the event was cancelled.",
       "startsAt": null
     },
     "chainId": 44005,
@@ -83,6 +139,11 @@
   },
   {
     "name": "SeatRelist Product Showcase",
+    "demoListing": {
+      "title": "Synchronize Fest 2026",
+      "category": "Music",
+      "photo": "synchronize"
+    },
     "address": "0x807827A9e6F9fFd52184862397c18B1190d35873",
     "chainId": 44005,
     "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
@@ -100,9 +161,54 @@
     "creationBytecodeHash": "0x6004b4ebeec187579eae8f42839166d6ca0e33199cae3b279c601f90b2fb3371",
     "sourceVerified": true,
     "details": {
-      "venue": "",
+      "venue": "Gambir Expo Kemayoran · Jakarta",
+      "sessionDate": "2026-10-18",
+      "program": "Kangen Band · Sunday on the Dynamic Stage",
       "startsAt": null,
-      "description": "Try primary tickets and face-value resale with tUSD8 on Aevum Testnet."
+      "description": "Kangen Band opened their Sunday set with “Terbang” and “Doi”.",
+      "admission": [
+        {
+          "seating": "Festival field · standing",
+          "access": "Sunday field entry for one. View the Dynamic Stage from the general audience area."
+        },
+        {
+          "seating": "Front viewing area · standing",
+          "access": "Sunday field entry and the front viewing area for the Dynamic Stage set."
+        }
+      ]
+    }
+  },
+  {
+    "name": "SeatRelist Standby Showcase",
+    "address": "0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9",
+    "chainId": 44005,
+    "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
+    "deployBlock": 4418839,
+    "deployTx": "0xcee0a9da022deb83f460d9044c2528bdba5d518a0b1bcfea7b8b891233bf376e",
+    "categories": [
+      "General",
+      "Supporter"
+    ],
+    "version": 3,
+    "constructorData": "0x000000000000000000000000456569838f1d43009a91eba4263147afd7233483000000000000000000000000a048b521a0b0fb9cff56863a56362e903e106eef000000000000000000000000a048b521a0b0fb9cff56863a56362e903e106eef00000000000000000000000058db9c645e7d79fa07dc32aeee0091a54fbb0e49000000000000000000000000000000000000000000000000000000006b337d32000000000000000000000000000000000000000000000000000000006b3a14b2000000000000000000000000000000000000000000000000000000006b3a14b2000000000000000000000000000000000000000000000000000000006b3b6632000000000000000000000000000000000000000000000000000000000000025800000000000000000000000000000000000000000000000000000000000001600000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000001e8480000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000002dc6c000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000002000000000000000000000000d3b889662f4e915117ca63249cbfe7abd8e039890000000000000000000000007eead2e1650c5a58e6939681a8ff1a12f60aec59",
+    "compiler": "0.8.28",
+    "evm": "shanghai",
+    "optimizerRuns": 200,
+    "sourceVerified": true,
+    "details": {
+      "venue": "QDay Aevum Testnet",
+      "description": "Join the General waitlist to try automatic checkout at face value. The worker pays gas when a holder lists the sold-out seat.",
+      "program": "Standby checkout at face value",
+      "admission": [
+        {
+          "seating": "General admission",
+          "access": "One testnet ticket"
+        },
+        {
+          "seating": "Supporter section",
+          "access": "One testnet ticket"
+        }
+      ]
     }
   }
 ]

@@ -1,0 +1,117 @@
+import { DurableObject } from "cloudflare:workers";
+import { httpServerHandler } from "cloudflare:node";
+import { privateKeyToAccount } from "viem/accounts";
+import manifest from "../../deployments/aevum.json";
+import { api } from "../../service/src/api.ts";
+import { assertChain, contract, parseDeployment, publicClient, verifyDeployment } from "../../service/src/chain.ts";
+import { Projection } from "../../service/src/projection.ts";
+import { Push } from "../../service/src/push.ts";
+import { Relay } from "../../service/src/relay.ts";
+import { Store } from "../../service/src/store.ts";
+import { Worker, workerOptions } from "../../service/src/worker.ts";
+
+function connection(storage) {
+  const { sql } = storage;
+  return {
+    exec: (query) => sql.exec(query),
+    prepare(query) {
+      return {
+        all: (...args) => sql.exec(query, ...args).toArray(),
+        get: (...args) => sql.exec(query, ...args).next().value,
+        run(...args) {
+          sql.exec(query, ...args);
+          return { get changes() { return sql.exec("SELECT changes() AS n").one().n; } };
+        },
+      };
+    },
+    transactionSync: (work) => storage.transactionSync(work),
+    close() {},
+  };
+}
+
+export class TicketDesk extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    const origin = new URL(env.SEATRELIST_ORIGIN);
+    this.events = manifest.map(parseDeployment);
+    this.chainId = this.events[0].chainId;
+    this.store = new Store(connection(ctx.storage), this.chainId);
+    for (const event of this.store.registeredEvents()) {
+      if (!this.events.some((item) => item.address === event.address)) this.events.push(event);
+    }
+    this.client = publicClient(this.chainId);
+    const operator = env.SEATRELIST_OPERATOR_KEY && privateKeyToAccount(env.SEATRELIST_OPERATOR_KEY);
+    const sponsor = env.SEATRELIST_RELAYER_KEY && privateKeyToAccount(env.SEATRELIST_RELAYER_KEY);
+    if (operator && operator.address === sponsor?.address) throw new Error("Configure separate operator and relayer wallets");
+    const options = workerOptions();
+    this.worker = new Worker(this.client, this.store, this.events, options, operator);
+    this.relay = sponsor && new Relay(this.client, this.store, sponsor, options.gasPriceCap, options.confirmations);
+    this.push = new Push(this.store, origin);
+    this.handler = httpServerHandler(api(this.client, this.store, this.events, origin, {
+      worker: this.worker, relay: this.relay, push: this.push, confirmations: options.confirmations,
+    }));
+    this.sql = ctx.storage.sql;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS tick_schedule (event TEXT PRIMARY KEY, due INTEGER NOT NULL, warm_until INTEGER NOT NULL DEFAULT 0, resale_close INTEGER)");
+    for (const event of this.events) this.sql.exec("INSERT OR IGNORE INTO tick_schedule(event, due) VALUES (?, 0)", event.address);
+  }
+
+  async schedule() {
+    const { due } = this.sql.exec("SELECT MIN(due) AS due FROM tick_schedule").one();
+    if (due === null) return;
+    const when = Math.max(Date.now() + 250, due);
+    const current = await this.ctx.storage.getAlarm();
+    if (current === null || when < current) await this.ctx.storage.setAlarm(when);
+  }
+
+  async fetch(request) {
+    const path = new URL(request.url).pathname.split("/");
+    const event = path[1] === "events" && this.events.find((item) => item.address.toLowerCase() === path[2]?.toLowerCase());
+    const now = Date.now();
+    if (event) {
+      this.sql.exec("INSERT OR IGNORE INTO tick_schedule(event, due) VALUES (?, 0)", event.address);
+      this.sql.exec("UPDATE tick_schedule SET due = MIN(due, ?), warm_until = ? WHERE event = ? AND warm_until < ?",
+        now, now + 60_000, event.address, now + 30_000);
+    }
+    await this.schedule();
+    return this.handler.fetch(request);
+  }
+
+  async alarm() {
+    const now = Date.now();
+    const item = this.sql.exec("SELECT * FROM tick_schedule WHERE due <= ? ORDER BY due, event LIMIT 1", now).next().value;
+    if (!item) return this.schedule();
+    const event = this.events.find((entry) => entry.address === item.event);
+    // Arm recovery first. A process that stops after journaling a signed transaction will revisit it.
+    this.sql.exec("UPDATE tick_schedule SET due = ? WHERE event = ?", now + 30_000, item.event);
+    await this.schedule();
+    if (!event) return;
+    try {
+      let close = item.resale_close;
+      if (close === null) {
+        await assertChain(this.client, this.chainId);
+        await verifyDeployment(this.client, event);
+        close = Number(await this.client.readContract({ ...contract(event), functionName: "resaleClose" }));
+        this.sql.exec("UPDATE tick_schedule SET resale_close = ? WHERE event = ?", close, event.address);
+      }
+      const result = await this.worker.tick(event.address, 4);
+      await this.relay?.tick();
+      await this.push.tick([event]);
+      const backlog = new Projection(this.store, event).backlog(close * 1000 <= now);
+      const active = item.warm_until > now || backlog.waiting + backlog.assigning + backlog.reserved > 0 || this.store.nextJob(event.address);
+      const interval = result === "waiting-for-index" ? 1000 : active ? 8000 : 600_000;
+      this.sql.exec("UPDATE tick_schedule SET due = ? WHERE event = ?", Date.now() + interval, event.address);
+    } finally {
+      await this.schedule();
+    }
+  }
+}
+
+export default {
+  fetch(request, env) {
+    const url = new URL(request.url);
+    if (!/^\/(events|transactions|auth|organizer|push|health)(\/|$)/.test(url.pathname)) {
+      return Response.redirect(new URL(url.pathname + url.search, env.SEATRELIST_ORIGIN), 302);
+    }
+    return env.QUEUE.getByName("aevum-44005").fetch(request);
+  },
+};

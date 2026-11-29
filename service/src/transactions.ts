@@ -67,7 +67,7 @@ export function parseEventSetup(value: Record<string, unknown>, paymentToken = v
     name: name.trim(), token: address(paymentToken), treasury: address(value.treasury), operator,
     gates: gateAddresses, categories: tiers, saleSeconds: Number(saleSeconds), resaleSeconds: Number(resaleSeconds),
     checkInSeconds: Number(checkInSeconds), maxOfferSeconds: Number(maxOfferSeconds),
-    ...(details === undefined ? {} : { details: eventDetails(details) }),
+    ...(details === undefined ? {} : { details: eventDetails(details, tiers.length) }),
   };
 }
 
@@ -102,7 +102,7 @@ export async function deployEvent(client: ChainClient, organizer: LocalAccount, 
   const deployment: Deployment = {
     name: setup.name, address: address(receipt.contractAddress), chainId: client.chain.id, token: setup.token,
     deployBlock: Number(receipt.blockNumber), deployTx: receipt.transactionHash,
-    categories: setup.categories.map(({ name }) => name), version: 2,
+    categories: setup.categories.map(({ name }) => name), version: 3,
     ...(setup.details ? { details: setup.details } : {}),
   };
   return { deployment, constructorArgs, constructorData };
@@ -151,7 +151,7 @@ export async function prepareCheckIn(
     client.readContract({ ...target, functionName: "checkInOpen" }),
     client.readContract({ ...target, functionName: "checkInClose" }),
     client.getBlock(),
-    event.version === 2 ? client.readContract({ ...target, functionName: "cancelled" }) : false,
+    (event.version ?? 1) >= 2 ? client.readContract({ ...target, functionName: "cancelled" }) : false,
     client.readContract({ ...target, functionName: "eip712Domain" }),
   ]);
   if (cancelled) throw new Error("This event was cancelled");

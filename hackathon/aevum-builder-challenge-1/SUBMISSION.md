@@ -20,7 +20,7 @@ Have a completed run with public receipts and a fresh live fixture with timing b
 
 | Criterion | Points | SeatRelist evidence and preparation |
 | --- | ---: | --- |
-| Innovation and originality | 20 | Show automated FIFO reservations, offer expiry, and a face-value resale that changes admission in the same transaction. Compare observed features with TIMO and Ticket Fairy. [Idea evaluation](IDEA-EVALUATION.md) · [TIMO](https://github.com/timoshenry/timo) |
+| Innovation and originality | 20 | In the version 3 local rehearsal, take the first buyer offline before a seat is listed. One prior signature lets the worker reserve the seat, pay the seller at face value, and transfer admission in one receipt. The buyer pays zero native gas. [Standby rehearsal](../../docs/DEMO.md#standby-checkout-on-anvil) · [Idea evaluation](IDEA-EVALUATION.md) |
 | Usefulness and market potential | 15 | Initial users are Web3 event organizers with paid tickets and a waitlist. Pilot evidence remains to be collected. Ask an operator about their last resale, the seller payout time, replacement of access, and manual work. [Pilot acceptance](../../docs/PILOT.md#pilot-acceptance) |
 | Technical quality and integration | 15 | Official tUSD8 fork tests, two originally verified deployments, capacity and settlement invariants, restart and ambiguous submission recovery, independent event state, and reports matched to receipts. [Architecture](../../docs/ARCHITECTURE.md) · [Recorded evidence](../../docs/DEMO.md) |
 | Security, trust, and control | 15 | The contract enforces price and payment destination. Show exact allowance or offer-bound authorization, separate reservation and gate roles, gate epoch rotation, short-lived signatures, and rejection of reused checkout and check-in. [Ticket lifecycle](../../docs/ARCHITECTURE.md#ticket-lifecycle) |
@@ -28,7 +28,7 @@ Have a completed run with public receipts and a fresh live fixture with timing b
 | Demo | 10 | Aevum Testnet receipts and CLI or Docker replay cover payment, expiry, reassignment, and old-holder rejection. Prepare a short video and live fixture. [Demo guide](../../docs/DEMO.md) |
 | Documentation | 10 | Deliver setup and replay commands, architecture and assumptions, ABI and API, deployment evidence, and pilot requirements. [Project documentation](../../README.md#project-documentation) |
 
-The rubric mentions payment agents, scoped sessions, and smart accounts. SeatRelist's worker automatically reserves offers using its on-chain role. The buyer authorizes payment. The version 2 relayer submits one already signed, time-limited payment tied to the original offer. [Official rubric research](RESEARCH.md#tracks-prizes-and-judging) · [Sponsored resale](../../docs/API.md#gas-sponsored-resale)
+The rubric mentions payment agents, scoped sessions, and smart accounts. Version 2 supports a payment signed after an offer arrives. Version 3 also lets a buyer authorize one future ticket for an exact category price and deadline, revoke the authorization, or keep a manual offer when automatic payment fails. [Official rubric research](RESEARCH.md#tracks-prizes-and-judging) · [Standby terms and revocation](../../docs/API.md#standby-checkout)
 
 ## Original build schedule
 

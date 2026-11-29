@@ -5,7 +5,7 @@ import type { ChainEvent, Store } from "./store.js";
 
 const PAGE_SIZE = 1_000;
 
-export async function syncEvent(client: ChainClient, store: Store, deployment: Deployment, confirmations: number) {
+export async function syncEvent(client: ChainClient, store: Store, deployment: Deployment, confirmations: number, maxPages = Infinity) {
   const head = Number(await client.getBlockNumber());
   const target = head - confirmations + 1;
   let cursor = store.cursor(deployment.address);
@@ -28,7 +28,7 @@ export async function syncEvent(client: ChainClient, store: Store, deployment: D
   }
 
   let start = (cursor?.block ?? deployment.deployBlock - 1) + 1;
-  while (start <= target) {
+  for (let page = 0; start <= target && page < maxPages; page++) {
     const end = Math.min(target, start + PAGE_SIZE - 1);
     const blockNumber = BigInt(end);
     const before = await client.getBlock({ blockNumber });
@@ -45,4 +45,5 @@ export async function syncEvent(client: ChainClient, store: Store, deployment: D
     store.commitPage(deployment.address, { block: end, time: Number(after.timestamp), hash: before.hash }, entries);
     start = end + 1;
   }
+  return start > target;
 }

@@ -1,7 +1,5 @@
-# Upload only the inputs to the Docker build and Vercel configuration.
+# Upload the inputs to the static site build.
 *
-!/.dockerignore
-!/Dockerfile
 !/deployments
 !/deployments/*.json
 !/package.json
@@ -9,10 +7,9 @@
 !/pnpm-workspace.yaml
 !/scripts
 !/scripts/qr-entry.mjs
+!/scripts/standby-entry.mjs
+!/scripts/build-site.mjs
 !/service
 !/service/public
 !/service/public/**
-!/service/src
-!/service/src/**
-!/tsconfig.json
 !/vercel.json

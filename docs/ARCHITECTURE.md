@@ -46,6 +46,7 @@ The organizer configures the ERC-20 token, treasury, initial operator and gates,
 | `withdrawListing(ticketId, listingId)` | The holder can withdraw a matching listing while resale is open and no offer is active. An offer expires at its deadline by block time. The next reservation can proceed without a separate expiry transaction. |
 | `acceptOffer(ticketId, offerId)` | The reserved buyer pays the original category price directly to the recorded holder from allowance. The contract clears the listing and offer, increments the ownership version, and emits `TicketResold`. A failed token transfer reverts the handoff. |
 | `acceptOfferWithAuthorization` | In version 2, the contract accepts an EIP-3009 authorization whose nonce binds chain ID, event, ticket, listing, offer, buyer, seller, and amount. It receives the exact payment as payee and forwards it to the seller in the same transaction. The authorization cannot outlive the offer. [EIP-3009](https://eips.ethereum.org/EIPS/eip-3009) |
+| `reserveStandbyOffer` | In version 3 the queue operator can attach a waiting buyer's EIP-3009 authorization to the usual reservation. The contract checks the listing and existing offers, derives the nonce for the buyer and category, pays the current seller and transfers the ticket. A failed payment rolls back the entire reservation. |
 | `checkIn(ticketId, version, holder, gateEpoch, deadline, signature)` | An enabled gate submits the holder's permit during the admission window. The contract checks holder, version, gate epoch, deadline, and prior use before marking the ticket checked in. |
 | `cancelEvent()` and `claimRefund(ticketId)` | In version 2, the organizer can cancel before check-in opens. The treasury funds all outstanding ticket prices at cancellation. The current holder can claim the original price once after cancellation. [Cancellation runbook](PILOT.md#cancellation-and-reconciliation) |
 
@@ -63,6 +64,12 @@ The API reads the EIP-712 name and version from each event contract. New deploym
 4. After confirmation, the projection derives the offer from the log. At expiry it can offer the same listing to the next eligible wallet. A reservation that fails without a confirmed offer leaves the attendee eligible in their original order. The app displays the indexed block and can read live contract state at checkout.
 
 The service indexes from the deployment block over HTTPS in pages of at most 1,000 blocks. It records events and each page's block hash in SQLite together. In case of a block hash change it rewinds to the latest matching stored checkpoint or the start of the deployment, then rebuilds from canonical logs. Queue enrollment survives this rewind. After ambiguous broadcasts, the worker checks the journal and receipt and can resend the same signed transaction. An operator can recover an expired pending reservation with a same-nonce replacement. Run one service worker per database and operator wallet. [Indexer source](../service/src/indexer.ts) · [Worker recovery](PILOT.md#worker-recovery)
+
+### One-ticket standby authorization
+
+The same FIFO selection runs for every buyer. Once selected, a version 3 buyer's optional signature authorizes the token to pay the event contract exactly one category price by the signed deadline. The nonce commits to the chain, event, category, buyer, price, a random order reference, and the buyer's purchase counter in that category. Every primary or resale purchase by that wallet advances the counter. This also invalidates overlapping authorizations signed on different devices. A buyer can revoke a specific nonce on-chain.
+
+The worker simulates the combined call and rechecks the stored signature, queue membership and invitation when it journals the transaction. Turning standby off before that write prevents submission of the old signature. After a successful fill, `OfferReserved`, both token transfers, `TicketResold` and `StandbyFilled` share a receipt. Confirmed logs drive queue status, ticket ownership, push and reporting after a restart or index rewind.
 
 ## Build and verification
 

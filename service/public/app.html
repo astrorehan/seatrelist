@@ -1,10 +1,12 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="product-page" data-default-theme="light" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/seatrelist.png">
   <meta name="description" content="Buy a ticket, join the waitlist, check in or verify a SeatRelist receipt.">
-  <title>Ticket desk · SeatRelist</title>
+  <title>Find events · SeatRelist</title>
   <link rel="icon" href="/assets/seatrelist.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/assets/seatrelist.png?v=2">
   <link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
@@ -22,26 +24,31 @@
         <span>SeatRelist</span>
       </a>
       <nav class="app-nav" aria-label="Ticket desk">
-        <a class="app-tab" href="#tickets" data-view="tickets" aria-current="page">
-          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg> Tickets
+        <a class="app-tab" href="#discover" data-view="discover" aria-current="page">
+          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=2#search"></use></svg> Find events
+        </a>
+        <a class="app-tab" href="#tickets" data-view="tickets">
+          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg> Demo tickets
         </a>
         <a class="app-tab" href="#gate" data-view="gate">
           <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"></use></svg> Gate
         </a>
         <a class="app-tab" href="#my-tickets" data-view="my-tickets">
-          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg> My tickets
+          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#wallet"></use></svg> My tickets
         </a>
         <a class="app-tab" href="#receipts" data-view="receipts">
           <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#receipt"></use></svg> Receipts
         </a>
-        <a class="app-tab" href="#organizer" data-view="organizer">Organizer</a>
+        <a class="app-tab" href="#organizer" data-view="organizer">
+          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=2#sliders"></use></svg> Organizer
+        </a>
       </nav>
       <div class="app-header-actions">
         <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch color theme">
           <svg class="icon moon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg>
           <svg class="icon sun" aria-hidden="true"><use href="/assets/icons.svg#sun"></use></svg>
         </button>
-        <button class="button button-small wallet-button" id="wallet" type="button" data-action="connect" aria-label="Connect wallet" disabled>
+        <button class="button button-small button-primary wallet-button" id="wallet" type="button" data-action="connect" aria-label="Connect wallet" hidden disabled>
           <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#wallet"></use></svg>
           <img id="wallet-logo" alt="" width="16" height="16" hidden>
           <span id="wallet-label">Connect wallet</span>
@@ -52,8 +59,8 @@
 
   <main class="app-main container" id="main">
     <div class="app-intro">
-      <h1 class="text-title" id="desk-heading">Tickets</h1>
-      <div class="event-selector">
+      <h1 class="text-title" id="desk-heading" tabindex="-1">Find events</h1>
+      <div class="event-selector" id="event-switcher" hidden>
         <label class="text-label" for="event">Event</label>
         <div class="select-wrap">
           <select id="event" disabled><option>Loading events…</option></select>
@@ -62,8 +69,13 @@
       </div>
     </div>
 
+    <p class="test-ticket-note" id="test-ticket-note" hidden>
+      <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg>
+      <span>Testnet checkout uses sample seats and test tokens. <a class="text-link" href="/app?listing=official#discover">Find official events</a> for venue admission.</span>
+    </p>
     <div class="workspace-notice">
       <p class="message" id="message" role="status"></p>
+      <a class="button button-small button-outline" id="message-tickets" href="#my-tickets" data-view="my-tickets" hidden>Open My tickets</a>
       <button type="button" class="button button-outline" data-action="reload" hidden>Retry loading events</button>
       <div class="wallet-help" id="wallet-help" hidden>
         <a class="asset-pill" href="https://metamask.io/"><img src="/assets/metamask.svg" alt="" width="20" height="20"> MetaMask</a>
@@ -71,12 +83,63 @@
         <a class="asset-pill" id="open-mobile-wallet" hidden>Open in MetaMask Mobile</a>
       </div>
       <div class="tool-actions" id="wallet-providers" hidden></div>
-      <p class="message" id="offline-status" role="status" hidden>Offline. Pause entry until you can verify the check-in receipt.</p>
+      <p class="message" id="offline-status" role="status" hidden></p>
       <div class="pending-operations" id="pending-operations" aria-live="polite" hidden></div>
     </div>
 
-    <div class="ticket-view" id="tickets" data-panel>
-      <section class="event-cover" aria-labelledby="selected-event">
+    <section class="event-directory" id="discover" data-panel aria-labelledby="desk-heading">
+      <div class="directory-controls">
+        <label class="field directory-search" for="event-search">
+          <span class="text-label">Search events</span>
+          <span class="search-control">
+            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=2#search"></use></svg>
+            <input class="control" type="search" id="event-search" placeholder="Event name, venue or keyword" maxlength="200">
+          </span>
+        </label>
+        <fieldset class="listing-filter" id="listing-filter">
+          <legend class="text-label">Listing type</legend>
+          <div class="listing-options">
+            <label><input class="visually-hidden" type="radio" name="listing" value="all" checked> All events</label>
+            <label><input class="visually-hidden" type="radio" name="listing" value="official"> Official listings</label>
+            <label><input class="visually-hidden" type="radio" name="listing" value="demo"> Testnet demos</label>
+          </div>
+        </fieldset>
+      </div>
+      <div class="directory-status" id="directory-status" data-state="loading">
+        <span class="icon-tile" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg?v=2#search"></use></svg></span>
+        <div>
+          <p id="event-count" role="status">Loading events…</p>
+          <div class="directory-recovery">
+            <button class="text-link" type="button" id="clear-event-search" hidden>Clear search</button>
+            <button class="text-link" type="button" id="show-all-events" hidden>Show all events</button>
+          </div>
+        </div>
+      </div>
+      <ul class="event-results" id="event-loading" aria-hidden="true">
+        <li class="event-skeleton"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></li>
+        <li class="event-skeleton"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></li>
+        <li class="event-skeleton"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></li>
+      </ul>
+      <div id="event-results" class="event-groups" aria-busy="true">
+        <section class="event-group" aria-labelledby="official-listings-heading" hidden>
+          <div>
+            <h2 id="official-listings-heading">Official event listings</h2>
+            <p>Visit the organizer’s website for ticket information and availability.</p>
+          </div>
+          <ul id="official-event-results" class="event-results"></ul>
+        </section>
+        <section class="event-group" aria-labelledby="demo-listings-heading" hidden>
+          <div>
+            <h2 id="demo-listings-heading">SeatRelist testnet demos</h2>
+            <p>Practice with sample seats, test tokens, and a testnet wallet.</p>
+          </div>
+          <ul id="demo-event-results" class="event-results"></ul>
+        </section>
+      </div>
+    </section>
+
+    <div class="ticket-view" id="tickets" data-panel hidden>
+      <section class="event-cover" aria-labelledby="selected-event" data-loading>
         <div class="event-cover-art" aria-hidden="true">
           <span class="cover-pass cover-pass-back"></span>
           <span class="cover-pass cover-pass-front"><svg class="icon"><use href="/assets/icons.svg#ticket"></use></svg></span>
@@ -84,6 +147,7 @@
         <div class="event-cover-copy">
           <span class="text-label">Selected event</span>
           <h2 id="selected-event">Loading event…</h2>
+          <p class="event-program" id="event-program" hidden></p>
           <p class="event-detail" id="event-when" hidden></p>
           <p class="event-detail" id="event-description" hidden></p>
           <a class="asset-pill network-pill" id="network" hidden>
@@ -98,26 +162,27 @@
       <fieldset class="category-picker" id="tier" disabled>
         <legend>Ticket category</legend>
         <div class="category-options" id="tier-options">
-          <p class="muted">Loading categories…</p>
+          <p class="skeleton category-skeleton"><span class="visually-hidden">Loading categories…</span></p>
         </div>
       </fieldset>
       <template id="tier-option">
         <label class="category-card">
           <input class="visually-hidden" type="radio" name="category">
-          <span class="category-icon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg></span>
+          <span class="icon-tile category-icon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg></span>
           <span class="category-name"></span>
           <span class="category-indicator" aria-hidden="true"></span>
+          <small class="category-seating" hidden></small>
         </label>
       </template>
 
       <aside class="checkout-column">
-        <section class="checkout-card" id="checkout" aria-labelledby="checkout-category">
+        <section class="checkout-card" id="checkout" aria-labelledby="checkout-category" data-loading>
           <div class="checkout-face">
             <p class="text-label">Your selection</p>
             <div class="panel-line checkout-heading">
               <h2 id="checkout-category">Ticket</h2>
-              <span class="status-pill sale-pill" id="sale-badge" hidden>
-                <span class="status-dot" id="sale-dot" aria-hidden="true"></span>
+              <span class="candy-pill sale-pill" id="sale-badge" hidden>
+                <svg class="icon" aria-hidden="true"><use id="sale-dot" href="/assets/icons.svg#check"></use></svg>
                 <span id="sale-state"></span>
               </span>
             </div>
@@ -129,17 +194,24 @@
               <span class="asset-pill currency-pill"><img src="/assets/usd8.png" alt="" width="24" height="24"> tUSD8</span>
             </div>
             <p class="tier-status" id="tier-status" aria-live="polite">Loading availability…</p>
-            <p class="tier-status" id="wallet-funds" aria-live="polite" hidden></p>
+            <button class="text-link" type="button" data-action="retry-tier" hidden disabled>Retry availability</button>
+            <p class="text-label" id="terms-label" hidden>Sample admission</p>
+            <dl class="result-fields" id="checkout-terms" hidden></dl>
+            <p class="tier-status text-mono" id="wallet-funds" aria-live="polite" hidden></p>
             <a id="faucet" class="text-link" href="https://faucet.qday.info/en" target="_blank" rel="noopener noreferrer" hidden>Get test tokens</a>
           </div>
           <div class="ticket-seam" aria-hidden="true"></div>
           <div class="ticket-actions">
+            <p class="checkout-guidance" id="checkout-guidance" hidden></p>
+            <p class="offer-countdown" id="offer-countdown" role="timer" aria-live="off" hidden></p>
             <button class="button button-large button-wide button-primary" type="button" data-action="accept" hidden disabled>Accept offer</button>
             <button class="button button-wide button-outline" type="button" data-action="accept-sponsored" hidden disabled>Accept with sponsored gas</button>
             <button class="button button-large button-wide button-primary" type="button" data-action="buy" disabled>
               <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg> Buy ticket
             </button>
             <button class="button button-wide button-outline" type="button" data-action="join" disabled>Join waitlist</button>
+            <button class="button button-wide button-outline" type="button" data-action="standby" hidden disabled>Enable standby</button>
+            <button class="text-link" type="button" data-action="revoke-standby" hidden disabled>Revoke authorization on-chain</button>
             <button class="button button-wide button-outline" type="button" data-action="leave" hidden disabled>Leave waitlist</button>
             <a class="view-link text-link" href="#my-tickets" data-view="my-tickets">View my tickets <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
           </div>
@@ -153,13 +225,13 @@
           <button class="text-link" type="button" data-action="queue" disabled>Check status</button>
         </div>
         <div class="waitlist-card">
-          <span class="waitlist-icon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#users"></use></svg></span>
+          <span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#users"></use></svg></span>
           <div id="queue-status" aria-live="polite">
             <strong>Waitlist status</strong>
             <p>Sign in with your wallet to see your position or offer.</p>
           </div>
         </div>
-        <p class="offer-countdown" id="offer-countdown" role="timer" aria-live="off" hidden></p>
+        <p class="waitlist-availability" id="waitlist-availability" hidden></p>
         <div class="tool-actions" id="notification-actions" hidden>
           <button class="text-link" type="button" data-action="notify" disabled>Notify me about offers</button>
           <button class="text-link" type="button" data-action="mute" disabled hidden>Turn off offer notifications</button>
@@ -168,136 +240,173 @@
     </div>
 
     <div class="tool-view" id="my-tickets" data-panel hidden>
-      <section class="desk-panel tool-panel">
+      <section class="tool-panel">
         <div class="panel-line">
           <h2>Tickets in your wallet</h2>
           <button class="text-link" type="button" data-action="my-tickets" disabled>Refresh tickets</button>
         </div>
-        <p class="muted" id="owned-status">Connect your wallet to find your tickets.</p>
+        <div class="owned-feedback" id="owned-feedback" data-state="empty">
+          <span class="icon-tile" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#wallet"></use></svg></span>
+          <div>
+            <p id="owned-status" role="status">Connect your wallet to find your tickets.</p>
+            <button class="text-link" type="button" data-action="connect-tickets" disabled>Connect a testnet wallet</button>
+            <a class="text-link" id="owned-find-tickets" href="#tickets" data-view="tickets" hidden>Browse demo tickets</a>
+          </div>
+        </div>
+        <div class="skeleton ticket-skeleton" id="owned-loading" aria-hidden="true" hidden></div>
         <div class="ticket-collection" id="owned-tickets"></div>
       </section>
       <section class="desk-panel tool-panel">
         <h2>Ticket activity</h2>
-        <div class="activity-list" id="ticket-activity"></div>
+        <div id="ticket-activity"><p class="muted">No ticket activity yet.</p></div>
       </section>
     </div>
 
     <div class="tool-view" id="gate" data-panel hidden>
-      <section class="desk-panel tool-panel">
-        <h2>Inspect or resell a ticket</h2>
-        <form class="field-row" data-action="inspect">
-          <label class="field">
-            <span class="text-label">Ticket ID</span>
-            <input class="control text-mono" id="ticket" type="text" inputmode="numeric" autocomplete="off" value="1" maxlength="78" pattern="[0-9]+" required>
-          </label>
-          <button class="button button-outline" type="submit" disabled>Read ticket</button>
-        </form>
+      <nav class="gate-tasks" aria-label="Gate tasks">
+        <button class="button button-outline" type="button" data-gate-target="gate-check-in">Check in an attendee</button>
+        <button class="button button-outline" type="button" data-gate-target="gate-holder">Create a holder QR</button>
+        <button class="button button-outline" type="button" data-gate-target="gate-inspect">Inspect or resell</button>
+      </nav>
+      <form class="desk-panel tool-panel" id="gate-check-in" data-action="check-in" tabindex="-1">
+        <div class="gate-heading">
+          <p class="text-label">Gate staff</p>
+          <h2>Check in an attendee</h2>
+        </div>
+        <p class="muted">Scan or upload the holder’s QR. Admit the attendee once check-in is confirmed.</p>
         <div class="tool-actions">
-          <button class="button button-outline" type="button" data-action="list" disabled>List for resale</button>
-          <button class="button button-outline" type="button" data-action="withdraw" disabled>Withdraw listing</button>
+          <button class="button button-outline" type="button" data-action="scan" disabled>Scan QR</button>
+          <label class="button button-outline file-button">Read QR image <input class="visually-hidden" type="file" id="qr-file" accept="image/*"></label>
         </div>
-        <div class="result-card" id="ticket-result" hidden>
-          <div class="panel-line">
-            <h3 id="ticket-result-title">Ticket details</h3>
-            <span class="status-pill" id="ticket-state"></span>
-          </div>
-          <dl class="result-fields" id="ticket-details"></dl>
-          <details class="raw-data">
-            <summary>Raw ticket data</summary>
-            <pre id="ticket-status"></pre>
-          </details>
-        </div>
-      </section>
+        <video class="gate-video" id="gate-video" playsinline muted hidden></video>
+        <button class="text-link" type="button" data-action="stop-scan" hidden disabled>Stop camera</button>
+        <label class="field">
+          <span class="text-label">Signed permit</span>
+          <textarea class="control text-mono" id="permit" rows="3" placeholder="Or paste the signed permit here…" spellcheck="false" required></textarea>
+        </label>
+        <button class="button button-wide button-primary" type="submit" disabled>
+          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"></use></svg> Complete check-in
+        </button>
+        <p class="muted" id="gate-progress" role="status"></p>
+      </form>
       <div class="gate-forms">
-        <form class="desk-panel tool-panel" data-action="sign">
-          <h2>Sign as the ticket holder</h2>
-          <p class="muted">Authorize a gate wallet for the ticket ID you entered.</p>
+        <form class="desk-panel tool-panel" id="gate-holder" data-action="sign" tabindex="-1">
+          <div class="gate-heading">
+            <p class="text-label">Ticket holder</p>
+            <h2>Create your check-in QR</h2>
+          </div>
+          <p class="muted">Choose the gate wallet, then sign with the wallet that holds your ticket.</p>
+          <label class="field">
+            <span class="text-label">Ticket ID for the QR</span>
+            <input class="control text-mono" id="permit-ticket-id" type="text" inputmode="numeric" autocomplete="off" value="1" maxlength="78" pattern="[0-9]+" required>
+          </label>
           <label class="field">
             <span class="text-label">Authorized gate</span>
-            <select class="control" id="gate-choice"></select>
+            <select class="control" id="gate-choice"><option value="">Choose an active gate</option></select>
           </label>
           <label class="field">
             <span class="text-label">Gate wallet address</span>
             <input class="control text-mono" id="gate-wallet" type="text" placeholder="0x…" maxlength="42" pattern="0x[0-9a-fA-F]{40}" autocomplete="off" spellcheck="false" required>
           </label>
-          <button class="button button-wide button-outline" type="submit" disabled>Sign holder permit</button>
-        </form>
-        <form class="desk-panel tool-panel" data-action="check-in">
-          <h2>Submit as the gate</h2>
-          <label class="field">
-            <span class="text-label">Signed permit</span>
-            <textarea class="control text-mono" id="permit" rows="4" placeholder="Paste the signed permit…" spellcheck="false" required></textarea>
-          </label>
-          <div class="tool-actions">
-            <button class="button button-outline" type="button" data-action="scan" disabled>Scan QR</button>
-            <label class="text-link file-button">Read QR image <input class="visually-hidden" type="file" id="qr-file" accept="image/*"></label>
-          </div>
-          <video class="gate-video" id="gate-video" playsinline muted hidden></video>
-          <button class="text-link" type="button" data-action="stop-scan" hidden disabled>Stop camera</button>
-          <button class="button button-wide button-primary" type="submit" disabled>
-            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"></use></svg> Complete check-in
+          <button class="button button-wide button-outline" type="submit" disabled>
+            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#lock"></use></svg> Sign holder permit
           </button>
-          <p class="muted" id="gate-progress" role="status"></p>
         </form>
+        <section class="desk-panel tool-panel chapter-dark permit-card" id="permit-qr" tabindex="-1" hidden>
+          <h2>Check-in QR</h2>
+          <p id="permit-event" class="muted text-mono"></p>
+          <canvas id="qr-code" width="260" height="260" aria-label="Signed check-in permit QR code"></canvas>
+          <p class="muted" id="permit-expiry"></p>
+          <button class="text-link" type="button" data-action="copy-permit" disabled>Copy signed permit</button>
+        </section>
+        <section class="desk-panel tool-panel" id="gate-inspect" tabindex="-1">
+          <h2>Inspect or resell a ticket</h2>
+          <p class="muted">Anyone can read a ticket. Connect its holder wallet to list or withdraw it.</p>
+          <form class="field-row" data-action="inspect">
+            <label class="field">
+              <span class="text-label">Ticket ID</span>
+              <input class="control text-mono" id="ticket" type="text" inputmode="numeric" autocomplete="off" value="1" maxlength="78" pattern="[0-9]+" required>
+            </label>
+            <button class="button button-outline" type="submit" disabled>Read ticket</button>
+          </form>
+          <div class="tool-actions">
+            <button class="button button-outline" type="button" data-action="list" disabled>List for resale</button>
+            <button class="button button-outline" type="button" data-action="withdraw" disabled>Withdraw listing</button>
+          </div>
+          <div class="result-card" id="ticket-result" hidden>
+            <div class="panel-line result-heading">
+              <h3 id="ticket-result-title">Ticket details</h3>
+              <span id="ticket-state"></span>
+            </div>
+            <dl class="result-fields" id="ticket-details"></dl>
+            <details class="raw-data">
+              <summary>Raw ticket data</summary>
+              <pre id="ticket-status"></pre>
+            </details>
+          </div>
+        </section>
       </div>
-      <section class="desk-panel tool-panel permit-card" id="permit-qr" hidden>
-        <h2>Check-in QR</h2>
-        <canvas id="qr-code" width="260" height="260" aria-label="Signed check-in permit QR code"></canvas>
-        <p class="muted" id="permit-expiry"></p>
-        <button class="text-link" type="button" data-action="copy-permit" disabled>Copy signed permit</button>
-      </section>
     </div>
 
     <div class="tool-view" id="receipts" data-panel hidden>
-      <div class="receipt-workspace">
-        <form class="desk-panel tool-panel" data-action="receipt">
-          <h2>Verify a transaction</h2>
-          <label class="field">
-            <span class="text-label">Transaction hash</span>
-            <input class="control text-mono" id="receipt" type="text" placeholder="0x…" maxlength="66" pattern="0x[0-9a-fA-F]{64}" autocomplete="off" spellcheck="false" required>
-          </label>
-          <button class="button button-large button-wide button-primary" type="submit" disabled>
-            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#receipt"></use></svg> Verify receipt
-          </button>
-        </form>
-        <div class="result-card receipt-result" id="receipt-result" hidden>
-          <div class="panel-line">
-            <span class="status-pill"><span class="status-dot green" aria-hidden="true"></span><span id="receipt-source">Confirmed transaction</span></span>
-            <a class="text-link" id="explorer" target="_blank" rel="noopener noreferrer" hidden>
-              Explorer <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-up-right"></use></svg>
-            </a>
-          </div>
-          <p class="text-label" id="receipt-block"></p>
-          <div class="receipt-entries" id="receipt-entries"></div>
-          <details class="raw-data">
-            <summary>Raw receipt data</summary>
-            <pre id="receipt-status"></pre>
-          </details>
+      <div class="result-card chapter-dark receipt-result" id="receipt-result" hidden>
+        <div class="panel-line result-heading">
+          <span class="candy-pill candy-green"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#check"></use></svg><span id="receipt-source">Confirmed transaction</span></span>
+          <a class="text-link" id="explorer" target="_blank" rel="noopener noreferrer" hidden>
+            Explorer <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-up-right"></use></svg>
+          </a>
         </div>
+        <h2 class="receipt-block text-mono" id="receipt-block"></h2>
+        <ol class="step-spine receipt-entries" id="receipt-entries"></ol>
+        <details class="raw-data">
+          <summary>Raw receipt data</summary>
+          <pre id="receipt-status"></pre>
+        </details>
       </div>
       <section class="desk-panel tool-panel demo-links" aria-labelledby="demo-receipts-heading">
-        <h2 id="demo-receipts-heading">Recorded demo</h2>
-        <a href="/app?demo=first-offer#receipts">Expired offer <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-up-right"></use></svg></a>
-        <a href="/app?demo=resale#receipts">Resale <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-up-right"></use></svg></a>
-        <a href="/app?demo=check-in#receipts">Check-in <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-up-right"></use></svg></a>
+        <h2 id="demo-receipts-heading">Recorded testnet transactions</h2>
+        <a href="/app?demo=first-offer#receipts">First offer reservation <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
+        <a href="/app?demo=resale#receipts">Resale <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
+        <a href="/app?demo=check-in#receipts">Check-in <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
       </section>
+      <form class="desk-panel tool-panel receipt-form" data-action="receipt">
+        <h2>Verify a transaction</h2>
+        <label class="field">
+          <span class="text-label">Transaction hash</span>
+          <input class="control text-mono" id="receipt" type="text" placeholder="0x…" maxlength="66" pattern="0x[0-9a-fA-F]{64}" autocomplete="off" spellcheck="false" required>
+        </label>
+        <button class="button button-large button-wide button-primary" type="submit" disabled>
+          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#receipt"></use></svg> Verify receipt
+        </button>
+      </form>
     </div>
 
     <div class="tool-view" id="organizer" data-panel hidden>
-      <section class="desk-panel tool-panel">
-        <div class="panel-line">
+      <section class="desk-panel tool-panel chapter-dark admin-overview">
+        <div class="panel-line result-heading">
           <h2>Event operations</h2>
-          <button class="button button-outline" type="button" data-action="admin" disabled>Open organizer tools</button>
+          <button class="button button-primary" type="button" data-action="admin" disabled>Open organizer tools</button>
         </div>
-        <p class="muted" id="admin-status">Connect and sign in with your organizer or treasury wallet.</p>
+        <p class="muted" id="admin-status" role="status">Connect and sign in with your organizer or treasury wallet.</p>
+        <dl class="metric-grid" id="admin-metrics"></dl>
         <dl class="result-fields" id="admin-health"></dl>
       </section>
       <div class="organizer-grid" id="admin-manage" hidden>
         <form class="desk-panel tool-panel" data-action="event-details">
           <h2>Event details</h2>
-          <label class="field">Starts at <input class="control" id="event-start" type="datetime-local"></label>
+          <label class="field">Event date <input class="control" id="event-start" type="date"></label>
+          <label class="field">Start time (optional, your local time) <input class="control" id="event-time" type="time" step="1"></label>
+          <label class="field">Matchup or performance <input class="control" id="event-program-input" maxlength="180"></label>
           <label class="field">Venue <input class="control" id="event-venue" maxlength="150"></label>
           <label class="field">Description <textarea class="control" id="event-notes" rows="3" maxlength="1000"></textarea></label>
+          <div class="tool-panel" id="event-admission-editor"></div>
+          <template id="category-admission-fields">
+            <fieldset class="tool-panel">
+              <legend></legend>
+              <label class="field">Seating <input class="control" name="seating" maxlength="120"></label>
+              <label class="field">Access <input class="control" name="access" maxlength="300"></label>
+            </fieldset>
+          </template>
           <button class="button button-outline" type="submit" disabled>Save event details</button>
         </form>
         <form class="desk-panel tool-panel" data-action="role">
@@ -333,7 +442,7 @@
           <button class="button button-outline" type="button" data-action="export" disabled>Download CSV</button>
         </section>
       </div>
-      <section class="desk-panel tool-panel" id="admin-cancel" hidden>
+      <section class="desk-panel tool-panel cancellation-panel" id="admin-cancel" hidden>
         <h2>Cancellation and refunds</h2>
         <p class="muted" id="refund-status"></p>
         <form class="tool-panel" data-action="cancel-event">
@@ -346,7 +455,9 @@
         <h2>Create event</h2>
         <div class="organizer-grid">
           <label class="field">Event name <input class="control" id="new-name" maxlength="100" required></label>
-          <label class="field">Starts at <input class="control" id="new-start" type="datetime-local"></label>
+          <label class="field">Event date <input class="control" id="new-start" type="date"></label>
+          <label class="field">Start time (optional, your local time) <input class="control" id="new-time" type="time" step="1"></label>
+          <label class="field">Matchup or performance <input class="control" id="new-program-input" maxlength="180"></label>
           <label class="field">Venue <input class="control" id="new-venue" maxlength="150"></label>
           <label class="field">Description <input class="control" id="new-notes" maxlength="1000"></label>
           <label class="field">Treasury wallet <input class="control text-mono" id="new-treasury" required pattern="0x[0-9a-fA-F]{40}"></label>
@@ -358,13 +469,13 @@
           <label class="field">Check-in duration after resale (seconds) <input class="control" id="new-checkin" type="number" min="1" value="3600" required></label>
           <label class="field">Maximum offer duration (seconds) <input class="control" id="new-offer" type="number" min="5" value="300" required></label>
         </div>
-        <p class="muted">For each category, enter a name, price in tUSD8, and capacity. Check-in opens when resale ends.</p>
+        <p class="muted">Enter one category per line, for example <code>General,2,100 | Standing floor | Friday stages</code>. Seating and access after the vertical bars are optional. Check-in opens when resale ends.</p>
         <button class="button button-primary" type="submit" disabled>Deploy event from wallet</button>
       </form>
     </div>
   </main>
 
-  <footer class="app-footer">
+  <footer class="app-footer container">
     <nav class="footer-nav" aria-label="More">
       <a href="/">SeatRelist home</a>
       <a href="/#how-it-works">How it works</a>

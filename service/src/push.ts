@@ -48,16 +48,18 @@ export class Push {
         const logs = this.store.events(event.address);
         if (logs.some(({ name }) => name === "EventCancelled")) continue;
         const view = new Projection(this.store, event, logs);
-        for (const offer of view.activeReservations(Math.max(now, view.cursor?.time ?? 0))) {
+        for (const offer of view.notifications(Math.max(now, view.cursor?.time ?? 0))) {
           const pending = this.store.undelivered(offer.buyer, event.address, offer.hash);
           for (const { endpoint, keys } of pending) {
             if (++attempted > 10) return;
             const tag = keccak256(stringToHex(event.address + offer.hash)).slice(2, 34);
-            const url = `/app?event=${event.address}&tier=${offer.tierId}&ticket=${offer.ticketId}#tickets`;
-            const data = JSON.stringify({ url, tag, expiresAt: offer.expiresAt, event: event.name });
+            const tab = offer.standbyFilled ? "my-tickets" : "tickets";
+            const url = `/app?event=${event.address}&tier=${offer.tierId}&ticket=${offer.ticketId}#${tab}`;
+            const data = JSON.stringify({ url, tag, expiresAt: offer.expiresAt, event: event.name,
+              ...(offer.standbyFilled ? { purchasedTicket: offer.ticketId } : {}) });
             try {
               await this.send({ endpoint, keys }, data, {
-                ...this.options, TTL: Math.min(60, offer.expiresAt - now), topic: tag,
+                ...this.options, TTL: Math.min(offer.standbyFilled ? 86_400 : 60, offer.expiresAt - now), topic: tag,
               });
               this.store.delivered(endpoint, event.address, offer.hash);
             } catch (error) {

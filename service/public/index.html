@@ -31,7 +31,7 @@
         <svg class="icon moon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg>
         <svg class="icon sun" aria-hidden="true"><use href="/assets/icons.svg#sun"></use></svg>
       </button>
-      <a class="button button-small button-primary" href="/app">Open app</a>
+      <a class="button button-small button-primary" href="/app?listing=official">Find events</a>
     </nav>
   </header>
 
@@ -45,13 +45,17 @@
       <div class="hero-header container">
         <a class="hero-network" href="https://qday.io/build">
           <span class="pulse-dot" aria-hidden="true"><span></span></span>
-          <span>On QDay Aevum Testnet</span>
+          <span>Demo on QDay Aevum Testnet</span>
         </a>
         <h1 id="hero-heading">
           <span class="hero-line">Resell your ticket</span>
           <span class="hero-line">at its original price.</span>
         </h1>
         <p class="hero-lead">Can’t make it? The next person on the waitlist can buy your ticket.</p>
+        <div class="hero-actions">
+          <a class="button button-large button-primary" href="/app?listing=official">Find official events <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
+          <a class="button button-large button-outline" href="/app?listing=demo">Try the testnet demo</a>
+        </div>
       </div>
 
       <div class="hero-stage">
@@ -132,7 +136,7 @@
 
         <!-- Centerpiece phone displaying the SeatRelist ticket desk -->
         <div class="hero-phone-wrap">
-          <a class="hero-phone" href="/app" aria-label="Open SeatRelist ticket desk">
+          <a class="hero-phone" href="/app?demo=resale#receipts" aria-label="View the recorded SeatRelist resale">
             <div class="phone-frame">
               <div class="phone-island" aria-hidden="true"><span class="phone-cam"></span></div>
               <div class="phone-screen">
@@ -198,10 +202,6 @@
       </div>
 
       <div class="hero-copy container">
-        <div class="hero-actions">
-          <a class="button button-large button-primary" href="/app">Open the app <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
-          <a class="button button-large button-outline" href="/app?demo=resale#receipts">View demo receipt</a>
-        </div>
         <a class="hero-ticker text-mono" href="/app?demo=resale#receipts">
           <span class="status-dot green" aria-hidden="true"></span>
           <span>Recorded on Aevum: Ticket #1 resold for <span data-proof="price">2.00 tUSD8</span> · Block <span data-proof="resale-block">4313921</span></span>
@@ -288,7 +288,6 @@
     <section class="proof-section container" id="demo" aria-labelledby="demo-heading">
       <div class="proof-head">
         <div class="proof-head-copy">
-          <p class="text-label">/ Aevum demo</p>
           <h2 class="text-title" id="demo-heading">One ticket, all the way to the gate.</h2>
           <p class="muted">Follow the recorded sale, waitlist and check-in on QDay Aevum Testnet.</p>
         </div>
@@ -363,7 +362,7 @@
           </div>
           <div class="how-header-right">
             <p>SeatRelist handles the handoff from the waitlist to the door by enforcing original prices, paying the seller directly in tUSD8, and admitting only the current holder.</p>
-            <a class="button button-outline chapter-btn" href="/app">Open the ticket desk</a>
+            <a class="button button-outline chapter-btn" href="/app?listing=demo">Browse testnet demos</a>
           </div>
         </div>
 
@@ -456,7 +455,7 @@
           <article class="bento-card">
             <div class="bento-art bento-art-tracker" aria-hidden="true">
               <div class="tracker-device">
-                <p class="tracker-kicker text-mono">TICKET #1 · AEVUM DEMO</p>
+                <p class="tracker-kicker text-mono">TICKET #1 · HISTORY</p>
                 <ol class="step-spine">
                   <li class="step-item step-done">
                     <span class="step-node candy-green"><svg class="icon"><use href="/assets/icons.svg#check"></use></svg></span>
@@ -793,7 +792,7 @@
 
           <h2 class="text-title" id="closing-heading">Find your next seat.</h2>
           <p>Open the ticket desk to browse an event, join its waitlist, or read a receipt.</p>
-          <a class="button button-large button-primary" href="/app">Open the app <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
+          <a class="button button-large button-primary" href="/app?listing=demo">Try the testnet demo <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
         </div>
       </div>
     </section>
@@ -808,8 +807,9 @@
     <div class="footer-cols">
       <nav class="footer-col" aria-label="Product">
         <p class="text-label">/ Product</p>
-        <a href="/app">Ticket desk</a>
-        <a href="/app?demo=resale#receipts">Demo receipt</a>
+        <a href="/app?listing=official">Find official events</a>
+        <a href="/app?listing=demo">Testnet demos</a>
+        <a href="/app?demo=resale#receipts">Resale receipt</a>
         <a href="/app?demo=ticket#gate">Inspect ticket #1</a>
         <a href="https://explorer-test.qday.info/address/0x8f21B4E677Ed0d48d086750117e21930964bca04?tab=contract">Verified contract <span aria-hidden="true">↗</span></a>
       </nav>

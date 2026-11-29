@@ -1,3 +1,4 @@
+import { walletPage } from "./wallet-browser.mjs";
 import { setting } from "../../dist/service/src/config.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -7,11 +8,11 @@ import { createServer } from "node:net";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
-import { createTestClient, decodeFunctionData, encodeFunctionData, erc20Abi, http, keccak256, parseEther } from "viem";
+import { createTestClient, encodeFunctionData, erc20Abi, http, keccak256, parseEther } from "viem";
 import { mnemonicToAccount } from "viem/accounts";
 import { api } from "../../dist/service/src/api.js";
-import { address, contract, eventState, json, loadDeployments, publicClient, TUSD8, walletClient } from "../../dist/service/src/chain.js";
-import { seatRelistAbi, seatRelistBytecode } from "../../dist/service/src/generated/seatRelist.js";
+import { address, contract, eventState, json, loadDeployments, publicClient, TUSD8 } from "../../dist/service/src/chain.js";
+import { seatRelistBytecode } from "../../dist/service/src/generated/seatRelist.js";
 import { Push } from "../../dist/service/src/push.js";
 import { Relay } from "../../dist/service/src/relay.js";
 import { buildReport } from "../../dist/service/src/report.js";
@@ -44,70 +45,103 @@ async function localChain() {
   return { process, url: `http://127.0.0.1:${port}` };
 }
 
-async function walletPage(browser, client, account, origin) {
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  const calls = new Map();
-  let chainId = 1;
-  const afterSend = new Map();
-  await context.exposeBinding("seatRelistTestWallet", async ({ frame }, { method, params }) => {
-    if (new URL(frame.url()).origin !== origin) throw new Error("Invalid test wallet origin");
-    switch (method) {
-      case "eth_accounts":
-      case "eth_requestAccounts": return [account.address];
-      case "eth_chainId": return `0x${chainId.toString(16)}`;
-      case "wallet_switchEthereumChain":
-      case "wallet_addEthereumChain": chainId = Number(params[0].chainId); return null;
-      case "personal_sign": return account.signMessage({ message: { raw: params[0] } });
-      case "eth_gasPrice": return `0x${(await client.getGasPrice()).toString(16)}`;
-      case "eth_estimateGas": {
-        const [{ from, to, data, value }] = params;
-        return `0x${(await client.estimateGas({ account: from, to, data, value: BigInt(value) })).toString(16)}`;
-      }
-      case "eth_signTypedData_v4": {
-        const { domain, types, primaryType, message } = JSON.parse(params[1]);
-        return account.signTypedData({ domain, types, primaryType, message });
-      }
-      case "eth_sendTransaction": {
-        assert.equal(chainId, client.chain.id);
-        const [{ from, to, data, value }] = params;
-        assert.equal(from.toLowerCase(), account.address.toLowerCase());
-        const hash = await walletClient(client.chain.id, account).sendTransaction({ type: "legacy", to, data, value: BigInt(value) });
-        const operation = to === undefined ? "deploy" : (() => {
-          try { return decodeFunctionData({ abi: seatRelistAbi, data }).functionName; } catch { return "approve"; }
-        })();
-        if (!calls.has(operation)) calls.set(operation, []);
-        calls.get(operation).push(hash);
-        if (afterSend.has(operation)) {
-          const callback = afterSend.get(operation);
-          afterSend.delete(operation);
-          await callback();
-        }
-        return hash;
-      }
-      default: throw new Error(`Unhandled test wallet method ${method}`);
-    }
-  });
-  await context.addInitScript(() => {
-    window.ethereum = {
-      isMetaMask: true,
-      request: (payload) => window.seatRelistTestWallet(payload),
-      on() {},
-    };
-  });
-  return {
-    page, context, calls,
-    afterSend: (operation, callback) => { afterSend.set(operation, callback); },
-    changeNetworkAfter: (operation) => { afterSend.set(operation, () => { chainId = 1; }); },
-  };
-}
-
 function msg(page, value, timeout = 20_000) {
   return page.locator("#message").filter({ hasText: value }).waitFor({ state: "visible", timeout });
 }
 
 async function watchText(page, selector, value, timeout = 20_000) {
   await page.locator(selector).filter({ hasText: value }).waitFor({ state: "visible", timeout });
+}
+
+async function verifyPageLayout(browser, origin) {
+  const page = await browser.newPage({ viewport: { width: 390, height: 800 }, reducedMotion: "reduce" });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (/content security policy/i.test(message.text())) errors.push(message.text());
+  });
+  const assertViewportFits = async () => {
+    const { width, client, content, edge, overflow, nativeBar } = await page.evaluate(() => {
+      const root = document.documentElement;
+      const scrollbar = document.querySelector(".page-scrollbar");
+      const nav = document.querySelector(".app-nav");
+      return {
+        width: innerWidth, client: root.clientWidth, content: root.scrollWidth,
+        edge: scrollbar.hidden ? innerWidth : scrollbar.getBoundingClientRect().right,
+        overflow: nav ? nav.scrollWidth - nav.clientWidth : 0,
+        nativeBar: getComputedStyle(root).scrollbarWidth,
+      };
+    });
+    assert.equal(client, width, "The scrollbar must leave the full viewport available");
+    assert.equal(content, width, "The page must fit the viewport");
+    assert.equal(edge, width, "The scrollbar must be on the right edge");
+    assert.equal(overflow, 0, "All app tabs must fit in the navigation");
+    assert.equal(nativeBar, "none");
+  };
+  try {
+    await page.goto(origin);
+    const scrollbar = page.getByRole("slider", { name: "Scroll page" });
+    await scrollbar.focus();
+    await scrollbar.press("End");
+    await page.waitForFunction(() => scrollY > 0);
+    await scrollbar.press("Home");
+    await page.waitForFunction(() => scrollY === 0);
+    await assertViewportFits();
+    await page.getByRole("button", { name: "Switch to dark theme" }).click();
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Find events" }).click();
+    assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+    assert.equal(new URL(page.url()).searchParams.get("listing"), "official");
+    const official = page.getByRole("region", { name: "Official event listings" });
+    const demos = page.getByRole("region", { name: "SeatRelist testnet demos" });
+    await official.waitFor();
+    assert.equal(await demos.count(), 0);
+    assert.equal(await page.locator("#wallet").isVisible(), false);
+    const rock = official.getByRole("link", { name: /Rock am Ring.*Open official ticket page/ });
+    assert.equal(await rock.getAttribute("href"), "https://www.rock-am-ring.com/en/tickets");
+    assert.match(await official.getByRole("link", { name: /FIFA Women.*View official event information/ }).getAttribute("href"), /^https:\/\/inside\.fifa\.com\//);
+
+    const search = page.getByRole("searchbox", { name: "Search events" });
+    await search.fill("missing event");
+    await watchText(page, "#event-count", "No matching events");
+    await page.getByRole("button", { name: "Clear search" }).click();
+    assert.equal(await search.inputValue(), "");
+    assert.equal(await search.evaluate((input) => document.activeElement === input), true);
+    const demoFilter = page.getByRole("radio", { name: "Testnet demos" });
+    await demoFilter.press("Space");
+    await demos.waitFor();
+    assert.equal(await official.count(), 0);
+    assert.equal(new URL(page.url()).searchParams.get("listing"), "demo");
+    const demoLink = demos.locator(".event-result").first();
+    assert.match(await demoLink.innerText(), /Open testnet demo/);
+    await demoLink.click();
+    await page.getByRole("heading", { name: "Demo tickets", exact: true }).waitFor();
+    await watchText(page, "#test-ticket-note", "Testnet checkout uses sample seats and test tokens");
+    await page.goBack();
+    await page.getByRole("region", { name: "SeatRelist testnet demos" }).waitFor();
+
+    const nav = page.getByRole("navigation", { name: "Ticket desk" });
+    for (const name of ["Find events", "Demo tickets", "Gate", "My tickets", "Receipts", "Organizer"]) {
+      const tab = nav.getByRole("link", { name, exact: true });
+      await tab.click();
+      assert.equal(await tab.getAttribute("aria-current"), "page");
+      await assertViewportFits();
+    }
+    await nav.getByRole("link", { name: "Gate", exact: true }).click();
+    await page.getByRole("button", { name: "Create a holder QR" }).click();
+    assert.equal(await page.locator("#gate-holder").evaluate((form) => document.activeElement === form), true);
+    assert.equal(await page.getByRole("button", { name: "Complete check-in" }).isDisabled(), true);
+    assert.deepEqual(errors, []);
+  } finally {
+    await page.close();
+  }
+  const withoutScripts = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 390, height: 700 } });
+  try {
+    await withoutScripts.goto(origin);
+    const gutter = await withoutScripts.evaluate(() => innerWidth - document.documentElement.clientWidth);
+    assert.equal(gutter, 0, "The root CSS must prevent a native scrollbar gutter even if JavaScript fails to load");
+  } finally {
+    await withoutScripts.close();
+  }
 }
 
 async function verifyBrowserPush({ context, page }, origin, event) {
@@ -227,10 +261,15 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     const anchor = live ? (await loadDeployments("deployments/aevum.json")).slice(0, 1) : [
       (await deployEvent(client, organizer, {
         name: "Anchor", token, treasury: organizer.address, operator: operator.address, gates: [gate.address, gateTwo.address],
-        categories: [{ name: "General", price: "1", capacity: 1 }],
+        categories: [{ name: "General", price: "1", capacity: 1 }, { name: "Supporter", price: "1", capacity: 2 }],
         saleSeconds: 300, resaleSeconds: 400, checkInSeconds: 300, maxOfferSeconds: 60,
       })).deployment,
     ];
+    if (!live) {
+      const listings = await loadDeployments("deployments/aevum.json");
+      const match = listings.find((event) => event.demoListing?.title === "FIFA World Cup 2026");
+      Object.assign(anchor[0], { demoListing: match.demoListing, details: match.details });
+    }
     const events = [...anchor];
     const options = {
       confirmations: live ? 2 : 1,
@@ -257,7 +296,8 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
         .finally(() => { ticking = false; });
     }, 950);
 
-    browser = await chromium.launch();
+    browser = await chromium.launch({ ignoreDefaultArgs: ["--hide-scrollbars"] });
+    if (!live) await verifyPageLayout(browser, origin);
     const admin = await walletPage(browser, client, organizer, origin);
     const sellerUI = await walletPage(browser, client, seller, origin);
     const firstUI = await walletPage(browser, client, first, origin);
@@ -277,7 +317,9 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await page.locator("#new-venue").fill("SeatRelist workshop");
       await page.locator("#new-operator").fill(operator.address);
       await page.locator("#new-gates").fill(gate.address + "\n" + gateTwo.address);
-      await page.locator("#new-categories").fill("General,1,1\nSupporter,1,2");
+      await page.locator("#new-categories").fill("General,1,1 | Main floor | General entry\nSupporter,1,2");
+      await page.locator("#new-start").fill("2026-11-28");
+      await page.locator("#new-program-input").fill("Ticketing workshop");
       await page.locator("#new-sale").fill(String(resaleSeconds - 30));
       await page.locator("#new-resale").fill(String(resaleSeconds));
       await page.locator("#new-checkin").fill("360");
@@ -286,7 +328,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await msg(page, `${name} is registered.`);
       const newEvent = events.at(-1);
       assert.equal(newEvent.name, name);
-      assert.equal(newEvent.version, 2);
+      assert.equal(newEvent.version, 3);
       assert.equal(store.registeredEvents().at(-1).address, newEvent.address);
       await until(async () => store.cursor(newEvent.address), "Event did not index");
       return newEvent;
@@ -305,6 +347,12 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     };
     const tier = `/events/${event.address}/tiers/1/queue/me`;
     await admin.page.getByRole("button", { name: "Open organizer tools" }).click();
+    const general = admin.page.locator("#event-admission-editor").getByRole("group", { name: "General", exact: true });
+    assert.equal(await general.getByLabel("Seating").inputValue(), "Main floor");
+    assert.equal(await admin.page.locator("#event-start").inputValue(), "2026-11-28");
+    await general.getByLabel("Access").fill("Workshop entry for one");
+    await admin.page.getByRole("button", { name: "Save event details" }).click();
+    await msg(admin.page, "Event details saved");
     await admin.page.getByLabel("Require an invitation").check();
     await admin.page.getByRole("button", { name: "Save waitlist access" }).click();
     await msg(admin.page, "Waitlist access updated");
@@ -314,7 +362,31 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     await msg(admin.page, "Imported 2 wallet(s)");
 
     await Promise.all([sellerUI, firstUI, buyerUI].map(({ page }) => page.goto(app(event))));
-    if (!live) await verifyBrowserPush(buyerUI, origin, event);
+    if (!live) {
+      await verifyBrowserPush(buyerUI, origin, event);
+      const endpoint = "https://fcm.googleapis.com/fcm/send/browser-check";
+      const subscription = { endpoint, keys: { p256dh: "x".repeat(87), auth: "x".repeat(22) } };
+      assert.equal((await fromPage(origin, buyer, "/push/subscription", "PUT", subscription)).status, 200);
+      await buyerUI.page.evaluate((value) => {
+        Object.defineProperty(Notification, "permission", { get: () => "granted", configurable: true });
+        PushManager.prototype.getSubscription = async () => ({ endpoint: value });
+      }, endpoint);
+      const check = buyerUI.page.getByRole("button", { name: "Check status" });
+      const mute = buyerUI.page.getByRole("button", { name: "Turn off offer notifications" });
+      const checked = buyerUI.page.waitForResponse((r) => r.url().endsWith("/push/subscription/status"), { timeout: 6000 });
+      await check.click();
+      assert.deepEqual(await (await checked).json(), { subscribed: true });
+      await mute.waitFor({ timeout: 5000 });
+      await buyerUI.switchAccount(first);
+      await check.click();
+      assert.equal(await mute.isVisible(), false);
+      assert.equal((await (await fromPage(origin, first, "/push/subscription/status", "POST", { endpoint })).json()).subscribed, false);
+      await buyerUI.switchAccount(buyer);
+      await check.click();
+      await mute.click();
+      await msg(buyerUI.page, "Offer notifications turned off");
+      assert.equal((await (await fromPage(origin, buyer, "/push/subscription/status", "POST", { endpoint })).json()).subscribed, false);
+    }
     let delayed = true;
     await sellerUI.page.route("**/transactions/*", async (route) => {
       const hash = route.request().url().split("/").at(-1);
@@ -331,10 +403,18 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     await msg(sellerUI.page, "Ticket #1 purchased.");
     delayed = false;
     assert.equal(sellerUI.calls.get("buyPrimary").length, 1);
-    await sellerUI.page.getByRole("link", { name: "My tickets", exact: true }).click();
-    await until(async () => (await fetch(`${origin}/events/${event.address}/wallets/${seller.address}/tickets`).then((r) => r.json())).tickets.length, "Purchase did not index");
-    await sellerUI.page.getByRole("button", { name: "Refresh tickets" }).click();
+    if (!live) {
+      const path = `**/wallets/${seller.address}/tickets`;
+      let reads = 0;
+      await sellerUI.page.route(path, (route) => {
+        const asOfBlock = reads++ === 0 ? null : event.deployBlock;
+        return reads <= 2 ? route.fulfill({ json: { tickets: [], history: [], asOfBlock } }) : route.continue();
+      });
+    }
+    await sellerUI.page.getByRole("link", { name: "Open My tickets", exact: true }).click();
+    if (!live) await watchText(sellerUI.page, "#owned-status", "Syncing confirmed tickets");
     await watchText(sellerUI.page, "#owned-tickets", "Ticket #1");
+    await watchText(sellerUI.page, "#owned-tickets", "Workshop entry for one");
     await sellerUI.page.getByRole("button", { name: "Open ticket" }).click();
     await sellerUI.page.getByRole("button", { name: "List for resale" }).click();
     await msg(sellerUI.page, "Ticket #1 listed");
@@ -387,6 +467,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     await buyerUI.page.getByLabel("Gate wallet address").fill(gate.address);
     await buyerUI.page.getByRole("button", { name: "Sign holder permit" }).click();
     await buyerUI.page.locator("#permit-qr").waitFor({ state: "visible" });
+    await watchText(buyerUI.page, "#permit-event", "Ticket #1 · SeatRelist Product Flow");
     const png = await buyerUI.page.locator("#qr-code").evaluate((canvas) => canvas.toDataURL("image/png").split(",")[1]);
     await buyerUI.page.getByLabel("Gate wallet address").fill(gateTwo.address);
     await buyerUI.page.getByRole("button", { name: "Sign holder permit" }).click();
@@ -440,6 +521,87 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     assert.equal(refundReport.fundedUSD8, "1");
     const csv = await fromPage(origin, organizer, `/events/${cancelled.address}/admin/report?format=csv`, "GET");
     assert.match(await csv.text(), /refund,.*1,1/);
+    if (control) {
+      const standbyEvent = await createEvent("Synchronize Fest 2026", 240);
+      const visitor = await browser.newPage();
+      await visitor.goto(origin + "/app");
+      const search = visitor.getByRole("searchbox", { name: "Search events" });
+      const match = visitor.locator("#event-results .event-result");
+      await search.fill("2027");
+      await match.filter({ hasText: "Rock am Ring" }).waitFor();
+      assert.equal(await match.count(), 3);
+      for (const listing of await match.all()) {
+        assert.match(await listing.getAttribute("href"), /^https:\/\//);
+        await listing.getByRole("img").evaluate((image) => image.decode());
+      }
+      await search.fill("women's maracana");
+      await watchText(visitor, "#event-results", "Brazil’s opening group match");
+      assert.equal(await match.count(), 1);
+      await search.fill("  CUP   fifa   2026 ");
+      await match.filter({ hasText: "FIFA World Cup 2026" }).waitFor();
+      assert.equal(await match.count(), 1);
+      await search.fill("germany sideline");
+      await watchText(visitor, "#event-results", /Ecuador vs Germany/);
+      await watchText(visitor, "#event-results", /Jun 25, 2026/);
+      const stadium = match.getByRole("img", { name: /Ecuador and Germany/ });
+      await stadium.evaluate(async (image) => { await image.decode(); });
+      await match.click();
+      await watchText(visitor, "#selected-event", "FIFA World Cup 2026");
+      assert.equal(await visitor.locator("#selected-event").innerText(), "FIFA World Cup 2026");
+      await watchText(visitor, "#checkout-terms", "One match entry");
+      await visitor.locator(".category-card").filter({ hasText: "Supporter" }).click();
+      await watchText(visitor, "#checkout-terms", "Behind the goal");
+      await watchText(visitor, "#checkout-terms", "No assigned row or seat");
+      assert.equal(new URL(visitor.url()).searchParams.get("event"), anchor[0].address);
+      await visitor.goBack();
+      await match.filter({ hasText: "FIFA World Cup 2026" }).waitFor();
+      await search.fill("event that does not exist");
+      await watchText(visitor, "#event-count", "No matching events");
+      assert.equal(await match.count(), 0);
+      await search.fill("synchronize");
+      await match.click();
+      await watchText(visitor, "#selected-event", standbyEvent.name);
+      assert.equal(new URL(visitor.url()).searchParams.get("event"), standbyEvent.address);
+      await visitor.close();
+      await Promise.all([firstUI.page, sellerUI.page].map((page) => page.goto(app(standbyEvent))));
+      await firstUI.page.getByRole("button", { name: "Join waitlist" }).click();
+      const enable = firstUI.page.getByRole("button", { name: "Auto-buy one for 1.00 tUSD8" });
+      await enable.click();
+      await msg(firstUI.page, "Standby enabled");
+      await firstUI.page.getByRole("button", { name: "Revoke authorization on-chain" }).click();
+      await msg(firstUI.page, "Standby revocation confirmed");
+      await firstUI.page.getByRole("button", { name: "Turn off standby" }).click();
+      await msg(firstUI.page, "Standby turned off");
+      await control.setBalance({ address: first.address, value: 0n });
+      await enable.click();
+      await msg(firstUI.page, "Standby enabled");
+      const queuePath = `/events/${standbyEvent.address}/tiers/1/queue/me`;
+      const armed = await (await fromPage(origin, first, queuePath, "GET")).json();
+      assert.equal(armed.position, 1);
+      assert.equal(armed.standby.active, true);
+      assert.equal(armed.standby.signature, undefined);
+      await firstUI.context.setOffline(true);
+      await sellerUI.page.getByRole("button", { name: "Buy ticket" }).click();
+      await msg(sellerUI.page, "Ticket #1 purchased.");
+      await sellerUI.page.getByRole("link", { name: "Gate", exact: true }).click();
+      await sellerUI.page.getByRole("button", { name: "List for resale" }).click();
+      await msg(sellerUI.page, "Ticket #1 listed");
+      await until(() => store.events(standbyEvent.address).some(({ name }) => name === "StandbyFilled"), "Standby did not settle");
+      const confirmed = await (await fromPage(origin, first, queuePath, "GET")).json();
+      assert.equal(confirmed.entryId, armed.entryId);
+      assert.equal(confirmed.purchase.standby, true);
+      const receipt = await (await fetch(`${origin}/events/${standbyEvent.address}/receipts/${confirmed.purchase.hash}`)).json();
+      assert.equal(receipt.offers[0].buyer, first.address);
+      assert.equal(receipt.payments[0].standbyOrder, armed.standby.orderRef);
+      assert.equal(receipt.payments[0].tUSD8, "1");
+      assert.equal(receipt.payments[0].to, seller.address);
+      assert.equal(address((await client.getTransaction({ hash: confirmed.purchase.hash })).from), operator.address);
+      assert.equal(await client.getBalance({ address: first.address }), 0n);
+      await firstUI.context.setOffline(false);
+      await firstUI.page.getByRole("link", { name: "My tickets", exact: true }).click();
+      await watchText(firstUI.page, "#owned-tickets", "Ticket #1");
+      console.log("Verified offline standby purchase for 1 tUSD8, with the queue operator paying gas.");
+    }
     const [expired, next] = report.evidence.filter(({ offers }) => offers.length);
     const [nextBlock, resaleBlock] = await Promise.all([
       client.getBlock({ blockNumber: BigInt(next.block) }),

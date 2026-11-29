@@ -4,7 +4,7 @@ import { hashMessage } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { generateVAPIDKeys } from "web-push";
 import { Auth } from "../src/auth.js";
-import type { Deployment } from "../src/chain.js";
+import { eventDetails, type Deployment } from "../src/chain.js";
 import { Projection } from "../src/projection.js";
 import { Push, pushSubscription } from "../src/push.js";
 import { Store, type ChainEvent } from "../src/store.js";
@@ -23,6 +23,16 @@ function log(name: string, block: number, args: Record<string, unknown>): ChainE
 function checkpoint(block: number, time: number) {
   return { block, time, hash: hashMessage(`block ${block}`) };
 }
+
+test("event metadata preserves date precision and validates category admission", () => {
+  const categories = 2;
+  assert.equal(eventDetails({ startsAt: 12345 }, categories).startsAt, 12345);
+  assert.equal(eventDetails({ sessionDate: "2028-02-29" }, categories).sessionDate, "2028-02-29");
+  assert.throws(() => eventDetails({ sessionDate: "2026-02-29" }, categories), /calendar date/);
+  assert.throws(() => eventDetails({ sessionDate: "2026-06-25", startsAt: 12345 }, categories), /calendar date/);
+  assert.throws(() => eventDetails({ admission: [{}, {}, {}] }, categories), /categories/);
+  assert.throws(() => eventDetails({ admission: [[]] }, categories), /category admission/);
+});
 
 test("FIFO skips the holder, isolates tiers and restores entries when a receipt is orphaned", () => {
   const store = new Store(":memory:");
@@ -70,7 +80,9 @@ test("FIFO skips the holder, isolates tiers and restores entries when a receipt 
 });
 
 test("a SIWE challenge accepts only its wallet and can issue only one session", async () => {
-  const auth = new Auth(new URL("https://seatrelist.example"), 44_005);
+  const origin = new URL("https://seatrelist.example");
+  const store = new Store(":memory:");
+  const auth = new Auth(origin, 44_005, store);
   const challenge = auth.issue(first);
   assert.match(challenge.message, /seatrelist\.example/);
   assert.match(challenge.message, /Chain ID: 44005/);
@@ -82,6 +94,8 @@ test("a SIWE challenge accepts only its wallet and can issue only one session", 
   assert.equal(sessions.length, 1);
   assert.equal(auth.bearer(`Bearer ${sessions[0].token}`), first);
   assert.equal(auth.bearer("Bearer wrong-token"), null);
+  assert.equal(new Auth(origin, 44_005, store).bearer(`Bearer ${sessions[0].token}`), first);
+  store.close();
 });
 
 test("allowlist imports preserve order and reject a second wallet under the same attendee ID", () => {
@@ -101,7 +115,36 @@ test("allowlist imports preserve order and reject a second wallet under the same
   }
 });
 
-test("push for a confirmed offer keeps the selected category and is delivered once per subscription", async () => {
+test("turning standby off invalidates outstanding drafts and preserves FIFO during concurrent allocation", () => {
+  const store = new Store(":memory:");
+  try {
+    store.enqueue(event.address, "1", first, 100);
+    store.enqueue(event.address, "1", next, 100);
+    const [entry] = store.currentEntries(event.address);
+    const order = { orderRef: store.standbyReference(entry.id), nonce: hashMessage("nonce"),
+      validBefore: "1200", signature: "0x01" } as const;
+    const job = { event: event.address, entryId: entry.id, signer: operator, nonce: 3,
+      raw: "0x02", hash: hashMessage("standby transaction") } as const;
+    assert.equal(store.armStandby(entry.id, order), true);
+    assert.equal(store.armStandby(entry.id, order), true);
+    assert.equal(store.stopStandby(entry.id, order.orderRef), true);
+    assert.equal(store.storeJob(job, order.signature), false);
+    assert.equal(store.armStandby(entry.id, order), false);
+    const replacement = { ...order, orderRef: store.standbyReference(entry.id), signature: "0x03" } as const;
+    assert.notEqual(replacement.orderRef, order.orderRef);
+    assert.equal(store.armStandby(entry.id, replacement), true);
+    assert.equal(store.stopStandby(entry.id, order.orderRef), true);
+    assert.equal(store.standbyOrder(entry.id)?.orderRef, replacement.orderRef);
+    assert.equal(new Projection(store, event).status("1", first).position, 1);
+    assert.equal(store.storeJob(job, replacement.signature), true);
+    assert.equal(store.stopStandby(entry.id, replacement.orderRef), false);
+    assert.equal(store.withdraw(entry.id), false);
+  } finally {
+    store.close();
+  }
+});
+
+test("push links manual offers to checkout and confirmed standby purchases to My tickets once per subscription", async () => {
   const store = new Store(":memory:");
   try {
     const now = Math.floor(Date.now() / 1000);
@@ -114,7 +157,7 @@ test("push for a confirmed offer keeps the selected category and is delivered on
       log("TicketListed", 102, { ticketId: "1", listingId: "1", holder: seller }),
       log("OfferReserved", 103, { ticketId: "1", listingId: "1", offerId: "1", buyer: first, expiresAt: now + 60 }),
     ]);
-    const sent: { url: string; tag: string }[] = [];
+    const sent: { url: string; tag: string; purchasedTicket?: string }[] = [];
     const push = new Push(store, new URL("https://seatrelist.example"), async (_, payload) => {
       sent.push(JSON.parse(String(payload)));
       return { statusCode: 201, body: "", headers: {} };
@@ -124,6 +167,17 @@ test("push for a confirmed offer keeps the selected category and is delivered on
     assert.equal(sent.length, 1);
     assert.equal(new URL(sent[0].url, "https://seatrelist.example").searchParams.get("tier"), "2");
     assert.match(sent[0].tag, /^[a-f0-9]{32}$/);
+    const tx = hashMessage("standby");
+    store.commitPage(event.address, checkpoint(105, now + 61), [
+      { ...log("OfferReserved", 105, { ticketId: "1", listingId: "1", offerId: "2", buyer: first, expiresAt: now + 100 }), index: 0, tx },
+      { ...log("TicketResold", 105, { ticketId: "1", offerId: "2", buyer: first }), index: 1, tx },
+      { ...log("StandbyFilled", 105, { ticketId: "1", offerId: "2", buyer: first }), index: 2, tx },
+    ]);
+    await push.tick([event]);
+    await push.tick([event]);
+    assert.equal(sent.length, 2);
+    assert.equal(sent[1].purchasedTicket, "1");
+    assert.equal(new URL(sent[1].url, "https://seatrelist.example").hash, "#my-tickets");
   } finally {
     store.close();
   }

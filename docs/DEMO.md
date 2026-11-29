@@ -1,5 +1,26 @@
 # SeatRelist demo on QDay Aevum Testnet
 
+## Sessions in the event directory
+
+The 2027 listings link to the organizers. The historical sessions open SeatRelist ticket desks with sample seating and testnet admission.
+
+| Listing | Session |
+| --- | --- |
+| Rock am Ring 2027 | June 4–6 at the Nürburgring. Friday's program includes Simple Plan, Pendulum and Poppy. [Lineup](https://www.rock-am-ring.com/en) · [Pass types](https://www.rock-am-ring.com/en/tickets) |
+| Glastonbury Festival 2027 | June 23–27 at Worthy Farm. General admission includes five nights of camping. [Announced lineup](https://www.glastonburyfestivals.co.uk/news/glastonbury-2027-line-up-so-far/) · [Ticket information](https://www.glastonburyfestivals.co.uk/news/glastonbury-2027-ticket-information-confirmed/) |
+| FIFA Women’s World Cup 2027 | Brazil opens its campaign on June 24 at the Maracanã in Rio de Janeiro. [FIFA match announcement](https://inside.fifa.com/tournament-organisation/media-releases/one-month-procedures-final-draw-womens-world-cup-2027-brazil) |
+| FIFA World Cup 2026 | Ecuador vs Germany, Group E, Match 56, June 25 at 4 pm EDT in East Rutherford. [FIFA match report](https://fdp.fifa.org/assetspublic/ce281/r12475/pdf/FullTimeMatchReport-English.pdf) |
+| Java Jazz Festival | Jon Batiste's Friday special show, May 29 at NICE, PIK 2. [Festival lineup](https://www.javajazzfestival.com/page-lineup.php) |
+| Synchronize Fest 2026 | Kangen Band on the Dynamic Stage, October 18 at Gambir Expo Kemayoran. [ANTARA performance report](https://www.antaranews.com/berita/5795505/tampil-di-synchronize-2026-andika-harap-kangen-band-tak-bubar-lagi) |
+
+## Standby checkout on Anvil
+
+The local event appears as **Synchronize Fest 2026**. SeatRelist creates the example inventory and uses test tokens for the rehearsal. [Festival website](https://synchronizefestival.com/)
+
+Run `pnpm test:browser` after the Foundry build and Playwright Chromium setup. The final local scenario creates a version 3 event and an attendee joins the General queue for **1 tUSD8**. The attendee revokes an initial authorization, enables a new one with zero native gas, and takes their browser offline. A seller then buys and lists the only seat. The worker pays the seller, the queue reports the purchase hash, and the attendee finds ticket **1** in **My tickets** after reconnecting. [Browser rehearsal](../service/test/browser.mjs)
+
+Run `pnpm test` to see the worker give an unfunded buyer a manual offer and recover a later standby settlement after a restart. Run `forge test --fork-url aevum --match-test testOfficialTokenStandbyWithoutAllowance` to exercise a standby payment against the official tUSD8 contract on a local fork. The published showcase and public receipts below cover the earlier event versions.
+
 ## Version 2 browser rehearsal
 
 On 28 November 2026, the browser suite used dedicated test wallets with the official tUSD8 token on chain **44005**. It registered two events through Organizer, interrupted a primary purchase after broadcast, advanced the waitlist after expiry, settled resale through a separate relayer, and submitted a QR permit after restoring network access. It exercised cancellation and refund on a second event. [Browser suite](../service/test/browser.mjs) · [Machine-readable receipts](../deployments/product-testnet.json)
@@ -42,7 +63,7 @@ For the two ticket payments, the total moves are A **−2 + 2**, B **0**, C **�
 
 ## Replay
 
-Use the Docker command in the README and open the ticket desk at `/app`. Select **SeatRelist Aevum Demo**, open **Gate**, and read ticket **1**. In **Receipts**, choose **Resale** or **Check-in** under **Recorded demo** to load that transaction. The CLI reads the same public chain through `report` and exports CSV. The Showcase fixture gives a live surface for a funded testnet wallet. To rerun the entire timed scenario on a clean Aevum deployment, inject dedicated testnet role keys and use `pnpm cli demo data/new-proof.json` with a separate manifest. [Run instructions](../README.md#try-the-demo) · [Integration API](API.md)
+Use the Docker command in the README and choose **Try the testnet demo** on the landing page. Open **SeatRelist Aevum Demo**, select **Gate** and **Inspect or resell**, and read ticket **1**. In **Receipts**, choose **Resale** or **Check-in** under **Recorded testnet transactions**. The CLI reads the same public chain through `report` and exports CSV. The Showcase fixture gives a live surface for a funded testnet wallet. To rerun the entire timed scenario on a clean Aevum deployment, inject dedicated testnet role keys and use `pnpm cli demo data/new-proof.json` with a separate manifest. [Run instructions](../README.md#try-the-demo) · [Integration API](API.md)
 
 ## Rebuild the walkthrough video
 

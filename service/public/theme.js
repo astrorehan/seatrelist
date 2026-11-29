@@ -52,3 +52,34 @@
     });
   });
 })();
+
+document.addEventListener("DOMContentLoaded", () => {
+  const root = document.documentElement;
+  const scrollbar = document.createElement("input");
+  scrollbar.type = "range";
+  scrollbar.className = "page-scrollbar";
+  scrollbar.min = "0";
+  scrollbar.step = "any";
+  scrollbar.setAttribute("aria-label", "Scroll page");
+  scrollbar.setAttribute("aria-orientation", "vertical");
+
+  function syncPosition() {
+    scrollbar.valueAsNumber = root.scrollTop;
+  }
+
+  function syncBounds() {
+    const { clientHeight, scrollHeight } = root;
+    const max = scrollHeight - clientHeight;
+    scrollbar.hidden = max <= 0;
+    scrollbar.max = String(Math.max(max, 0));
+    scrollbar.dataset.thumbHeight = String(Math.max(32, clientHeight * clientHeight / scrollHeight));
+    syncPosition();
+  }
+
+  scrollbar.addEventListener("input", () => { root.scrollTop = scrollbar.valueAsNumber; });
+  addEventListener("scroll", syncPosition, { passive: true });
+  addEventListener("resize", syncBounds, { passive: true });
+  if (typeof ResizeObserver !== "undefined") new ResizeObserver(syncBounds).observe(document.body);
+  document.body.append(scrollbar);
+  syncBounds();
+});

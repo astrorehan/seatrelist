@@ -12,6 +12,7 @@ import { mnemonicToAccount } from "viem/accounts";
 import { address, contract, publicClient } from "../src/chain.js";
 import { seatRelistAbi } from "../src/generated/seatRelist.js";
 import { Projection } from "../src/projection.js";
+import { tokenAuthorization } from "../src/relay.js";
 import { buildReport } from "../src/report.js";
 import { Store } from "../src/store.js";
 import { waitUntil } from "../src/demo.js";
@@ -140,6 +141,15 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     const recoveringWorker = new Worker(unavailable, store, [recovery], recoveryOptions, operator);
     await recoveringWorker.tick();
     store.enqueue(recovery.address, "1", buyer.address, recovery.deployBlock);
+    const entry = new Projection(store, recovery).entry("1", buyer.address)!;
+    const orderRef = store.standbyReference(entry.id);
+    const validBefore = await client.readContract({ ...contract(recovery), functionName: "resaleClose" });
+    const [orderNonce, amount] = await client.readContract({
+      ...contract(recovery), functionName: "standbyAuthorization", args: [1n, buyer.address, orderRef],
+    });
+    const authorization = await tokenAuthorization(client, recovery, buyer.address, amount, orderNonce, 0n, validBefore);
+    const signature = await buyer.signTypedData({ ...authorization, domain: { ...authorization.domain, chainId: 31337n } });
+    assert.ok(store.armStandby(entry.id, { orderRef, nonce: orderNonce, validBefore: String(validBefore), signature }));
     await approveUSD8(client, seller, recovery, 2_000_000n);
     await write(client, seller, { to: recovery.address, data: encodeFunctionData({
       abi: seatRelistAbi, functionName: "buyPrimary", args: [1n, hashMessage("recovery-purchase")],
@@ -153,6 +163,7 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     const transaction = parseTransaction(job.raw);
     assert.ok(transaction.data);
     const reserve = decodeFunctionData({ abi: seatRelistAbi, data: transaction.data });
+    // The buyer spent their tUSD8 at the first event. They still receive the regular FIFO offer.
     assert.equal(reserve.functionName, "reserveOffer");
     const restoredWorker = new Worker(client, store, [recovery], recoveryOptions, operator);
     await assert.rejects(restoredWorker.releaseExpired(recovery), /original reservation deadline/);
@@ -164,7 +175,27 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     assert.equal(await restoredWorker.tick(), "nonce-used");
     assert.equal(store.nextJob(recovery.address), undefined);
     assert.equal(new Projection(store, recovery).status("1", buyer.address).state, "waiting");
-    assert.equal(await restoredWorker.tick(), "submitted");
+    await write(client, admin, { to: token, data: encodeFunctionData({
+      abi: mock.abi, functionName: "mint", args: [buyer.address, amount],
+    }) });
+    assert.equal(await recoveringWorker.tick(), "submitted");
+    const pendingStandby = store.nextJob(recovery.address)!;
+    assert.equal(store.stopStandby(entry.id, orderRef), false);
+    assert.equal(decodeFunctionData({ abi: seatRelistAbi, data: parseTransaction(pendingStandby.raw).data! }).functionName,
+      "reserveStandbyOffer");
+    store.close();
+    store = new Store(dbPath);
+    const restarted = new Worker(client, store, [recovery], recoveryOptions, operator);
+    assert.equal(await restarted.tick(), "rebroadcast");
+    await waitUntil(async () => (await restarted.tick()) === "success" ? true : undefined, "standby receipt", 8_000);
+    const purchase = new Projection(store, recovery).status("1", buyer.address).purchase;
+    assert.deepEqual(purchase, { ticketId: "1", hash: pendingStandby.hash, standby: true });
+    const standbyReport = await buildReport(client, store, recovery);
+    assert.equal(standbyReport.standbyPurchases, 1);
+    assert.equal(standbyReport.resaleUSD8, "2");
+    assert.equal(standbyReport.payments[1].standbyOrder, orderRef);
+    assert.equal(standbyReport.payments[1].to, seller.address);
+    assert.equal(standbyReport.payments[1].sponsored, true);
   } finally {
     store?.close();
     if (oldRpc === undefined) delete process.env.SEATRELIST_RPC; else process.env.SEATRELIST_RPC = oldRpc;

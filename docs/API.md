@@ -19,6 +19,8 @@ Sign payments and admission permits from the participant or gate wallet. The API
 | `POST /events/{address}/prepare` | Returns ordered unsigned transaction requests. The sender approves each request through their wallet. The contract checks current state at execution. |
 | `POST /events/{address}/check-in-permit` | Returns `domain`, `types`, `primaryType` and `message` for the current ticket holder. Pass `{ ticketId, holder, gate }`. |
 
+The directory searches both arrays returned by `GET /events`. The `events` array lists registered contracts. Manifest entries may include `demoListing: { title, category, photo }` for an unofficial example. The `officialListings` array contains published schedules with an `officialUrl`; these entries open the organizer’s site and have no contract address. Open `/app?q=2027` to share a search, or `/app?event={address}#tickets` to share a specific ticket desk.
+
 `prepare` requires `action` and `wallet` plus the following fields.
 
 | Action | Fields |
@@ -33,6 +35,7 @@ Sign payments and admission permits from the participant or gate wallet. The API
 | `fund-cancellation` | Use the treasury wallet. Approval covers the outstanding refund amount. |
 | `cancel-event` | Use the organizer wallet. Opens refunds before check-in and transfers the required funding from the treasury. If organizer and treasury are the same wallet, preparation includes approval when needed. |
 | `refund` | `ticketId`. Use the current holder wallet after cancellation. |
+| `revoke-standby` | Version 3. Pass `tierId`, `orderRef`, and `nonce` from the buyer's saved standby terms. Send the returned transaction from the buyer's wallet to invalidate that authorization on-chain. |
 
 For an EIP-1193 connector, use the intended chain and account when sending `{ from, to, data, value: "0x0" }`. Wait for approval success and prepare checkout again to detect an expired offer or changed stock. Persist the transaction hash and purchase ID before waiting for payment. Retry the same purchase ID after a reload. At the door, wait for the confirmation count advertised by `GET /events`. For holder permits, sign the typed data with `signTypedData` or add the standard `EIP712Domain` declaration to use `eth_signTypedData_v4`. The QR format is the signed permit JSON with `event` and `chain` fields.
 
@@ -47,6 +50,19 @@ The checkout and gate should read the contract response for the latest state. Th
 
 Use `PUT /push/subscription` to attach a browser push subscription to the authenticated wallet. Send the subscription JSON returned by `PushManager`. Use `DELETE` on the same route with `{ endpoint }` to detach it. Use HTTPS and persist the database so the service retains its signing keys and subscriptions.
 
+Use `POST /push/subscription/status` with a wallet session and `{ endpoint }` to check whether offers for that wallet go to this device. Opting in with another wallet transfers delivery on this browser to that wallet.
+
+### Standby checkout
+
+Version 3 adds `/events/{address}/tiers/{tierId}/queue/me/standby` under the buyer's SIWE session. A registered queue worker pays gas for standby. The separate sponsored-checkout relayer is optional.
+
+1. Join the normal queue and save its `entryId`. While waiting, `POST` to the standby route with `{ entryId, validBefore }`. Use a Unix deadline after current chain time and at or before resale close. The browser uses the earlier of one hour and resale close.
+2. Save `orderRef` and `message.nonce`. Verify the expected token domain, event payee, buyer, exact category price and expiry. Sign the returned `domain`, `types`, `primaryType` and `message` with the buyer wallet. Send `PUT` to the same route with `{ entryId, orderRef, validBefore, signature }`. The API verifies the signature against the current on-chain terms. Enrollment order stays the same.
+3. Read `GET .../queue/me` for the standby amount, reference, nonce, deadline and `active` flag. A completed purchase includes `purchase.ticketId`, `purchase.hash` and `purchase.standby`. The receipt's resale row carries `standbyOrder`. Organizer JSON and CSV include this payment in resale totals. `standbyPurchases` counts completed standby checkouts.
+4. Send `DELETE` to the standby route with `{ entryId, orderRef }` to discard the authorization at the worker and keep the queue position. Leaving the queue also discards it. Both operations refuse an in-flight allocation. To invalidate a signed authorization on-chain, use the `revoke-standby` transaction with the saved terms. Execution order decides a race between settlement and revocation. Buying a ticket by any path invalidates earlier standby authorizations for that wallet, event and category.
+
+If the signature expires, has been revoked, or fails payment simulation, the worker reserves an ordinary offer for the same wallet. The normal checkout deadline then applies. A purchase confirmation sent through browser push opens **My tickets**.
+
 ## Organizer endpoints
 
 These endpoints require a SIWE session. The organizer can manage the selected event. The treasury wallet can inspect its event and separately approve cancellation funding with `prepare`.
@@ -54,10 +70,10 @@ These endpoints require a SIWE session. The organizer can manage the selected ev
 | Route | Purpose |
 | --- | --- |
 | `GET /organizer/permissions` | Reports whether the SIWE wallet may deploy and register an event in this instance. |
-| `POST /organizer/prepare-event` | Returns unsigned version 2 deployment calldata from the event configuration. Send it through the organizer wallet with no destination address. |
+| `POST /organizer/prepare-event` | Returns unsigned version 3 deployment calldata from the event configuration. Send it through the organizer wallet with no destination address. |
 | `POST /organizer/register-event` | Accepts the configuration and `hash`. Verifies the organizer, deployed code, token, and category count from the receipt and transaction, then saves the event in SQLite. |
 | `GET /events/{address}/admin` | Roles, gas, cursor, queue metrics, pending reservation, and refund funding. |
-| `PUT /events/{address}/admin/details` | Saves `venue`, `description`, and `startsAt` in Unix seconds. |
+| `PUT /events/{address}/admin/details` | Updates public event metadata. Supply a venue, description, matchup or performance (`program`), and either an exact `startsAt` in Unix seconds or a venue-local calendar date (`sessionDate`, YYYY-MM-DD). Optional `admission` lists `{ seating, access }` in contract category order. Omitted fields retain their values. |
 | `PUT /events/{address}/admin/access` | Sets `restricted` to require an organizer invitation. |
 | `DELETE /events/{address}/admin/access` | Removes an invitation for `wallet`. Active on-chain offers keep their existing deadlines. |
 | `POST /events/{address}/admin/import` | Accepts `wallets` as an ordered array of `{ wallet, reference? }`. An optional `tierId` enrolls each wallet in that order. A duplicate attendee reference with a different wallet rolls back the import. |
@@ -68,6 +84,10 @@ These endpoints require a SIWE session. The organizer can manage the selected ev
 For version 2 events with a relayer, request typed data with `POST /events/{address}/resale-authorization` and `{ ticketId, offerId }` under the reserved wallet's SIWE session. Sign `ReceiveWithAuthorization` with tUSD8's domain. Send `{ ticketId, offerId, validAfter, validBefore, signature }` to `POST /events/{address}/relay`. Save the returned `hash` and check confirmations as for a wallet transaction. The contract binds the authorization to the buyer, event, ticket, listing, offer, original price, seller and expiry. Reconciliation verifies both tUSD8 transfer legs.
 
 ## Hosting and operations
+
+The public deployment uses Vercel Hobby for static assets and Cloudflare Workers Free for the API. A single SQLite-backed Durable Object stores sign-in sessions, queue entries, pending transactions and notification subscriptions. Alarms check active queues and advance reservations without a browser connection. The index catches up in bounded pages and idle events poll less frequently. A free account is subject to the provider’s daily request, read and write quotas. [Workers configuration](../wrangler.jsonc) · [Cloudflare quotas](https://developers.cloudflare.com/durable-objects/platform/pricing/)
+
+Deploy the backend with `pnpm exec wrangler deploy`, then configure the dedicated operator and relayer through Wrangler secrets. The Windows keystore wrapper supports `-Action cloud-secrets`. Set the public origin in `wrangler.jsonc` and the API rewrite destination in `vercel.json` when using another domain or account. Deploy the static frontend with `vercel deploy --prod`. The existing Worker namespace must be retained across releases to preserve its SQLite data. The local Docker and Node services use the configuration below.
 
 Use `SEATRELIST_` for new configuration. The service and CLI also accept the previous `SEATRELAY_` variables. If both are set, the new name takes precedence. On persistent hosts, the existing `data/seatrelay-{chainId}.sqlite` is reused if a new database path has yet to be created.
 

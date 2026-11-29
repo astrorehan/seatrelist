@@ -18,6 +18,22 @@ const types = {
   ],
 } as const;
 
+export async function tokenAuthorization(
+  client: ChainClient, event: Deployment, buyer: Address, value: bigint, nonce: Hex, validAfter: bigint, validBefore: bigint,
+) {
+  const domain = { name: "tUSD8", version: "2", chainId: event.chainId, verifyingContract: event.token };
+  const fields = [
+    { name: "name", type: "string" }, { name: "version", type: "string" },
+    { name: "chainId", type: "uint256" }, { name: "verifyingContract", type: "address" },
+  ] as const;
+  const separator = await client.readContract({ address: event.token, abi: authorizationAbi, functionName: "DOMAIN_SEPARATOR" });
+  if (hashDomain({ domain: { ...domain, chainId: BigInt(event.chainId) }, types: { EIP712Domain: fields } }) !== separator) {
+    throw new Error("This token does not expose the expected tUSD8 authorization domain");
+  }
+  const message = { from: buyer, to: event.address, value, validAfter, validBefore, nonce };
+  return { domain, types: { ...types, EIP712Domain: fields }, primaryType: "ReceiveWithAuthorization" as const, message };
+}
+
 export class Relay {
   private busy = false;
 
@@ -30,21 +46,11 @@ export class Relay {
   ) {}
 
   async authorize(event: Deployment, buyer: Address, ticketId: bigint, offerId: bigint) {
-    const domain = { name: "tUSD8", version: "2", chainId: event.chainId, verifyingContract: event.token };
-    const block = await this.client.getBlock({ blockTag: "latest" });
-    const [[nonce, value, seller, validBefore], separator] = await Promise.all([
+    const [block, [nonce, value, seller, validBefore]] = await Promise.all([
+      this.client.getBlock({ blockTag: "latest" }),
       this.client.readContract({ ...contract(event), functionName: "resaleAuthorization", args: [ticketId, offerId, buyer] }),
-      this.client.readContract({ address: event.token, abi: authorizationAbi, functionName: "DOMAIN_SEPARATOR" }),
     ]);
-    const fields = [
-      { name: "name", type: "string" }, { name: "version", type: "string" },
-      { name: "chainId", type: "uint256" }, { name: "verifyingContract", type: "address" },
-    ] as const;
-    if (hashDomain({ domain: { ...domain, chainId: BigInt(event.chainId) }, types: { EIP712Domain: fields } }) !== separator) {
-      throw new Error("This token does not expose the expected tUSD8 authorization domain");
-    }
-    const message = { from: buyer, to: event.address, value, validAfter: block.timestamp - 1n, validBefore, nonce };
-    return { domain, types: { ...types, EIP712Domain: fields }, primaryType: "ReceiveWithAuthorization", message, seller };
+    return { ...await tokenAuthorization(this.client, event, buyer, value, nonce, block.timestamp - 1n, validBefore), seller };
   }
 
   async submit(event: Deployment, buyer: Address, ticketId: bigint, offerId: bigint, validAfter: bigint, validBefore: bigint, signature: Hex) {

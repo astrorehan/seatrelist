@@ -1,0 +1,10 @@
+{
+  "id": "/app",
+  "name": "SeatRelist Ticket Desk",
+  "short_name": "SeatRelist",
+  "start_url": "/app",
+  "display": "standalone",
+  "icons": [
+    { "src": "/assets/seatrelist.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -278,6 +278,103 @@ contract SeatRelistTest is Test {
         }
     }
 
+    function testStandbyFillsOnceAndInvalidatesOtherSignedOrdersForTheCategory() public {
+        uint256 first = _buy(alice, 2, keccak256("first"));
+        uint256 second = _buy(alice, 2, keccak256("second"));
+        vm.startPrank(alice);
+        relay.listForResale(first);
+        relay.listForResale(second);
+        vm.stopPrank();
+        bytes32 order = keccak256("one standby ticket");
+        bytes32 another = keccak256("another device");
+        SeatRelist.PaymentAuthorization memory signed = _standby(2, order, RESALE_CLOSE);
+        SeatRelist.PaymentAuthorization memory otherSigned = _standby(2, another, RESALE_CLOSE);
+        (bytes32 nonce, uint256 amount,) = relay.standbyAuthorization(2, carol, order);
+        vm.prank(carol);
+        vm.expectRevert(SeatRelist.Unauthorized.selector);
+        relay.reserveStandbyOffer(first, 1, 0, carol, START + 10, order, signed);
+
+        vm.prank(queue);
+        relay.reserveStandbyOffer(first, 1, 0, carol, START + 10, order, signed);
+        assertTrue(token.authorizationState(carol, nonce));
+        assertEq(relay.getTicket(first).holder, carol);
+        assertEq(relay.getTicket(first).ownershipVersion, 2);
+        assertFalse(relay.getTicket(first).listed);
+        assertEq(token.balanceOf(alice), 100e6 - amount);
+        assertEq(token.balanceOf(carol), 100e6 - amount);
+        assertEq(token.balanceOf(address(relay)), 0);
+        assertEq(token.allowance(carol, address(relay)), 0);
+
+        vm.startPrank(queue);
+        vm.expectRevert();
+        relay.reserveStandbyOffer(second, 1, 0, carol, START + 10, order, signed);
+        vm.expectRevert();
+        relay.reserveStandbyOffer(second, 1, 0, carol, START + 10, another, otherSigned);
+        vm.stopPrank();
+        assertEq(relay.getTicket(second).lastOfferId, 0);
+        (uint256 active,) = relay.activeOfferFor(2, carol);
+        assertEq(active, 0);
+    }
+
+    function testStandbyRevocationIsScopedAndExpiryRollsBackTheReservation() public {
+        uint256 ticket = _listedGeneral();
+        bytes32 order = keccak256("revoked");
+        SeatRelist.PaymentAuthorization memory signed = _standby(1, order, START + 20);
+        (bytes32 nonce,,) = relay.standbyAuthorization(1, carol, order);
+        vm.prank(carol);
+        relay.revokeStandby(1, order, nonce);
+        vm.prank(queue);
+        vm.expectRevert(SeatRelist.StandbyRevokedByBuyer.selector);
+        relay.reserveStandbyOffer(ticket, 1, 0, carol, START + 10, order, signed);
+        bytes32 replacement = keccak256("shorter deadline");
+        signed = _standby(1, replacement, START + 20);
+        (,, bool revoked) = relay.standbyAuthorization(1, carol, replacement);
+        assertFalse(revoked);
+        vm.warp(START + 20);
+        vm.prank(queue);
+        vm.expectRevert();
+        relay.reserveStandbyOffer(ticket, 1, 0, carol, START + 30, replacement, signed);
+        assertEq(relay.getTicket(ticket).holder, alice);
+        assertEq(relay.getTicket(ticket).lastOfferId, 0);
+        assertEq(token.balanceOf(carol), 100e6);
+        _reserve(ticket, 1, 0, carol, START + 30);
+    }
+
+    function testStandbyIsolatedByCategoryAndInvalidatedByPrimaryPurchase() public {
+        bytes32 order = keccak256("scope");
+        SeatRelist.PaymentAuthorization memory signed = _standby(1, order, RESALE_CLOSE);
+        (bytes32 original,,) = relay.standbyAuthorization(1, carol, order);
+        (bytes32 otherTier,,) = relay.standbyAuthorization(2, carol, order);
+        assertNotEq(original, otherTier);
+        SeatRelist other = _deploy();
+        (bytes32 otherEvent,,) = other.standbyAuthorization(1, carol, order);
+        assertNotEq(original, otherEvent);
+        uint256 first = _buy(alice, 2, keccak256("supporter1"));
+        _buy(alice, 2, keccak256("supporter2"));
+        vm.prank(alice);
+        relay.listForResale(first);
+        vm.prank(queue);
+        vm.expectRevert();
+        relay.reserveStandbyOffer(first, 1, 0, carol, START + 10, order, signed);
+        _buy(carol, 1, keccak256("found a primary ticket"));
+        (bytes32 updated,,) = relay.standbyAuthorization(1, carol, order);
+        (bytes32 unchanged,,) = relay.standbyAuthorization(2, carol, order);
+        assertNotEq(updated, original);
+        assertEq(unchanged, otherTier);
+    }
+
+    function _standby(uint256 tier, bytes32 order, uint64 until)
+        private view returns (SeatRelist.PaymentAuthorization memory)
+    {
+        (bytes32 nonce, uint256 amount,) = relay.standbyAuthorization(tier, carol, order);
+        bytes32 typeHash = keccak256(
+            "ReceiveWithAuthorization(address from,address to,uint256 value,uint256 validAfter,uint256 validBefore,bytes32 nonce)"
+        );
+        bytes32 payload = keccak256(abi.encode(typeHash, carol, address(relay), amount, 0, until, nonce));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(carolKey, keccak256(abi.encodePacked("\x19\x01", token.DOMAIN_SEPARATOR(), payload)));
+        return SeatRelist.PaymentAuthorization(0, until, v, r, s);
+    }
+
     function _deploy() private returns (SeatRelist) {
         SeatRelist.EventConfig memory config = SeatRelist.EventConfig(
             address(token), organizer, treasury, queue, SALE_CLOSE, RESALE_CLOSE, GATE_OPEN, GATE_CLOSE, 60

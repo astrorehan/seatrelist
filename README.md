@@ -2,6 +2,8 @@
 
 SeatRelist lets a sold-out event offer a ticket to its waitlist at the original price. On QDay Aevum Testnet, a single resale transaction pays the current holder in tUSD8 and makes the buyer the new holder. The gate admits that holder once.
 
+**Standby checkout** lets a buyer close the app and still get the next ticket when their turn comes. On a version 3 event, they authorize one ticket in one category for the exact face value. Their tUSD8 stays in their wallet until the queue worker can pay the seller and transfer the ticket together. The worker covers gas. A buyer who prefers to decide later can still join the same FIFO waitlist and accept an ordinary offer.
+
 The prototype targets Web3 event organizers who already accept wallet payments. Organizers control event configuration and waitlist admission. The contract enforces one buyer per active offer, the original ticket price, and the holder who can authorize check-in.
 
 ## Try the demo
@@ -15,13 +17,15 @@ docker build -t seatrelist:demo .
 docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo
 ```
 
-Open `http://127.0.0.1:8787` and choose **Open app**. Select **SeatRelist Aevum Demo** and choose **Read ticket** under **Gate** to load ticket **1**. The **Receipts** view has links to the recorded transactions. You can inspect existing evidence without connecting a wallet. To connect and buy from **SeatRelist Product Showcase**, use an EOA with testnet tQDAY and tUSD8. Run the worker in operator mode for automatic reservations.
+Open `http://127.0.0.1:8787` and choose **Try the testnet demo**. Open **SeatRelist Aevum Demo**, then select **Gate** and **Inspect or resell**. Enter ticket ID **1** and select **Read ticket**. You can inspect tickets and recorded receipts without connecting a wallet. To try primary checkout on the **Synchronize Fest 2026** demo, use a wallet with testnet tQDAY and tUSD8. Run the worker in operator mode for automatic reservations.
 
-The `aevum-ticketing` Vercel project uses `main` of [astrorehan/seatrelist](https://github.com/astrorehan/seatrelist) as its production source. The [Vercel configuration](vercel.json) selects the Container preset and the root `Dockerfile`. The hosted demo uses an in-memory index and runs with automatic reservations disabled. Use an always-on service with persistent SQLite for automatic offers. [Vercel Container Runtime](https://vercel.com/docs/functions/runtimes/container) · [Hosting and operations](docs/API.md#hosting-and-operations)
+The public ticket desk serves static files from Vercel. API requests go to a Cloudflare Worker backed by a SQLite Durable Object. Its alarms process offers and authorized purchases after attendees close the app. Open **SeatRelist Standby Showcase** to try version 3 with test tokens. The Docker build runs the same ticket service with local SQLite. [Standby ticket desk](https://aevum-ticketing.vercel.app/app?event=0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9#tickets) · [Hosting and operations](docs/API.md#hosting-and-operations)
 
 ### Run the ticket desk
 
+- **Find events** opens official listings. Check actual ticket availability with the organizer. **Testnet demos** opens SeatRelist practice listings with sample inventory and test tokens. You can search either group by year, artist, team, or venue.
 - **Tickets** shows availability, wallet balances, waitlist progress, and reservation expiry. Enable offer notifications on the device that should receive them.
+- On a version 3 event with a running worker, join the waitlist and select **Auto-buy one**. The desk shows the amount and deadline before signing. If the authorization expires or the balance falls short, the worker offers the seat to that buyer for manual checkout.
 - **My tickets** shows confirmed ownership and activity for the connected wallet. Checkout stores its ID and transaction hashes on the device. Use **Resume** after a reload or connection loss.
 - **Gate** lets a holder select an authorized gate and sign a QR permit. The gate can scan, read a QR image, or paste the permit and wait for the configured confirmations.
 - **Organizer** lets organizers deploy and register events, update event information and roles, import wallets, inspect the worker, and download reconciliation. Version 2 events support treasury-funded cancellation and gas-sponsored resale when a relayer is configured. The original Aevum events remain available.
@@ -54,7 +58,7 @@ pnpm service
 
 The TypeScript integration test starts Anvil with Shanghai rules, creates its own event and tUSD8 mock, rehearses the resale and check-in, and simulates a lost response after submitting a reservation. The fork suite exercises the official token. The application listens on loopback by default.
 
-The browser suite creates two events through Organizer, signs through an EIP-1193 test connector, reloads during checkout, waits for a second offer, settles a sponsored resale, recovers a QR permit after a connectivity loss, and claims a refund after cancellation. It runs on Anvil by default. The Windows keystore wrapper can run the same suite with dedicated funded Aevum testnet wallets.
+The browser suite signs through an EIP-1193 test connector, reloads during checkout, waits for a second offer, settles a sponsored resale, recovers a QR permit after a connectivity loss, and claims a refund after cancellation. On Anvil it also takes a standby buyer offline with zero native gas, lists a seat, and verifies the buyer's ticket and seller's payment in the same receipt. The Windows keystore wrapper can run the live rehearsal with dedicated funded Aevum testnet wallets. [Standby rehearsal](docs/DEMO.md#standby-checkout-on-anvil)
 
 ```powershell
 powershell -NoProfile -File scripts/with-aevum-wallets.ps1 -Action product-test -ProofPath data/product-proof.json
@@ -84,7 +88,7 @@ flowchart LR
 ```
 
 - One Solidity deployment per event. Ticket inventory, treasury, sale and gate windows, prices, current holder, and one-use admission live on chain. The app uses an internal ticket ID ledger.
-- The TypeScript service stores the FIFO queue per event and category. It indexes confirmed logs over HTTPS in pages of up to 1,000 blocks. The worker signs only reservation calls and journals each signed transaction before sending it.
+- The TypeScript service stores the FIFO queue per event and category. It indexes confirmed logs over HTTPS in pages of up to 1,000 blocks. The worker journals each signed reservation before sending it. On version 3 it can include a buyer's scoped payment authorization with the reservation.
 - At checkout, the buyer signs an exact ERC-20 allowance and accepts their offer, or signs an EIP-3009 authorization for the relayer. Both paths update the holder and settle the original price in one transaction. A failed transfer rolls back both.
 - The gate receives an EIP-712 permit scoped to the event, ticket, holder version, gate address, epoch, and deadline. The organizer can revoke and re-enable a gate. The new epoch invalidates prior permits.
 - Version 2 cancellation is available to the organizer before check-in opens. The treasury must fund every outstanding ticket at cancellation. Current holders claim the original price from the contract.
@@ -118,5 +122,15 @@ The test deployment uses chain ID **44005**, QDay's public RPC, and the official
 SeatRelist was built for the Digital Ownership track of **Aevum Builder Challenge #1**. [Challenge research and submission materials](hackathon/aevum-builder-challenge-1/README.md)
 
 ## License and dependencies
+
+The directory photographs are resized WebP versions of pictures from Wikimedia Commons. Each image links to its photographer and license on the event card.
+
+- **Rock am Ring** festival grounds in 2017, by Andreas Lawen, Fotandi. [Original photograph](https://commons.wikimedia.org/wiki/File:Festivalgel%C3%A4nde_-_Rock_am_Ring_2017-AL3764.jpg) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+- **Glastonbury Festival** in 2016, by Czampal. [Source photograph](https://commons.wikimedia.org/wiki/File:Glastonbury_Tribute_%28cropped_and_straightened%29.jpg) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+- **Maracanã** in Rio de Janeiro in 2022, by Arne Müseler. [Photographer](https://arne-mueseler.com/) · [Original photograph](https://commons.wikimedia.org/wiki/File:Maracana_2022.jpg) · [CC BY-SA 3.0 DE](https://creativecommons.org/licenses/by-sa/3.0/de/)
+
+- **FIFA World Cup 2026** — Ecuador and Germany at New York–New Jersey Stadium, by Jrinnyc. [Original photograph](https://commons.wikimedia.org/wiki/File:Ecuador_vs_Germany_FIFA_World_Cup_2026_at_New_York-New_Jersey_Stadium.jpg) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+- **Java Jazz Festival** — Hubert Laws in 2010, by Azwari Nugraha (duabelas). [Original photograph](https://commons.wikimedia.org/wiki/File:Hubert_Laws_at_the_Jakarta_International_Java_Jazz_Festival_2010.jpg) · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)
+- **Synchronize Fest** — Barasuara in October 2025, by David Wadie Fisher-Freberg. [Original photograph](https://commons.wikimedia.org/wiki/File:Barasuara_at_Synchronize_Fest,_October_2025.jpg) · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
 
 SeatRelist is released under MIT. OpenZeppelin Contracts, viem, web-push, qrcode, and esbuild are MIT. forge-std is MIT or Apache 2.0. TypeScript, jsQR, and Playwright are Apache 2.0. The repository links the MIT-licensed QDay starter kit for its network setup and toolchain. [License](LICENSE) · [QDay starter kit](https://github.com/qday-io/aevum-starter-kit)

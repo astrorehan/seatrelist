@@ -98,6 +98,7 @@ contract SeatRelist is EIP712, ReentrancyGuard {
     error EventIsCancelled();
     error CancellationClosed();
     error RefundUnavailable();
+    error StandbyRevokedByBuyer();
 
     event PrimaryPurchased(
         bytes32 indexed purchaseId, uint256 indexed ticketId, uint256 indexed tierId, address buyer, uint256 amount
@@ -120,6 +121,8 @@ contract SeatRelist is EIP712, ReentrancyGuard {
     event GateChanged(address indexed gate, uint64 epoch, bool enabled);
     event EventCancelled(address indexed treasury, uint256 amount);
     event TicketRefunded(uint256 indexed ticketId, uint256 indexed tierId, address indexed holder, uint256 amount);
+    event StandbyFilled(uint256 indexed ticketId, uint64 indexed offerId, bytes32 indexed orderRef, address buyer);
+    event StandbyRevoked(uint256 indexed tierId, address indexed buyer, bytes32 indexed nonce);
 
     bytes32 public constant CHECK_IN_TYPEHASH = keccak256(
         "CheckIn(uint256 ticketId,uint64 ownershipVersion,address holder,address gate,uint64 gateEpoch,uint64 deadline)"
@@ -134,7 +137,7 @@ contract SeatRelist is EIP712, ReentrancyGuard {
     uint64 public immutable checkInClose;
     uint64 public immutable maxOfferDuration;
     uint256 public immutable tierCount;
-    uint256 public constant productVersion = 2;
+    uint256 public constant productVersion = 3;
 
     address public queueOperator;
     uint256 public nextTicketId = 1;
@@ -148,6 +151,8 @@ contract SeatRelist is EIP712, ReentrancyGuard {
     mapping(uint256 ticketId => Ticket) private tickets;
     mapping(uint256 ticketId => Offer) private offers;
     mapping(uint256 tierId => mapping(address buyer => OfferReference)) private buyerOffers;
+    mapping(uint256 tierId => mapping(address buyer => uint256)) private standbyEpoch;
+    mapping(bytes32 nonce => bool) private revokedStandby;
 
     constructor(EventConfig memory config, TierConfig[] memory categories, address[] memory initialGates)
         EIP712("SeatRelist", "1")
@@ -230,6 +235,7 @@ contract SeatRelist is EIP712, ReentrancyGuard {
         ticketId = nextTicketId++;
         tickets[ticketId] = Ticket(msg.sender, 1, 0, 0, tierId, false, false);
         primaryPurchaseTicket[msg.sender][purchaseId] = ticketId;
+        ++standbyEpoch[tierId][msg.sender];
         refundableAmount += tier.price;
 
         paymentToken.safeTransferFrom(msg.sender, treasury, tier.price);
@@ -265,6 +271,12 @@ contract SeatRelist is EIP712, ReentrancyGuard {
     function reserveOffer(uint256 ticketId, uint64 listingId, uint64 lastOfferId, address buyer, uint64 expiresAt)
         external whenActive
     {
+        _reserveOffer(ticketId, listingId, lastOfferId, buyer, expiresAt);
+    }
+
+    function _reserveOffer(uint256 ticketId, uint64 listingId, uint64 lastOfferId, address buyer, uint64 expiresAt)
+        private returns (uint64 offerId)
+    {
         if (msg.sender != queueOperator) revert Unauthorized();
         if (block.timestamp >= resaleClose) revert ResaleClosed();
         Ticket storage ticket = _ticket(ticketId);
@@ -281,10 +293,47 @@ contract SeatRelist is EIP712, ReentrancyGuard {
         if (activeTicket != 0) revert BuyerHasActiveOffer(activeTicket);
 
         _clearOffer(ticketId, ticket.tierId);
-        uint64 offerId = ++ticket.lastOfferId;
+        offerId = ++ticket.lastOfferId;
         offers[ticketId] = Offer(buyer, offerId, expiresAt);
         buyerOffers[ticket.tierId][buyer] = OfferReference(ticketId, offerId);
         emit OfferReserved(ticketId, listingId, offerId, buyer, expiresAt);
+    }
+
+    /// @notice A one-ticket tUSD8 authorization for any listing in this category.
+    /// Any purchase in the category invalidates earlier authorizations from this buyer.
+    function standbyAuthorization(uint256 tierId, address buyer, bytes32 orderRef)
+        public view returns (bytes32 nonce, uint256 amount, bool revoked)
+    {
+        amount = _tier(tierId).price;
+        nonce = keccak256(abi.encode(
+            keccak256("SeatRelist.Standby"), block.chainid, address(this), tierId, buyer,
+            amount, standbyEpoch[tierId][buyer], orderRef
+        ));
+        revoked = revokedStandby[nonce];
+    }
+
+    function revokeStandby(uint256 tierId, bytes32 orderRef, bytes32 expectedNonce) external {
+        (bytes32 nonce,, bool revoked) = standbyAuthorization(tierId, msg.sender, orderRef);
+        if (nonce != expectedNonce || revoked) return;
+        revokedStandby[nonce] = true;
+        emit StandbyRevoked(tierId, msg.sender, expectedNonce);
+    }
+
+    function reserveStandbyOffer(
+        uint256 ticketId, uint64 listingId, uint64 lastOfferId, address buyer, uint64 expiresAt,
+        bytes32 orderRef, PaymentAuthorization calldata authorization
+    ) external nonReentrant whenActive {
+        if (authorization.validAfter >= authorization.validBefore || authorization.validBefore > resaleClose) {
+            revert InvalidExpiry();
+        }
+        uint64 offerId = _reserveOffer(ticketId, listingId, lastOfferId, buyer, expiresAt);
+        Ticket storage ticket = tickets[ticketId];
+        (bytes32 nonce,, bool revoked) = standbyAuthorization(ticket.tierId, buyer, orderRef);
+        if (revoked) revert StandbyRevokedByBuyer();
+        (address seller, uint256 amount, uint64 version) = _handoff(ticketId, ticket, buyer);
+        _relayPayment(buyer, seller, amount, nonce, authorization);
+        emit TicketResold(ticketId, offerId, seller, buyer, amount, version);
+        emit StandbyFilled(ticketId, offerId, orderRef, buyer);
     }
 
     function acceptOffer(uint256 ticketId, uint64 offerId) external nonReentrant whenActive {
@@ -365,6 +414,7 @@ contract SeatRelist is EIP712, ReentrancyGuard {
         amount = tiers[ticket.tierId].price;
         _clearOffer(ticketId, ticket.tierId);
         ticket.holder = buyer;
+        ++standbyEpoch[ticket.tierId][buyer];
         ticket.listed = false;
         version = ++ticket.ownershipVersion;
     }

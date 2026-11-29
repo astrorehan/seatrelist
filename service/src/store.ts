@@ -1,6 +1,7 @@
+import { randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import type { StatementSync } from "node:sqlite";
 import type { Address, Hash, Hex } from "viem";
 import { json, parseDeployment, type Deployment, type EventDetails } from "./chain.js";
 
@@ -43,6 +44,13 @@ export interface QueueEntry {
   withdrawn: number;
 }
 
+export interface StandbyOrder {
+  orderRef: Hash;
+  nonce: Hash;
+  validBefore: string;
+  signature: Hex;
+}
+
 export interface Job {
   id: number;
   event: Address;
@@ -54,16 +62,29 @@ export interface Job {
   createdAt?: number;
 }
 
-export class Store {
-  private readonly db: DatabaseSync;
+export interface SqlConnection {
+  exec(sql: string): void;
+  prepare(sql: string): Pick<StatementSync, "get" | "all" | "run">;
+  close(): void;
+  transactionSync?<T>(work: () => T): T;
+}
 
-  constructor(path: string, chainId?: number) {
-    if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
-    this.db = new DatabaseSync(path);
+export class Store {
+  private readonly db: SqlConnection;
+
+  constructor(source: string | SqlConnection, chainId?: number) {
+    if (typeof source === "string") {
+      if (source !== ":memory:") mkdirSync(dirname(source), { recursive: true });
+      const sqlite = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
+      this.db = new sqlite.DatabaseSync(source);
+      this.db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
+    } else this.db = source;
     this.db.exec(`
-      PRAGMA journal_mode = WAL;
-      PRAGMA busy_timeout = 5000;
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS wallet_login (
+        id TEXT PRIMARY KEY, origin TEXT NOT NULL, buyer TEXT NOT NULL, message TEXT, expires INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS wallet_login_expiry ON wallet_login(expires);
       CREATE TABLE IF NOT EXISTS chain_cursors (
         event TEXT NOT NULL,
         block INTEGER NOT NULL,
@@ -91,6 +112,13 @@ export class Store {
         current INTEGER NOT NULL DEFAULT 1
       );
       CREATE UNIQUE INDEX IF NOT EXISTS queue_one_current ON queue_entries(event, tier, buyer) WHERE current = 1;
+      CREATE TABLE IF NOT EXISTS standby_orders (
+        entry_id INTEGER PRIMARY KEY,
+        order_ref TEXT NOT NULL,
+        nonce TEXT,
+        valid_before TEXT,
+        signature TEXT
+      );
       CREATE TABLE IF NOT EXISTS offer_jobs (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         event TEXT NOT NULL,
@@ -159,6 +187,7 @@ export class Store {
   }
 
   private transaction<T>(work: () => T): T {
+    if (this.db.transactionSync) return this.db.transactionSync(work);
     this.db.exec("BEGIN IMMEDIATE");
     try {
       const result = work();
@@ -173,6 +202,23 @@ export class Store {
   checkpoints(event: Address): Checkpoint[] {
     return this.db.prepare("SELECT block, time, hash FROM chain_cursors WHERE event = ? ORDER BY block DESC")
       .all(event) as unknown as Checkpoint[];
+  }
+
+  saveLogin(id: string, origin: string, buyer: Address, message: string | null, expires: number) {
+    this.db.prepare("DELETE FROM wallet_login WHERE expires <= ?").run(Date.now());
+    const count = this.db.prepare("SELECT COUNT(*) AS n FROM wallet_login WHERE (message IS NULL) = ?").get(Number(message === null));
+    if (Number(count?.n) >= (message === null ? 5000 : 2000)) throw new Error("Sign-in is busy. Try again shortly.");
+    this.db.prepare("INSERT INTO wallet_login VALUES (?, ?, ?, ?, ?)").run(id, origin, buyer, message, expires);
+  }
+
+  login(id: string, origin: string) {
+    return this.db.prepare("SELECT buyer, message, expires FROM wallet_login WHERE id = ? AND origin = ? AND expires > ?")
+      .get(id, origin, Date.now()) as { buyer: Address; message: string | null; expires: number } | undefined;
+  }
+
+  consumeChallenge(id: string, origin: string) {
+    return this.db.prepare("DELETE FROM wallet_login WHERE id = ? AND origin = ? AND message IS NOT NULL AND expires > ?")
+      .run(id, origin, Date.now()).changes === 1;
   }
 
   cursor(event: Address): Checkpoint | undefined {
@@ -222,10 +268,46 @@ export class Store {
   }
 
   withdraw(entryId: number) {
-    return this.db.prepare(
-      `UPDATE queue_entries SET withdrawn = 1 WHERE id = ? AND current = 1 AND withdrawn = 0
-       AND NOT EXISTS (SELECT 1 FROM offer_jobs WHERE entry_id = ? AND outcome IS NULL)`,
-    ).run(entryId, entryId).changes === 1;
+    return this.transaction(() => {
+      const result = this.db.prepare(
+        `UPDATE queue_entries SET withdrawn = 1 WHERE id = ? AND current = 1 AND withdrawn = 0
+         AND NOT EXISTS (SELECT 1 FROM offer_jobs WHERE entry_id = ? AND outcome IS NULL)`,
+      ).run(entryId, entryId);
+      if (result.changes) this.db.prepare("DELETE FROM standby_orders WHERE entry_id = ?").run(entryId);
+      return result.changes === 1;
+    });
+  }
+
+  standbyReference(entryId: number): Hash {
+    return this.transaction(() => {
+      this.db.prepare("INSERT OR IGNORE INTO standby_orders(entry_id, order_ref) VALUES (?, ?)")
+        .run(entryId, "0x" + randomBytes(32).toString("hex"));
+      return this.db.prepare("SELECT order_ref FROM standby_orders WHERE entry_id = ?").get(entryId)!.order_ref as Hash;
+    });
+  }
+
+  standbyOrder(entryId: number): StandbyOrder | undefined {
+    return this.db.prepare(`SELECT order_ref AS orderRef, nonce, valid_before AS validBefore, signature
+      FROM standby_orders WHERE entry_id = ? AND signature IS NOT NULL`).get(entryId) as unknown as StandbyOrder | undefined;
+  }
+
+  armStandby(entryId: number, order: StandbyOrder) {
+    return this.db.prepare(`UPDATE standby_orders SET nonce = ?, valid_before = ?, signature = ?
+      WHERE entry_id = ? AND order_ref = ?
+      AND (signature IS NULL OR signature = ?)
+      AND EXISTS (SELECT 1 FROM queue_entries WHERE id = entry_id AND current = 1 AND withdrawn = 0)
+      AND NOT EXISTS (SELECT 1 FROM offer_jobs j WHERE j.entry_id = standby_orders.entry_id AND j.outcome IS NULL)`)
+      .run(order.nonce, order.validBefore, order.signature, entryId, order.orderRef, order.signature).changes === 1;
+  }
+
+  stopStandby(entryId: number, orderRef: Hash) {
+    return this.transaction(() => {
+      const current = this.db.prepare("SELECT order_ref FROM standby_orders WHERE entry_id = ?").get(entryId);
+      if (current?.order_ref !== orderRef) return true;
+      if (this.db.prepare("SELECT 1 FROM offer_jobs WHERE entry_id = ? AND outcome IS NULL").get(entryId)) return false;
+      this.db.prepare("DELETE FROM standby_orders WHERE entry_id = ?").run(entryId);
+      return true;
+    });
   }
 
   pendingEntries(event: Address): Set<number> {
@@ -249,9 +331,11 @@ export class Store {
     return log ? Number(log.block) : undefined;
   }
 
-  storeJob(job: Omit<Job, "id">): boolean {
+  storeJob(job: Omit<Job, "id">, expectedStandbySignature?: Hex | null): boolean {
     return this.transaction(() => {
       if (this.nextJob()) return false;
+      if (expectedStandbySignature !== undefined &&
+          (this.standbyOrder(job.entryId)?.signature ?? null) !== expectedStandbySignature) return false;
       const eligible = this.db.prepare(
         `SELECT id FROM queue_entries q
          WHERE id = ? AND event = ? AND current = 1 AND withdrawn = 0
@@ -332,6 +416,10 @@ export class Store {
   subscribe(buyer: Address, subscription: PushEndpoint) {
     this.db.prepare("INSERT OR REPLACE INTO push_endpoints VALUES (?, ?, ?)")
       .run(subscription.endpoint, buyer, json(subscription));
+  }
+
+  subscribed(endpoint: string, buyer: Address) {
+    return Boolean(this.db.prepare("SELECT 1 FROM push_endpoints WHERE endpoint = ? AND buyer = ?").get(endpoint, buyer));
   }
 
   unsubscribe(endpoint: string, buyer: Address) {

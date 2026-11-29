@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('addresses', 'demo', 'showcase', 'service', 'admin', 'product-test')]
+    [ValidateSet('addresses', 'demo', 'showcase', 'service', 'admin', 'product-test', 'public-standby', 'cloud-secrets')]
     [string] $Action = 'addresses',
     [string] $ProofPath = 'data/demo-proof.json',
     [string] $EventName,
@@ -130,6 +130,8 @@ if ($Action -eq 'addresses') {
 $seatSavedEnvironment = @{}
 try {
     $seatUseRoles = switch ($Action) {
+        'cloud-secrets' { @('operator', 'relayer') }
+        'public-standby' { @('deployer', 'seller', 'buyer') }
         'service' { @('operator', 'relayer') }
         'admin' { @('deployer') }
         'product-test' { $seatRoles.Keys }
@@ -142,7 +144,13 @@ try {
         $seatSavedEnvironment[$seatVariable] = [Environment]::GetEnvironmentVariable($seatVariable, 'Process')
         [Environment]::SetEnvironmentVariable($seatVariable, (Read-SeatWallet $seatRole $true), 'Process')
     }
-    if ($Action -eq 'service') {
+    if ($Action -eq 'cloud-secrets') {
+        $seatConfig = @{ SEATRELIST_OPERATOR_KEY = $env:SEATRELIST_OPERATOR_KEY; SEATRELIST_RELAYER_KEY = $env:SEATRELIST_RELAYER_KEY }
+        $seatConfig | ConvertTo-Json -Compress | pnpm exec wrangler secret bulk
+    } elseif ($Action -eq 'public-standby') {
+        if ($PSBoundParameters.ContainsKey('ProofPath')) { $env:SEATRELIST_BROWSER_PROOF = $ProofPath }
+        & node service/test/public-standby.mjs
+    } elseif ($Action -eq 'service') {
         & node dist/service/src/main.js
     } elseif ($Action -eq 'product-test') {
         $seatSavedEnvironment['SEATRELIST_BROWSER_CHAIN'] = [Environment]::GetEnvironmentVariable('SEATRELIST_BROWSER_CHAIN', 'Process')

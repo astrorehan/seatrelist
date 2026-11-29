@@ -1,7 +1,8 @@
-const offlineCache = "seatrelist-app-v1";
+const offlineCache = "seatrelist-app-v3";
 const offlineRoutes = [
   "/app", "/events", "/app.js", "/checkout.js", "/organizer.js", "/qr.js", "/styles.css", "/product.css", "/theme.js",
-  "/assets/seatrelist.svg", "/assets/seatrelist.png", "/assets/icons.svg", "/assets/qday.svg", "/assets/usd8.png", "/fonts/figtree.woff2",
+  "/assets/seatrelist.svg", "/assets/seatrelist.png", "/assets/icons.svg", "/assets/qday.svg", "/assets/usd8.png",
+  "/fonts/figtree.woff2", "/fonts/geist-mono.woff2",
 ];
 const offlinePaths = new Set([...offlineRoutes, "/app/"]);
 
@@ -10,7 +11,8 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(caches.delete("seatrelay-app-v1").then(() => self.clients.claim()));
+  event.waitUntil(Promise.all(["seatrelay-app-v1", "seatrelist-app-v1", "seatrelist-app-v2"].map((key) => caches.delete(key)))
+    .then(() => self.clients.claim()));
 });
 
 self.addEventListener("fetch", (event) => {
@@ -34,8 +36,10 @@ self.addEventListener("push", (event) => {
   if (!offer || Date.now() / 1000 >= offer.expiresAt) return;
   const url = new URL(offer.url, self.location.origin);
   if (url.origin !== self.location.origin || url.pathname !== "/app") return;
-  event.waitUntil(self.registration.showNotification("Your SeatRelist offer is ready", {
-    body: `${offer.event} · Expires ${new Date(offer.expiresAt * 1000).toLocaleTimeString()}`,
+  const title = offer.purchasedTicket ? "Standby purchased your ticket" : "Your SeatRelist offer is ready";
+  event.waitUntil(self.registration.showNotification(title, {
+    body: offer.purchasedTicket ? `${offer.event} · Ticket #${offer.purchasedTicket}` :
+      `${offer.event} · Expires ${new Date(offer.expiresAt * 1000).toLocaleTimeString()}`,
     tag: offer.tag,
     data: { url: url.href },
     icon: "/assets/seatrelist.png",

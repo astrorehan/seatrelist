@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "seatrelist-queue",
+  "main": "hosting/cloudflare/worker.mjs",
+  "compatibility_date": "2026-11-25",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "SEATRELIST_ORIGIN": "https://aevum-ticketing.vercel.app"
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "QUEUE", "class_name": "TicketDesk" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["TicketDesk"] }]
+}

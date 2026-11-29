@@ -1,9 +1,12 @@
 import { setting } from "./config.js";
 import {
+  BaseError,
+  ContractFunctionRevertedError,
   encodeFunctionData,
   decodeFunctionData,
   keccak256,
   parseTransaction,
+  parseSignature,
   TransactionReceiptNotFoundError,
   TransactionNotFoundError,
   type LocalAccount,
@@ -12,7 +15,7 @@ import { contract, sameAddress, type ChainClient, type Deployment } from "./chai
 import type { Address } from "viem";
 import { syncEvent } from "./indexer.js";
 import { Projection } from "./projection.js";
-import type { Job, Store } from "./store.js";
+import type { Job, StandbyOrder, Store } from "./store.js";
 import { seatRelistAbi } from "./generated/seatRelist.js";
 
 export interface WorkerOptions {
@@ -52,8 +55,10 @@ export class Worker {
   availability(deployment: Deployment, authorized: Address) {
     if (!this.operator) return "disabled";
     if (!sameAddress(this.operator.address, authorized)) return "operator-mismatch";
-    if (this.failures.has(deployment.address) || Date.now() - (this.synced.get(deployment.address) ?? 0) > 25_000 ||
-        Date.now() - (this.indexedTime.get(deployment.address) ?? 0) * 1_000 > 60_000) return "degraded";
+    const indexedTime = this.indexedTime.get(deployment.address) ?? this.store.cursor(deployment.address)?.time ?? 0;
+    const syncedAt = this.synced.get(deployment.address) ?? indexedTime * 1000;
+    if (this.failures.has(deployment.address) || Date.now() - syncedAt > 25_000 ||
+        Date.now() - indexedTime * 1000 > 60_000) return "degraded";
     const pending = this.store.nextJob();
     if (pending?.createdAt && Date.now() - pending.createdAt > 60_000) return "stalled";
     return "ready";
@@ -71,12 +76,13 @@ export class Worker {
     };
   }
 
-  async tick(only?: Address): Promise<string> {
+  async tick(only?: Address, maxPages = Infinity): Promise<string> {
     const selected = only ? this.deployments.filter(({ address }) => address === only) : this.deployments;
     const synced: Deployment[] = [];
     for (const deployment of selected) {
       try {
-        await syncEvent(this.client, this.store, deployment, this.options.confirmations);
+        const current = await syncEvent(this.client, this.store, deployment, this.options.confirmations, maxPages);
+        if (!current) continue;
         this.synced.set(deployment.address, Date.now());
         this.indexedTime.set(deployment.address, this.store.cursor(deployment.address)?.time ?? 0);
         if (this.failures.get(deployment.address) === "Chain sync failed") this.failures.delete(deployment.address);
@@ -87,6 +93,7 @@ export class Worker {
       }
     }
 
+    if (!synced.length) return "waiting-for-index";
     if (!this.operator) return "indexed";
     const existing = this.store.nextJob();
     if (existing) {
@@ -127,7 +134,9 @@ export class Worker {
     const tx = parseTransaction(job.raw);
     if (!tx.data || tx.type !== "legacy") throw new Error("Unknown reservation transaction format");
     const call = decodeFunctionData({ abi: seatRelistAbi, data: tx.data });
-    if (call.functionName !== "reserveOffer") throw new Error("Pending transaction is not a reservation");
+    if (call.functionName !== "reserveOffer" && call.functionName !== "reserveStandbyOffer") {
+      throw new Error("Pending transaction is not a reservation");
+    }
     const block = await this.client.getBlock({ blockTag: "latest" });
     if (block.timestamp < call.args[4]) throw new Error("Wait until the original reservation deadline");
     const nonce = await this.client.getTransactionCount({ address: job.signer, blockNumber: block.number });
@@ -188,7 +197,7 @@ export class Worker {
       this.client.getBlock({ blockTag: "latest" }),
       this.client.readContract({ ...target, functionName: "resaleClose" }),
       this.client.readContract({ ...target, functionName: "maxOfferDuration" }),
-      deployment.version === 2 ? this.client.readContract({ ...target, functionName: "cancelled" }) : false,
+      (deployment.version ?? 1) >= 2 ? this.client.readContract({ ...target, functionName: "cancelled" }) : false,
     ]);
     if (cancelled || !sameAddress(authorized, operator.address) || block.timestamp >= resaleClose) return false;
     const duration = BigInt(this.options.offerSeconds);
@@ -213,8 +222,8 @@ export class Worker {
       if (activeTicket !== 0n) continue;
 
       const args = [ticketId, ticket.listingId, ticket.lastOfferId, first.buyer, expiresAt] as const;
-      await this.client.simulateContract({ ...target, functionName: "reserveOffer", args, account: operator.address });
-      const data = encodeFunctionData({ abi: seatRelistAbi, functionName: "reserveOffer", args });
+      const order = deployment.version === 3 ? this.store.standbyOrder(first.id) : undefined;
+      const data = await this.reservationData(deployment, operator.address, args, order, block.timestamp);
       const [nonce, gasPrice, balance] = await Promise.all([
         this.client.getTransactionCount({ address: operator.address, blockTag: "pending" }),
         this.client.getGasPrice(),
@@ -229,11 +238,32 @@ export class Worker {
         chainId: deployment.chainId, type: "legacy", to: deployment.address, data, gas: gasLimit, gasPrice, nonce,
       });
       const job = { event: deployment.address, entryId: first.id, signer: operator.address, nonce, raw, hash: keccak256(raw) };
-      if (!this.store.storeJob(job)) return false;
+      if (!this.store.storeJob(job, order?.signature ?? null)) return false;
       await this.broadcast(job);
       return true;
     }
     return false;
+  }
+
+  private async reservationData(
+    event: Deployment, account: Address, args: readonly [bigint, bigint, bigint, Address, bigint],
+    order: StandbyOrder | undefined, time: bigint,
+  ) {
+    const target = contract(event);
+    if (order && BigInt(order.validBefore) > time) {
+      const { r, s, yParity } = parseSignature(order.signature);
+      const authorization = { validAfter: 0n, validBefore: BigInt(order.validBefore), v: 27 + yParity, r, s };
+      const standbyArgs = [...args, order.orderRef, authorization] as const;
+      try {
+        await this.client.simulateContract({ ...target, functionName: "reserveStandbyOffer", args: standbyArgs, account });
+        return encodeFunctionData({ abi: seatRelistAbi, functionName: "reserveStandbyOffer", args: standbyArgs });
+      } catch (error) {
+        // A revoked authorization or insufficient balance still earns this buyer the normal offer.
+        if (!(error instanceof BaseError) || !error.walk((cause) => cause instanceof ContractFunctionRevertedError)) throw error;
+      }
+    }
+    await this.client.simulateContract({ ...target, functionName: "reserveOffer", args, account });
+    return encodeFunctionData({ abi: seatRelistAbi, functionName: "reserveOffer", args });
   }
 
   private async broadcast(job: Pick<Job, "raw" | "hash">) {

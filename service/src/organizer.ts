@@ -3,14 +3,15 @@ import { address, contract, sameAddress, type ChainClient, type Deployment } fro
 import { seatRelistAbi, seatRelistBytecode } from "./generated/seatRelist.js";
 import type { Store } from "./store.js";
 
-const previousCreationSize = 15_880;
-const previousCreationHash = "0x6004b4ebeec187579eae8f42839166d6ca0e33199cae3b279c601f90b2fb3371";
+const versionTwoBuilds = [
+  { length: 15_880, hash: "0x6004b4ebeec187579eae8f42839166d6ca0e33199cae3b279c601f90b2fb3371" },
+  { length: 15_881, hash: "0x1f0643ad508a610c23e5b85902779ab5fc224f434e7456d076423b5114dbcff4" },
+];
 
-function creationSize(input: Hex) {
-  if (input.toLowerCase().startsWith(seatRelistBytecode.toLowerCase())) return size(seatRelistBytecode);
-  // An organizer may be registering a transaction prepared before the rebrand.
-  if (size(input) >= previousCreationSize && keccak256(slice(input, 0, previousCreationSize)) === previousCreationHash) {
-    return previousCreationSize;
+function creationBuild(input: Hex) {
+  if (input.toLowerCase().startsWith(seatRelistBytecode.toLowerCase())) return { length: size(seatRelistBytecode), version: 3 };
+  for (const { length, hash } of versionTwoBuilds) {
+    if (size(input) >= length && keccak256(slice(input, 0, length)) === hash) return { length, version: 2 };
   }
 }
 
@@ -32,19 +33,19 @@ export async function verifiedEvent(
     client.getTransactionReceipt({ hash: txHash }),
     client.getTransaction({ hash: txHash }),
   ]);
-  const bytecodeSize = creationSize(tx.input);
+  const build = creationBuild(tx.input);
   if (receipt.status !== "success" || !receipt.contractAddress || !sameAddress(receipt.from, organizer) ||
-      bytecodeSize === undefined || tx.to !== null) {
+      !build || tx.to !== null) {
     throw new Error("Expected an event deployed from the connected organizer wallet");
   }
   const constructor = seatRelistAbi.find((entry) => entry.type === "constructor")!;
-  const [config, tiers] = decodeAbiParameters(constructor.inputs, slice(tx.input, bytecodeSize));
+  const [config, tiers] = decodeAbiParameters(constructor.inputs, slice(tx.input, build.length));
   if (!sameAddress(config.organizer, organizer) || !sameAddress(config.paymentToken, token) || tiers.length !== categories.length) {
     throw new Error("Deployment token, organizer or categories do not match");
   }
   return {
     address: address(receipt.contractAddress), name, categories, details, chainId: client.chain.id, token,
-    deployBlock: Number(receipt.blockNumber), deployTx: txHash, version: 2,
+    deployBlock: Number(receipt.blockNumber), deployTx: txHash, version: build.version,
   } satisfies Deployment;
 }
 
