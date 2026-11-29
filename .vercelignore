@@ -10,6 +10,9 @@
 !/scripts/standby-entry.mjs
 !/scripts/build-site.mjs
 !/service
+!/service/src
+!/service/src/generated
+!/service/src/generated/seatRelist.ts
 !/service/public
 !/service/public/**
 !/vercel.json
