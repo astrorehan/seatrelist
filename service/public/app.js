@@ -2188,6 +2188,7 @@ async function run(action, surface = "message", revealResult = false) {
 }
 
 function navigate(name) {
+  if (name !== view) document.dispatchEvent(new CustomEvent("seatrelist:view-change", { detail: views[name] }));
   showView(name);
   updateControls();
   if (!catalog || !navigator.onLine || !selectedEvent()) return;
@@ -2353,6 +2354,7 @@ setInterval(() => {
 }, 1000);
 
 void run(initialize).then(async () => {
+  document.dispatchEvent(new Event("seatrelist:app-ready"));
   if ("serviceWorker" in navigator && navigator.onLine) {
     void navigator.serviceWorker.register("/sw.js").catch(() => {});
   }

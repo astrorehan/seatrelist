@@ -1,0 +1,272 @@
+.navigation-loader {
+  --navigation-sweep-duration: 480ms;
+  --navigation-grid: rgb(146 174 255 / .14);
+  --navigation-outline: rgb(146 174 255 / .28);
+  --navigation-accent: #a8bfff;
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 52%, rgb(58 82 210 / .38), transparent 57%),
+    radial-gradient(ellipse at 72% 0%, #1d2551, transparent 58%),
+    #090b19;
+  color: #e7eeff;
+  cursor: progress;
+}
+
+.navigation-loader::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(var(--navigation-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--navigation-grid) 1px, transparent 1px);
+  background-position: center;
+  background-size: 3rem 3rem;
+  mask-image: radial-gradient(ellipse at center, #000 7%, transparent 71%);
+  content: "";
+}
+
+.navigation-frame {
+  position: absolute;
+  inset: clamp(1rem, 3.3vw, 2.5rem);
+  border: 1px solid var(--navigation-grid);
+  border-radius: 1.15rem;
+}
+
+.navigation-frame::before, .navigation-frame::after {
+  position: absolute;
+  width: 1.65rem;
+  height: 1.65rem;
+  border: 1px solid var(--navigation-accent);
+  opacity: .64;
+  content: "";
+}
+
+.navigation-frame::before {
+  inset: -1px auto auto -1px;
+  border-width: 1px 0 0 1px;
+  border-top-left-radius: inherit;
+}
+
+.navigation-frame::after {
+  inset: auto -1px -1px auto;
+  border-width: 0 1px 1px 0;
+  border-bottom-right-radius: inherit;
+}
+
+.navigation-scene {
+  display: grid;
+  justify-items: center;
+  gap: .9rem;
+  width: min(34rem, calc(100% - 2.5rem));
+}
+
+.navigation-stage {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: clamp(10.5rem, 29vw, 15.25rem);
+}
+
+.navigation-stage::before, .navigation-stage::after {
+  position: absolute;
+  z-index: -1;
+  border: 1px solid var(--navigation-outline);
+  border-radius: 50%;
+  content: "";
+}
+
+.navigation-stage::before {
+  inset: 22% 4%;
+  transform: rotate(-12deg);
+}
+
+.navigation-stage::after {
+  inset: 15% 1%;
+  border-color: var(--navigation-grid);
+  transform: rotate(11deg);
+}
+
+.navigation-ticket {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24%;
+  align-items: center;
+  width: min(21.5rem, 76%);
+  aspect-ratio: 2.35;
+  transform: rotate(-10deg);
+  filter: drop-shadow(0 .85rem 1.2rem rgb(4 9 40 / .56)) drop-shadow(0 0 1.3rem rgb(80 108 255 / .33));
+}
+
+.navigation-ticket::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 1px solid rgb(227 237 255 / .46);
+  border-radius: .85rem;
+  background:
+    linear-gradient(112deg, rgb(235 244 255 / .32), transparent 44%, rgb(171 166 255 / .24) 68%, transparent 95%),
+    repeating-linear-gradient(-55deg, rgb(255 255 255 / .055) 0 1px, transparent 1px 5px),
+    linear-gradient(134deg, #4b6cf5 6%, #2846cc 56%, #182776 100%);
+  mask-image: radial-gradient(circle .53rem at 0 50%, transparent calc(100% - 1px), #000),
+    radial-gradient(circle .53rem at 100% 50%, transparent calc(100% - 1px), #000);
+  mask-composite: intersect;
+  content: "";
+}
+
+.navigation-ticket-brand {
+  display: flex;
+  align-items: center;
+  gap: clamp(.3rem, 1.3vw, .55rem);
+  padding-inline: clamp(.65rem, 3vw, 1.3rem) .25rem;
+  color: #fffaf5;
+  font-size: clamp(1.25rem, 5vw, 2.1rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -.045em;
+  text-shadow: 0 1px 4px rgb(12 29 86 / .36);
+}
+
+.navigation-ticket-brand img {
+  flex: none;
+  width: clamp(1.35rem, 5vw, 2rem);
+  height: auto;
+}
+
+.navigation-ticket-stub {
+  display: grid;
+  place-items: center;
+  height: 74%;
+  border-inline-start: 1px dashed rgb(228 239 255 / .52);
+}
+
+.navigation-ticket-stub::before {
+  width: min(2rem, 52%);
+  height: 38%;
+  background: repeating-linear-gradient(90deg, currentColor 0 1px, transparent 1px 3px,
+    currentColor 3px 5px, transparent 5px 7px, currentColor 7px 8px, transparent 8px 11px);
+  color: rgb(236 244 255 / .73);
+  content: "";
+}
+
+.navigation-scan {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background:
+    linear-gradient(90deg, transparent, #90acff 28%, #effaff 50%, #90acff 72%, transparent) center / 100% 1px no-repeat,
+    radial-gradient(ellipse 53% 9% at center, rgb(145 191 255 / .83), transparent 91%),
+    radial-gradient(ellipse 45% 25% at center, rgb(112 158 255 / .32), transparent 90%);
+}
+
+.navigation-label {
+  font: 400 .75rem/1.5 var(--font-mono);
+  letter-spacing: .105em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.navigation-track {
+  width: 5rem;
+  height: 2px;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--navigation-outline);
+}
+
+.navigation-track::before {
+  display: block;
+  width: 42%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, var(--navigation-accent), transparent);
+  transform: translateX(70%);
+  content: "";
+}
+
+.navigation-loader[data-phase="cover"] { animation: navigation-cover 235ms cubic-bezier(.2, .65, .3, 1) both; }
+.navigation-loader[data-phase="cover"] .navigation-scene { animation: navigation-settle 235ms var(--ease) both; }
+.navigation-loader[data-phase="arrive"] .navigation-ticket { animation: navigation-ticket-lift var(--navigation-sweep-duration) ease-in-out both; }
+.navigation-loader[data-phase="arrive"] .navigation-scan { animation: navigation-sweep var(--navigation-sweep-duration) cubic-bezier(.47, .13, .32, 1) both; }
+.navigation-loader[data-phase="arrive"] .navigation-track::before { animation: navigation-progress 760ms ease-in-out infinite; }
+.navigation-loader[data-phase="reveal"] { animation: navigation-reveal 260ms cubic-bezier(.58, 0, .36, 1) both; }
+
+.navigation-loader[data-phase="tab"] {
+  --navigation-grid: var(--brand-surface);
+  --navigation-outline: var(--brand-border);
+  --navigation-accent: var(--primary);
+  z-index: 20;
+  padding-top: var(--app-header-offset);
+  background: radial-gradient(ellipse at 50% 56%, var(--brand-surface), transparent 52%), var(--background);
+  color: var(--foreground);
+  pointer-events: none;
+  animation: navigation-tab 330ms ease both;
+}
+
+.navigation-loader[data-phase="tab"] .navigation-frame { display: none; }
+.navigation-loader[data-phase="tab"] .navigation-scene {
+  width: min(18rem, calc(100% - 2rem));
+  gap: .6rem;
+  animation: navigation-tab-scene 145ms var(--ease) both;
+}
+.navigation-loader[data-phase="tab"] .navigation-stage { height: 7rem; }
+.navigation-loader[data-phase="tab"] .navigation-ticket {
+  width: min(12rem, 76%);
+  filter: drop-shadow(0 .45rem .7rem rgb(11 24 85 / .4));
+}
+.navigation-loader[data-phase="tab"] .navigation-ticket-brand { padding-inline-start: .68rem; font-size: clamp(1.05rem, 4vw, 1.35rem); }
+.navigation-loader[data-phase="tab"] .navigation-ticket-brand img { width: 1.3rem; }
+.navigation-loader[data-phase="tab"] .navigation-scan { animation: navigation-sweep 305ms linear both; }
+.navigation-loader[data-phase="tab"] .navigation-track { width: 3rem; }
+
+@keyframes navigation-cover {
+  from { clip-path: polygon(0 112%, 100% 100%, 100% 100%, 0 100%); }
+  to { clip-path: polygon(0 0, 100% -12%, 100% 100%, 0 100%); }
+}
+
+@keyframes navigation-settle {
+  from { transform: translateY(.85rem) scale(.96); }
+  to { transform: none; }
+}
+
+@keyframes navigation-ticket-lift {
+  from, to { transform: rotate(-10deg); }
+  54% { transform: translateY(-.38rem) rotate(-7deg); }
+}
+
+@keyframes navigation-sweep {
+  from { opacity: 0; transform: translateY(-42%); }
+  23%, 72% { opacity: 1; }
+  to { opacity: 0; transform: translateY(40%); }
+}
+
+@keyframes navigation-progress {
+  from { transform: translateX(70%); }
+  50% { transform: translateX(150%); }
+  to { transform: translateX(70%); }
+}
+
+@keyframes navigation-reveal {
+  from { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 112%); }
+  to { clip-path: polygon(0 0, 100% 0, 100% -12%, 0 0); }
+}
+
+@keyframes navigation-tab {
+  from, 52% { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes navigation-tab-scene {
+  from { opacity: 0; transform: translateY(.4rem) scale(.97); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navigation-loader { display: none; }
+}

@@ -55,6 +55,8 @@ const staticFiles = new Map<string, [string, string]>([
   ["/landing.css", ["landing.css", css]],
   ["/landing.js", ["landing.js", script]],
   ["/product.css", ["product.css", css]],
+  ["/navigation.css", ["navigation.css", css]],
+  ["/navigation.js", ["navigation.js", script]],
   ["/theme.js", ["theme.js", script]],
   ["/app.js", ["app.js", script]],
   ["/checkout.js", ["checkout.js", script]],
