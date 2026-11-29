@@ -112,6 +112,13 @@ async function verifyPageLayout(browser, origin) {
     await guarantees.getByText("Expired offers cost nothing", { exact: true }).press("Space");
     assert.match(await guarantees.locator("details[open]").innerText(), /next eligible buyer/);
 
+    const walletQuestion = page.getByText("Do I need a wallet to see the demo?", { exact: true });
+    const walletAnswer = page.locator("#faq").getByRole("link", { name: "verify the recorded resale" });
+    await walletQuestion.press("Enter");
+    assert.equal(await walletAnswer.isVisible(), true);
+    await walletQuestion.press("Space");
+    assert.equal(await walletAnswer.isVisible(), false);
+
     await page.getByRole("button", { name: "Switch to dark theme" }).click();
     const official = page.getByRole("region", { name: "Official event listings" });
     const demos = page.getByRole("region", { name: "SeatRelist testnet demos" });
@@ -255,6 +262,10 @@ async function verifyRecordedReceipts(browser, origin) {
     assert.equal(await page.locator("#receipt-recorded-note").isVisible(), true);
     await page.goBack();
     await page.waitForFunction((expected) => Math.abs(scrollY - expected) <= 2, scrollBefore);
+
+    await page.getByRole("link", { name: "View standby receipt" }).click();
+    await watchText(page, "#receipt-event-name", standby.eventName);
+    await watchText(page, "#receipt-entries", "Purchase completed");
 
     await page.goto(`${origin}/app`);
     const flagship = page.getByRole("link", { name: "See an automatic standby purchase" });

@@ -11,10 +11,12 @@
   <link rel="preload" href="/assets/hero-sky.webp" as="image" type="image/webp">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/landing.css">
+  <link rel="stylesheet" href="/navigation.css">
   <script src="/theme.js"></script>
   <script src="/landing.js" defer></script>
 </head>
 <body class="landing">
+  <script src="/navigation.js"></script>
   <a class="skip-link" href="#main">Skip to content</a>
 
   <header class="site-header">
@@ -227,6 +229,24 @@
           <summary>Sponsored resale and refunds <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
           <p>Version 2 and later events support sponsored resale through a funded relayer and face-value refunds funded by the treasury when the event is cancelled.</p>
         </details>
+      </div>
+    </section>
+
+    <section class="demo-banner chapter-dark container" aria-labelledby="standby-demo-heading">
+      <div class="demo-banner-art" aria-hidden="true">
+        <svg class="icon demo-banner-watermark"><use href="/assets/icons.svg#ticket"></use></svg>
+        <span></span><span></span><span></span><span></span><span></span><span></span>
+      </div>
+      <div class="demo-banner-content">
+        <div class="demo-banner-icons" aria-hidden="true">
+          <span class="demo-banner-badge"><svg class="icon"><use href="/assets/icons.svg#ticket"></use></svg></span>
+          <span class="demo-banner-badge"><img src="/assets/usd8.png" alt="" width="24" height="24" loading="lazy"></span>
+          <svg class="icon"><use href="/assets/icons.svg#arrow-right"></use></svg>
+          <span class="demo-banner-badge"><svg class="icon"><use href="/assets/icons.svg#shield"></use></svg></span>
+        </div>
+        <h2 id="standby-demo-heading">See a sold-out ticket change hands.</h2>
+        <p>Follow a 2 tUSD8 standby purchase on Aevum Testnet, from the buyer’s permission to the seller’s payout and the ticket transfer.</p>
+        <a class="button button-large button-primary" href="/app?demo=standby#receipts">View standby receipt <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
       </div>
     </section>
   </main>
