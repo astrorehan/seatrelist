@@ -2,6 +2,8 @@
   "chainId": 44005,
   "origin": "https://aevum-ticketing.vercel.app",
   "event": "0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9",
+  "eventName": "SeatRelist Standby Showcase",
+  "categories": ["General"],
   "ticketId": "1",
   "holder": "0x2682048b0182B9BCc49EB2A1C3a8f24952fAec39",
   "operator": "0x58Db9c645E7d79FA07DC32AEeE0091a54FbB0e49",

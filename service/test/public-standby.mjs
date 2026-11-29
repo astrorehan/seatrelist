@@ -40,6 +40,12 @@ try {
     const buyerUI = await walletPage(browser, client, buyer, origin);
     const sellerUI = await walletPage(browser, client, seller, origin);
     desks.push(buyerUI.page, sellerUI.page);
+    await sellerUI.page.goto(desk + "#tickets");
+    if (!ticket) {
+      await sellerUI.page.getByRole("button", { name: "Switch to Aevum Testnet" }).click();
+      await sellerUI.page.getByRole("button", { name: "Buy ticket" }).click();
+      await sellerUI.page.locator("#checkout-progress").filter({ hasText: "Ticket #1 purchased" }).waitFor({ timeout: 60_000 });
+    }
     await buyerUI.page.goto(desk + "#tickets");
     await buyerUI.page.getByRole("button", { name: "Check status" }).click();
     const queue = buyerUI.page.locator("#queue-status");
@@ -47,19 +53,13 @@ try {
     if (!/on the waitlist/.test(await queue.innerText())) {
       await buyerUI.page.getByRole("button", { name: "Join waitlist" }).click({ timeout: 90_000 });
     }
-    if (!/Standby can buy/.test(await queue.innerText())) {
-      await buyerUI.page.getByRole("button", { name: /Auto-buy one/ }).click();
-      await queue.filter({ hasText: "Standby can buy" }).waitFor();
+    if (!/Auto-buy is on/.test(await queue.innerText())) {
+      await buyerUI.page.getByRole("button", { name: "Allow auto-buy for one ticket" }).click();
+      await queue.filter({ hasText: "Auto-buy is on" }).waitFor();
     }
     await buyerUI.context.close();
-    await sellerUI.page.goto(desk + "#tickets");
-    if (!ticket) {
-      await sellerUI.page.getByRole("button", { name: "Buy ticket" }).click();
-      await sellerUI.page.locator("#message").filter({ hasText: "Ticket #1 purchased" }).waitFor({ timeout: 60_000 });
-    }
     await sellerUI.page.getByRole("link", { name: "My tickets", exact: true }).click();
-    await sellerUI.page.getByRole("button", { name: "Open ticket" }).click({ timeout: 90_000 });
-    await sellerUI.page.getByRole("button", { name: "List for resale" }).click();
+    await sellerUI.page.getByRole("button", { name: "List for resale at 2.00 tUSD8" }).click({ timeout: 90_000 });
     await sellerUI.page.locator("#message").filter({ hasText: "Ticket #1 listed" }).waitFor({ timeout: 45_000 });
     await sellerUI.context.close();
     const deadline = Date.now() + 120_000;
@@ -81,7 +81,7 @@ try {
   assert.equal(payment.to, seller.address);
   assert.equal(payment.tUSD8, "2");
   assert.equal(address((await client.getTransaction({ hash })).from), catalog.workerAddress);
-  await writeFile(proofPath, JSON.stringify({ chainId: 44005, origin, event: event.address,
+  await writeFile(proofPath, JSON.stringify({ chainId: 44005, origin, event: event.address, eventName: event.name, categories: event.categories,
     ticketId: "1", holder: buyer.address, operator: catalog.workerAddress, receipt }, null, 2) + "\n");
   console.log("Confirmed public standby purchase and seller payment:", hash);
 } catch (error) {

@@ -46,7 +46,7 @@ async function localChain() {
 }
 
 function msg(page, value, timeout = 20_000) {
-  return page.locator("#message").filter({ hasText: value }).waitFor({ state: "visible", timeout });
+  return page.locator("#message, #checkout-progress, #waitlist-progress").filter({ hasText: value }).waitFor({ state: "visible", timeout });
 }
 
 async function watchText(page, selector, value, timeout = 20_000) {
@@ -176,6 +176,7 @@ async function verifyPageLayout(browser, origin) {
 
 async function verifyRecordedReceipts(browser, origin) {
   const proof = JSON.parse(await readFile(new URL("../../deployments/proof.json", import.meta.url), "utf8"));
+  const standby = JSON.parse(await readFile(new URL("../../deployments/standby-testnet.json", import.meta.url), "utf8"));
   const explorer = "https://explorer-test.qday.info";
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
   let useSavedReceipt = false;
@@ -183,7 +184,9 @@ async function verifyRecordedReceipts(browser, origin) {
     await page.route(`${origin}/events`, async (route) => {
       const catalog = await (await route.fetch()).json();
       await route.fulfill({ json: {
-        ...catalog, chain: { ...catalog.chain, id: proof.deployment.chainId, explorer }, events: [proof.deployment],
+        ...catalog, chain: { ...catalog.chain, id: proof.deployment.chainId, explorer }, events: [proof.deployment, {
+          ...proof.deployment, address: standby.event, name: standby.eventName, categories: standby.categories,
+        }],
       } });
     });
     await page.route(`${origin}/events/${proof.deployment.address}/receipts/*`, (route) => {
@@ -192,6 +195,17 @@ async function verifyRecordedReceipts(browser, origin) {
       return evidence && !useSavedReceipt
         ? route.fulfill({ json: evidence })
         : route.fulfill({ status: 503, json: { error: "Live receipt unavailable" } });
+    });
+    await page.route(`${origin}/events/${standby.event}/receipts/${standby.receipt.hash}`, (route) => route.fulfill({ json: standby.receipt }));
+    await page.route(`${origin}/events/${standby.event}/tickets/1`, (route) => route.fulfill({ json: {
+      ticketId: "1", ticket: { tierId: "1", holder: standby.holder, ownershipVersion: "2" }, checkInOpen: "1795945800", checkInClose: "1795946000",
+    } }));
+    await page.route(`${origin}/events/${proof.deployment.address}/tiers/*`, (route) => {
+      const tierId = new URL(route.request().url()).pathname.split("/").at(-1);
+      return route.fulfill({ json: {
+        tierId, price: tierId === "2" ? "3000000" : "2000000", chainTime: "1795945000", saleClose: "1795945400",
+        resaleClose: "1795945800", capacity: 2, sold: 0, worker: "ready",
+      } });
     });
 
     const verifyReceipt = async (hash, entry) => {
@@ -241,12 +255,53 @@ async function verifyRecordedReceipts(browser, origin) {
     assert.equal(await page.locator("#receipt-recorded-note").isVisible(), true);
     await page.goBack();
     await page.waitForFunction((expected) => Math.abs(scrollY - expected) <= 2, scrollBefore);
+
+    await page.goto(`${origin}/app`);
+    const flagship = page.getByRole("link", { name: "See an automatic standby purchase" });
+    assert.ok((await flagship.boundingBox()).y < 844);
+    await flagship.click();
+    await watchText(page, "#receipt-event-name", standby.eventName);
+    for (const label of ["Buyer authorized one ticket", "A holder listed the ticket", "Purchase completed", "Buyer paid", "Seller received", "Ticket now held by", "Network fee paid by"]) {
+      await watchText(page, "#receipt-entries", label);
+    }
+    await watchText(page, "#receipt-entries", standby.holder);
+    const entries = await page.locator("#receipt-entries").innerText();
+    assert.doesNotMatch(entries, /Offer #1 reserved/);
+    await page.getByRole("button", { name: "Switch to dark theme" }).click();
+    assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    await page.getByRole("link", { name: "View ticket #1" }).click();
+    await watchText(page, "#ticket-details", standby.holder);
+
+    await page.goto(`${origin}/app?event=${proof.deployment.address}#tickets`);
+    await page.getByText("Supporter", { exact: true }).click();
+    await watchText(page, "#tier-price", "3.00");
+    assert.equal(new URL(page.url()).searchParams.get("tier"), "2");
+    const nav = page.getByRole("navigation", { name: "Ticket desk" });
+    await nav.getByRole("link", { name: "Gate", exact: true }).click();
+    await nav.getByRole("link", { name: "Demo tickets", exact: true }).click();
+    await flagship.click();
+    await watchText(page, "#receipt-event-name", standby.eventName);
+    assert.equal(await page.locator("#receipt-event").inputValue(), standby.event);
+    assert.equal(await page.locator("#event").inputValue(), proof.deployment.address);
+    await nav.getByRole("link", { name: "Demo tickets", exact: true }).click();
+    await page.reload();
+    await watchText(page, "#tier-price", "3.00");
+    await page.goBack();
+    await watchText(page, "#receipt-event-name", standby.eventName);
+    await page.goBack();
+    await watchText(page, "#tier-price", "3.00");
+
+    await page.route(`${origin}/events`, (route) => route.fulfill({ status: 503, json: { error: "Catalog temporarily unavailable" } }));
+    await page.goto(`${origin}/app?demo=standby#receipts`);
+    await watchText(page, "#receipt-recorded-note", "Showing the saved testnet receipt");
+    await watchText(page, "#receipt-entries", standby.operator);
   } finally {
     await page.close();
   }
 }
 
-async function verifyBrowserPush({ context, page }, origin, event) {
+async function verifyBrowserPush({ context, page }, origin, event, wallet) {
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   const worker = await until(() => context.serviceWorkers().find((candidate) => candidate.url() === origin + "/sw.js"),
     "Browser service worker did not register", 6_000);
@@ -264,10 +319,12 @@ async function verifyBrowserPush({ context, page }, origin, event) {
     } finally {
       self.registration.showNotification = original;
     }
-  }, { tag, event: event.name, expiresAt: Math.floor(Date.now() / 1000) + 120, url: `/app?event=${event.address}&tier=2#tickets` });
+  }, { tag, event: event.name, wallet, expiresAt: Math.floor(Date.now() / 1000) + 120, url: `/app?event=${event.address}&tier=2&wallet=${wallet}#tickets` });
   assert.equal(notification.title, "Your SeatRelist offer is ready");
   assert.equal(notification.options.tag, tag);
   assert.equal(new URL(notification.options.data.url).searchParams.get("tier"), "2");
+  assert.equal(new URL(notification.options.data.url).searchParams.get("wallet"), wallet);
+  assert.match(notification.options.body, new RegExp(wallet.slice(0, 8)));
 }
 
 async function scanCamera(page, png) {
@@ -413,12 +470,13 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     pages.push(...clients.map(({ page }) => page));
     const app = (event, tab = "tickets") => `${origin}/app?event=${event.address}#${tab}`;
 
-    async function createEvent(name, resaleSeconds) {
+    async function createEvent(name, resaleSeconds, treasury = organizer.address) {
       const { page } = admin;
       await page.goto(app(events[0], "organizer"));
       await page.getByRole("button", { name: "Open organizer tools" }).click();
       await page.locator("#admin-create").waitFor({ state: "visible" });
       await page.locator("#new-name").fill(name);
+      await page.locator("#new-treasury").fill(treasury);
       await page.locator("#new-venue").fill("SeatRelist workshop");
       await page.locator("#new-operator").fill(operator.address);
       await page.locator("#new-gates").fill(gate.address + "\n" + gateTwo.address);
@@ -468,7 +526,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
 
     await Promise.all([sellerUI, firstUI, buyerUI].map(({ page }) => page.goto(app(event))));
     if (!live) {
-      await verifyBrowserPush(buyerUI, origin, event);
+      await verifyBrowserPush(buyerUI, origin, event, buyer.address);
       const endpoint = "https://fcm.googleapis.com/fcm/send/browser-check";
       const subscription = { endpoint, keys: { p256dh: "x".repeat(87), auth: "x".repeat(22) } };
       assert.equal((await fromPage(origin, buyer, "/push/subscription", "PUT", subscription)).status, 200);
@@ -482,8 +540,11 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await check.click();
       assert.deepEqual(await (await checked).json(), { subscribed: true });
       await mute.waitFor({ timeout: 5000 });
+      await watchText(buyerUI.page, "#notification-status", /Wallet|wallet/);
+      await watchText(buyerUI.page, "#notification-status", /· On$/);
       await buyerUI.switchAccount(first);
       await check.click();
+      await watchText(buyerUI.page, "#notification-status", /· Off$/);
       assert.equal(await mute.isVisible(), false);
       assert.equal((await (await fromPage(origin, first, "/push/subscription/status", "POST", { endpoint })).json()).subscribed, false);
       await buyerUI.switchAccount(buyer);
@@ -491,22 +552,55 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await mute.click();
       await msg(buyerUI.page, "Offer notifications turned off");
       assert.equal((await (await fromPage(origin, buyer, "/push/subscription/status", "POST", { endpoint })).json()).subscribed, false);
+      await buyerUI.page.evaluate(() => { Object.defineProperty(window, "PushManager", { value: undefined, configurable: true }); });
+      await check.click();
+      await watchText(buyerUI.page, "#notification-status", "Unavailable. Use Check status for offers and expiry times.");
+      assert.equal(await check.isEnabled(), true);
+      await buyerUI.page.goto(`${origin}/app?event=${event.address}&wallet=${first.address}#tickets`);
+      await watchText(buyerUI.page, "#notification-wallet", `This alert was sent to wallet ${first.address.slice(0, 8)}…${first.address.slice(-4)}`);
+    }
+    const switchNetwork = sellerUI.page.locator('[data-action="switch-network"]');
+    if (!live) {
+      await switchNetwork.waitFor();
+      await sellerUI.declineNext("wallet_switchEthereumChain");
+      await switchNetwork.click();
+      await msg(sellerUI.page, "Network switch declined");
+    }
+    await switchNetwork.click();
+    const buy = sellerUI.page.getByRole("button", { name: "Buy ticket", exact: true });
+    if (!live) {
+      await watchText(sellerUI.page, "#checkout-fee", /About .* ETH/);
+      await sellerUI.declineNext("eth_sendTransaction");
+      await buy.click();
+      await msg(sellerUI.page, "Token permission declined. Select Buy ticket to try again.");
+      assert.equal(sellerUI.calls.get("approve"), undefined);
+      const unchanged = await client.readContract({ ...contract(event), functionName: "getTier", args: [1n] });
+      assert.equal(unchanged.sold, 0);
+      assert.equal(unchanged.price, price);
     }
     let delayed = true;
     await sellerUI.page.route("**/transactions/*", async (route) => {
       const hash = route.request().url().split("/").at(-1);
       if (delayed && sellerUI.calls.get("buyPrimary")?.includes(hash)) {
-        return route.fulfill({ json: { state: "pending", confirmations: 0 } });
+        return route.fulfill({ status: 503, json: { error: "Receipt temporarily unavailable" } });
       }
       return route.continue();
     });
-    await sellerUI.page.getByRole("button", { name: "Buy ticket" }).click();
-    await watchText(sellerUI.page, "#pending-operations", /buy · 0x/);
+    if (!live) {
+      await sellerUI.page.route(`**/events/${event.address}/purchases/*`, (route) => route.fulfill({ json: { ticketId: null } }));
+    }
+    await buy.click();
+    const resume = sellerUI.page.getByRole("button", { name: "Resume General purchase for SeatRelist Product Flow" });
+    if (!live) await msg(sellerUI.page, "Purchase submitted. Reconnect to check confirmation using Resume.");
+    await resume.waitFor();
     await sellerUI.page.reload();
-    if (live) delayed = false;
-    await sellerUI.page.getByRole("button", { name: "Resume", exact: true }).click();
-    await msg(sellerUI.page, "Ticket #1 purchased.");
+    await sellerUI.page.locator("#event").selectOption(anchor[0].address);
     delayed = false;
+    await resume.click();
+    await msg(sellerUI.page, "Ticket #1 purchased.");
+    assert.equal(await sellerUI.page.locator("#event").inputValue(), event.address);
+    assert.equal(new URL(sellerUI.page.url()).searchParams.get("event"), event.address);
+    assert.equal(new URL(sellerUI.page.url()).searchParams.get("tier"), "1");
     assert.equal(sellerUI.calls.get("buyPrimary").length, 1);
     if (!live) {
       const path = `**/wallets/${seller.address}/tickets`;
@@ -520,13 +614,29 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     if (!live) await watchText(sellerUI.page, "#owned-status", "Syncing confirmed tickets");
     await watchText(sellerUI.page, "#owned-tickets", "Ticket #1");
     await watchText(sellerUI.page, "#owned-tickets", "Workshop entry for one");
-    await sellerUI.page.getByRole("button", { name: "Open ticket" }).click();
-    await sellerUI.page.getByRole("button", { name: "List for resale" }).click();
+    await watchText(sellerUI.page, "#owned-tickets", "Held in this wallet");
+    if (!live) {
+      await sellerUI.page.goBack();
+      await msg(sellerUI.page, "Ticket #1 purchased.");
+      await sellerUI.switchAccount(buyer);
+      assert.equal(await sellerUI.page.locator("#checkout-progress").textContent(), "");
+      assert.equal(await sellerUI.page.locator("#checkout-tickets").isVisible(), false);
+      await sellerUI.switchAccount(seller);
+      await sellerUI.page.getByRole("link", { name: "My tickets", exact: true }).click();
+      await watchText(sellerUI.page, "#owned-tickets", "Held in this wallet");
+    }
+    await watchText(sellerUI.page, "#owned-tickets", "Your ticket stays in this wallet until someone buys it.");
+    await sellerUI.page.getByRole("button", { name: "List for resale at 1.00 tUSD8" }).click();
     await msg(sellerUI.page, "Ticket #1 listed");
-    await sellerUI.page.getByLabel("Gate wallet address").fill(gate.address);
+    await watchText(sellerUI.page, "#owned-tickets", "Listed · Waiting for a buyer");
+    await sellerUI.page.getByRole("button", { name: "Prepare check-in QR" }).click();
+    await sellerUI.page.getByLabel("Authorized gate").selectOption(gate.address);
     await sellerUI.page.getByRole("button", { name: "Sign holder permit" }).click();
     await msg(sellerUI.page, "Permit signed");
-    const oldPermit = await sellerUI.page.locator("#permit").inputValue();
+    await watchText(sellerUI.page, "#permit-gate", `Gate 1 · ${gate.address.slice(0, 8)}…${gate.address.slice(-4)}`);
+    await sellerUI.context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await sellerUI.page.getByRole("button", { name: "Copy signed permit" }).click();
+    const oldPermit = await sellerUI.page.evaluate(() => navigator.clipboard.readText());
 
     await firstUI.page.getByRole("button", { name: "Join waitlist" }).click();
     await watchText(firstUI.page, "#queue-status", "You have an offer");
@@ -556,6 +666,10 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     assert.equal(await client.readContract({ address: token, abi: erc20Abi, functionName: "allowance", args: [buyer.address, event.address] }), 0n);
     const target = contract(event);
     assert.equal((await client.readContract({ ...target, functionName: "getTicket", args: [1n] })).holder, buyer.address);
+    await sellerUI.page.getByRole("link", { name: "My tickets", exact: true }).click();
+    await watchText(sellerUI.page, "#ticket-activity", "Sold · 1.00 tUSD8 received");
+    await sellerUI.page.getByRole("button", { name: /View payment receipt/ }).click();
+    await watchText(sellerUI.page, "#receipt-entries", "Gas-sponsored resale payout");
 
     const open = (await eventState(client, event)).checkInOpen;
     if (control) {
@@ -566,9 +680,10 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     await Promise.all([gateUI, gateTwoUI].map(({ page }) => page.goto(app(event, "gate"))));
     await gateUI.page.getByLabel("Signed permit").fill(oldPermit);
     await gateUI.page.getByRole("button", { name: "Complete check-in" }).click();
-    await watchText(gateUI.page, "#gate-progress", /Entry still needs confirmation/);
+    await watchText(gateUI.page, "#gate-progress", /Hold entry\..*current holder/);
 
-    await buyerUI.page.getByRole("link", { name: "Gate", exact: true }).click();
+    await buyerUI.page.getByRole("link", { name: "My tickets", exact: true }).click();
+    await buyerUI.page.getByRole("button", { name: "Prepare check-in QR" }).click();
     await buyerUI.page.getByLabel("Gate wallet address").fill(gate.address);
     await buyerUI.page.getByRole("button", { name: "Sign holder permit" }).click();
     await buyerUI.page.locator("#permit-qr").waitFor({ state: "visible" });
@@ -583,11 +698,12 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     await gateUI.page.reload();
     await gateUI.context.setOffline(true);
     await gateUI.page.reload();
-    await watchText(gateUI.page, "#offline-status", /Offline/);
+    await watchText(gateUI.page, "#gate-progress", /Hold entry\. Offline/);
     await gateUI.page.locator("#qr-file").setInputFiles({ name: "permit.png", mimeType: "image/png", buffer: Buffer.from(png, "base64") });
     await watchText(gateUI.page, "#gate-progress", "Permit saved");
     assert.equal(await gateUI.page.getByRole("button", { name: "Complete check-in" }).isDisabled(), true);
     await gateUI.context.setOffline(false);
+    await watchText(gateUI.page, "#gate-progress", "Back online. Complete check-in to verify this permit.");
     await scanCamera(gateTwoUI.page, pngTwo);
     const doorStart = Date.now();
     await Promise.all([gateUI, gateTwoUI].map(({ page }) => page.getByRole("button", { name: "Complete check-in" }).click()));
@@ -597,6 +713,24 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       return statuses.filter((status) => status.includes("Admit this attendee once.")).length === 1;
     }, "Expected exactly one verified admission");
     const gateMs = Date.now() - doorStart;
+    if (!live) {
+      const admissions = await Promise.all([gateUI, gateTwoUI].map(({ page }) => page.locator("#gate-progress").innerText()));
+      const admitted = [gateUI, gateTwoUI][admissions.findIndex((line) => line.includes("Admit this attendee once."))];
+      await admitted.page.evaluate(() => {
+        navigator.mediaDevices.getUserMedia = async () => { throw new DOMException("Denied", "NotAllowedError"); };
+      });
+      await admitted.page.getByRole("button", { name: "Scan QR" }).click();
+      await watchText(admitted.page, "#gate-progress", "Hold entry. Camera unavailable.");
+      const input = admitted.page.getByLabel("Signed permit");
+      await input.fill(JSON.stringify({ ...JSON.parse(oldPermit), deadline: "1" }));
+      await watchText(admitted.page, "#gate-progress", "Hold entry. This permit expired.");
+      await input.fill(JSON.stringify({ ...JSON.parse(oldPermit), event: anchor[0].address }));
+      await watchText(admitted.page, "#gate-progress", "Hold entry. This QR is for FIFA World Cup 2026.");
+      await admitted.context.setOffline(true);
+      await watchText(admitted.page, "#gate-progress", "Hold entry. Offline.");
+      assert.equal(await admitted.page.getByRole("button", { name: "Complete check-in" }).isDisabled(), true);
+      await admitted.context.setOffline(false);
+    }
     assert.equal((await fromPage(origin, buyer, tier, "PUT", {})).status, 410);
     await until(() => store.events(event.address).some(({ name }) => name === "TicketCheckedIn"), "Check-in did not index");
     const report = await buildReport(client, store, event);
@@ -606,17 +740,36 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     assert.equal(report.evidence.flatMap(({ checkIns }) => checkIns).length, 1);
     assert.equal(address((await client.getTransaction({ hash: report.payments.find(({ kind }) => kind === "resale").hash })).from), sponsor.address);
 
-    const cancelled = await createEvent("SeatRelist Refund Flow", 240);
+    const cancelled = await createEvent("SeatRelist Refund Flow", 240, live ? organizer.address : sponsor.address);
     await sellerUI.page.goto(app(cancelled));
     sellerUI.changeNetworkAfter("approve");
     await sellerUI.page.getByRole("button", { name: "Buy ticket" }).click();
     await msg(sellerUI.page, "Wallet or network changed.");
-    await sellerUI.page.getByRole("button", { name: "Resume", exact: true }).click();
+    await sellerUI.page.getByRole("button", { name: "Resume General purchase for SeatRelist Refund Flow" }).click();
     await msg(sellerUI.page, "Ticket #1 purchased.");
     await admin.page.getByRole("button", { name: "Open organizer tools" }).click();
+    if (!live) {
+      await firstUI.page.goto(app(cancelled, "organizer"));
+      await firstUI.page.getByRole("button", { name: "Open organizer tools" }).click();
+      await watchText(firstUI.page, "#admin-status", "This wallet has no role on the selected event.");
+      await admin.page.locator("#admin-manage").waitFor({ state: "visible" });
+      await admin.page.locator("#role-change").selectOption("operator");
+      await admin.page.locator("#role-wallet").fill(buyer.address);
+      await admin.page.getByRole("button", { name: "Update role" }).click();
+      await watchText(admin.page, "#admin-health", "Queue paused. Worker uses a different wallet");
+      await watchText(admin.page, "#refund-status", "The treasury must authorize 1.00 tUSD8.");
+      await gateTwoUI.switchAccount(sponsor);
+      await gateTwoUI.page.goto(app(cancelled, "organizer"));
+      await gateTwoUI.page.getByRole("button", { name: "Open organizer tools" }).click();
+      await gateTwoUI.page.getByRole("button", { name: "Approve treasury funding" }).click();
+      await watchText(gateTwoUI.page, "#refund-status", "Refund funding authorized.");
+      await admin.page.getByRole("button", { name: "Open organizer tools" }).click();
+      await watchText(admin.page, "#refund-status", "The organizer can cancel and fund 1.00 tUSD8 in refunds.");
+    }
     await admin.page.getByLabel("Close sales and check-in and fund refunds for all current holders").check();
     await admin.page.getByRole("button", { name: "Cancel event", exact: true }).click();
     await msg(admin.page, "Event cancelled.");
+    await watchText(admin.page, "#refund-status", "1.00 tUSD8 remains claimable");
     await sellerUI.page.getByRole("link", { name: "My tickets", exact: true }).click();
     await sellerUI.page.getByRole("button", { name: "Claim refund" }).click();
     await msg(sellerUI.page, "Refund for ticket #1 confirmed.");
@@ -669,14 +822,39 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       assert.equal(new URL(visitor.url()).searchParams.get("event"), standbyEvent.address);
       await visitor.close();
       await Promise.all([firstUI.page, sellerUI.page].map((page) => page.goto(app(standbyEvent))));
+      await sellerUI.page.getByRole("button", { name: "Buy ticket" }).click();
+      await msg(sellerUI.page, "Ticket #1 purchased.");
+      const tierRead = `**/events/${standbyEvent.address}/tiers/1`;
+      await firstUI.page.route(tierRead, (route) => route.fulfill({ status: 503, json: { error: "Temporarily unavailable" } }));
+      await firstUI.page.reload();
+      await watchText(firstUI.page, "#waitlist-availability", "Waitlist temporarily unavailable.");
+      await firstUI.page.unroute(tierRead);
+      await firstUI.page.getByRole("button", { name: "Check again" }).click();
       await firstUI.page.getByRole("button", { name: "Join waitlist" }).click();
-      const enable = firstUI.page.getByRole("button", { name: "Auto-buy one for 1.00 tUSD8" });
+      await watchText(firstUI.page, "#standby-terms", /one General ticket at 1\.00 tUSD8 until .* (GMT|UTC)/);
+      const enable = firstUI.page.getByRole("button", { name: "Allow auto-buy for one ticket" });
       await enable.click();
       await msg(firstUI.page, "Standby enabled");
-      await firstUI.page.getByRole("button", { name: "Revoke authorization on-chain" }).click();
+      const reconcile = `**/events/${standbyEvent.address}/tiers/1/queue/me?fresh`;
+      let releaseStatus;
+      const statusReady = new Promise((resolve) => { releaseStatus = resolve; });
+      await firstUI.page.route(reconcile, async (route) => {
+        await statusReady;
+        await route.continue();
+      });
+      try {
+        await firstUI.page.getByRole("button", { name: "Revoke signed permission" }).click();
+        await msg(firstUI.page, "Revocation confirmed. Updating status…");
+        assert.doesNotMatch(await firstUI.page.locator("#queue-status").innerText(), /Auto-buy is on/);
+      } finally {
+        releaseStatus();
+      }
       await msg(firstUI.page, "Standby revocation confirmed");
-      await firstUI.page.getByRole("button", { name: "Turn off standby" }).click();
-      await msg(firstUI.page, "Standby turned off");
+      await firstUI.page.unroute(reconcile);
+      await watchText(firstUI.page, "#queue-status", "Signed permission revoked.");
+      await watchText(firstUI.page, "#queue-status", "Position 1 on the waitlist");
+      await firstUI.page.getByRole("button", { name: "Turn off auto-buy and keep my place" }).click();
+      await msg(firstUI.page, "Auto-buy is off. Your place in line is unchanged.");
       await control.setBalance({ address: first.address, value: 0n });
       await enable.click();
       await msg(firstUI.page, "Standby enabled");
@@ -686,10 +864,8 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       assert.equal(armed.standby.active, true);
       assert.equal(armed.standby.signature, undefined);
       await firstUI.context.setOffline(true);
-      await sellerUI.page.getByRole("button", { name: "Buy ticket" }).click();
-      await msg(sellerUI.page, "Ticket #1 purchased.");
-      await sellerUI.page.getByRole("link", { name: "Gate", exact: true }).click();
-      await sellerUI.page.getByRole("button", { name: "List for resale" }).click();
+      await sellerUI.page.getByRole("link", { name: "Open My tickets", exact: true }).click();
+      await sellerUI.page.getByRole("button", { name: "List for resale at 1.00 tUSD8" }).click();
       await msg(sellerUI.page, "Ticket #1 listed");
       await until(() => store.events(standbyEvent.address).some(({ name }) => name === "StandbyFilled"), "Standby did not settle");
       const confirmed = await (await fromPage(origin, first, queuePath, "GET")).json();
@@ -700,6 +876,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       assert.equal(receipt.payments[0].standbyOrder, armed.standby.orderRef);
       assert.equal(receipt.payments[0].tUSD8, "1");
       assert.equal(receipt.payments[0].to, seller.address);
+      assert.equal(receipt.feePayer, operator.address);
       assert.equal(address((await client.getTransaction({ hash: confirmed.purchase.hash })).from), operator.address);
       assert.equal(await client.getBalance({ address: first.address }), 0n);
       await firstUI.context.setOffline(false);
@@ -726,8 +903,8 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     console.log(`Verified 1 tUSD8 sponsored resale, one gate admission and 1 tUSD8 refund on chain ${chainId}.`);
   } catch (error) {
     for (const page of pages) {
-      const status = await page.locator("#message").textContent({ timeout: 500 }).catch(() => "");
-      if (status) console.log(status);
+      const statuses = await page.locator("#message, #checkout-progress, #waitlist-progress, #gate-progress, #admin-status[data-state]").allTextContents().catch(() => []);
+      if (statuses.some(Boolean)) console.log(statuses.filter(Boolean).join(" · "));
     }
     if (inspectFailure) console.log(await inspectFailure().catch(() => "Unable to read fixture state"));
     throw error;

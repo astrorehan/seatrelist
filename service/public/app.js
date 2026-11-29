@@ -24,6 +24,9 @@ const controls = Object.fromEntries(actionElements.map((element) => [
 const txHash = /^0x[0-9a-fA-F]{64}$/;
 const ethAddress = /^0x[0-9a-fA-F]{40}$/;
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+const deadlineFormat = new Intl.DateTimeFormat(undefined, {
+  year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit", timeZoneName: "short",
+});
 const walletProviders = new Map();
 
 window.addEventListener("eip6963:announceProvider", (event) => {
@@ -33,11 +36,13 @@ window.addEventListener("eip6963:announceProvider", (event) => {
 window.dispatchEvent(new Event("eip6963:requestProvider"));
 
 let catalog;
+let deskEvent;
 let tier;
 let tierRevision = 0;
 let tierReadAt = 0;
 let wallet;
 let account;
+let walletChain;
 let session;
 let queueEntry;
 let queueRevision = 0;
@@ -45,13 +50,21 @@ let polling = false;
 let busy = false;
 let view = "tickets";
 let scanner;
-let pushActive = false;
+let gateRevision = 0;
+let gatePermit;
+let holderPermit;
+let pushState = "unknown";
 let pushRevision = 0;
 let ticketsRevision = 0;
 let ticketsRetry;
 let admin;
 let canCreate = false;
 let balanceRevision = 0;
+let balance;
+let checkoutFee;
+let standbyConsent;
+let revocation;
+let receiptRevision = 0;
 
 async function request(url, method = "GET", body, token) {
   const response = await fetch(url, {
@@ -65,33 +78,64 @@ async function request(url, method = "GET", body, token) {
   });
   const payload = await response.json();
   if (!response.ok) {
-    throw Object.assign(new Error(payload.error ?? "SeatRelist could not complete the request."), { status: response.status });
+    throw Object.assign(new Error(payload.error ?? "SeatRelist could not complete the request."), { status: response.status, code: payload.code });
   }
   return payload;
 }
 
 const eventPath = () => `/events/${eventSelect.value}`;
-const selectedEvent = () => catalog.events.find(({ address }) => address === eventSelect.value);
+const sameAddress = (a, b) => a?.toLowerCase() === b?.toLowerCase();
+const eventByAddress = (value) => catalog?.events.find(({ address }) => sameAddress(address, value));
+const selectedEvent = () => eventByAddress(eventSelect.value);
 const eventTitle = (event) => event.demoListing?.title ?? event.name;
 const tierChoice = () => tierPicker.querySelector("input:checked");
+const categoryName = (event, id) => event?.categories?.[Number(id) - 1] ?? (id ? `Category ${id}` : "");
 const tierPath = () => `${eventPath()}/tiers/${tierChoice()?.value}`;
 const chainId = () => `0x${catalog.chain.id.toString(16)}`;
+const networkName = () => catalog.chain.id === 44005 ? "Aevum Testnet" : catalog.chain.name;
+const shortAddress = (address) => `${address.slice(0, 8)}…${address.slice(-4)}`;
 const explorerUrl = (kind, value) => catalog.chain.explorer && `${catalog.chain.explorer.replace(/\/$/, "")}/${kind}/${value}`;
 const chainTime = () => Number(tier?.chainTime ?? Math.floor(Date.now() / 1000)) + (tier ? Math.floor((Date.now() - tierReadAt) / 1000) : 0);
 const saleOpen = () => tier && !tier.cancelled && chainTime() < Number(tier.saleClose) && Number(tier.sold) < Number(tier.capacity);
 const resaleOpen = () => tier && !tier.cancelled && chainTime() < Number(tier.resaleClose);
 const activeOffer = () => queueEntry?.offer && Number(queueEntry.offer.expiresAt) > chainTime() ? queueEntry.offer : null;
-const standbyDeadline = () => Math.min(chainTime() + 3600, Number(tier.resaleClose));
 
 function date(seconds) {
   const instant = new Date(Number(seconds) * 1000);
   return Number.isFinite(instant.valueOf()) ? dateFormat.format(instant) : `${seconds} (Unix time)`;
 }
 
-function writeMessage(text = "", state = "pending", next) {
-  message.textContent = text;
-  message.dataset.state = state;
-  field("message-tickets").hidden = next !== "my-tickets" || view === "my-tickets";
+const deadline = (seconds) => deadlineFormat.format(Number(seconds) * 1000);
+
+function writeMessage(text = "", state = "pending", next, surface = "message") {
+  const element = surface === "message" ? message : field(`${surface}-progress`);
+  element.textContent = text;
+  element.dataset.state = state;
+  if (surface !== "message") field(`${surface}-tickets`).hidden = next !== "my-tickets" || view === "my-tickets";
+}
+
+function clearMessages() {
+  for (const surface of ["message", "checkout", "waitlist"]) writeMessage("", "pending", undefined, surface);
+}
+
+function showHint(id, copy) {
+  const element = field(id);
+  element.hidden = !copy;
+  if (element.textContent !== copy) element.textContent = copy;
+}
+
+function showActionContext() {
+  const event = selectedEvent();
+  if (!event) return;
+  const identity = account ? `Wallet ${shortAddress(account)}` : "Wallet disconnected";
+  const network = walletChain && walletChain !== chainId() && account ? `${networkName()} required` : networkName();
+  const category = categoryName(event, tierChoice()?.value);
+  for (const id of ["checkout-context", "waitlist-context", "gate-context", "holder-context", "owned-context"]) {
+    const element = field(id);
+    const copy = [eventTitle(event), ["checkout-context", "waitlist-context"].includes(id) ? category : null, identity, network].filter(Boolean).join(" · ");
+    if (element.textContent !== copy) element.textContent = copy;
+    element.title = account ?? "";
+  }
 }
 
 function icon(name) {
@@ -128,70 +172,122 @@ function updateControls() {
     control.disabled = busy || (action !== "reload" && !catalog) || (!navigator.onLine && !["scan", "stop-scan", "copy-permit"].includes(action));
   }
   eventSelect.disabled = tierPicker.disabled = busy || !catalog;
-  ticketInput.readOnly = permitTicketInput.readOnly = receiptInput.readOnly = busy;
+  field("receipt-event").disabled = busy || !catalog;
+  field("gate-choice").disabled = busy || !catalog;
+  field("gate-wallet").readOnly = busy;
+  field("permit").readOnly = ticketInput.readOnly = permitTicketInput.readOnly = receiptInput.readOnly = busy;
+  field("qr-file").disabled = busy || !catalog;
   controls.reload.hidden = Boolean(catalog) || busy;
   controls["retry-tier"].hidden = !checkout.hasAttribute("data-availability-error");
   controls["connect-tickets"].hidden = Boolean(account);
   controls["my-tickets"].disabled ||= !account;
+  for (const button of document.querySelectorAll(".pending-operation button, [data-ticket-action]")) {
+    button.disabled = busy || !navigator.onLine;
+  }
 
   const primary = saleOpen();
   const reserved = Boolean(activeOffer());
   const waiting = queueEntry?.state === "waiting";
   const resale = resaleOpen();
+  const soldOut = tier && Number(tier.sold) >= Number(tier.capacity);
   const offersReady = tier?.worker === "ready";
-  const canJoin = resale && offersReady && !waiting && !reserved && !["assigning", "restricted"].includes(queueEntry?.state);
-  controls["check-in"].disabled ||= !field("permit").value.trim();
-  controls.buy.hidden = !primary;
-  controls.buy.disabled ||= !primary;
-  controls.buy.classList.toggle("button-primary", !reserved);
-  controls.buy.classList.toggle("button-outline", reserved);
+  const canJoin = soldOut && resale && offersReady && !waiting && !reserved && !["assigning", "restricted"].includes(queueEntry?.state);
+  controls["check-in"].disabled ||= !gatePermit || Number(gatePermit.deadline) <= Date.now() / 1000 ||
+    Boolean(account && !sameAddress(account, gatePermit.gate));
+  controls["copy-permit"].disabled ||= !holderPermit;
+  showCheckoutGuidance(primary);
   controls.join.hidden = !canJoin;
   controls.join.disabled ||= !canJoin;
-  controls.join.classList.toggle("button-primary", !primary);
-  controls.join.classList.toggle("button-large", !primary);
-  controls.join.classList.toggle("button-outline", Boolean(primary));
-  showCheckoutGuidance({ primary, reserved, resale, offersReady, canJoin });
+  showHint("waitlist-price", canJoin ? `Joining is free. A ${categoryName(selectedEvent(), tierChoice().value)} ticket costs ${formatPrice(tier.price)} tUSD8.` : "");
+  field("offer-actions").hidden = !queueEntry?.offer;
   controls.accept.hidden = !reserved;
   controls["accept-sponsored"].hidden = !reserved || !catalog || !selectedEvent()?.relay;
+  const offerFee = field("offer-fee");
+  offerFee.hidden = !reserved;
+  if (reserved && tier) {
+    const price = `${formatPrice(tier.price)} tUSD8`;
+    const symbol = catalog.chain.nativeCurrency.symbol;
+    const copy = selectedEvent()?.relay ? `Both options cost ${price}. With sponsored gas, SeatRelist pays the network fee. With regular checkout, your wallet pays the fee in ${symbol}.`
+      : `Your wallet pays ${price} plus a network fee in ${symbol}.`;
+    if (offerFee.textContent !== copy) offerFee.textContent = copy;
+  }
+  showWaitlistGuidance({ primary, resale, offersReady, soldOut });
   controls.leave.hidden = !waiting && !(queueEntry?.entryId && ["restricted", "closed"].includes(queueEntry.state));
   const standby = queueEntry?.standby;
   controls.standby.hidden = !catalog || selectedEvent()?.version !== 3 || !tier ||
     !(waiting || (standby && ["restricted", "reserved"].includes(queueEntry.state)));
-  controls.standby.disabled ||= !standby && (!resale || !offersReady);
-  controls.standby.textContent = standby ? "Turn off standby" : tier ? `Auto-buy one for ${formatPrice(tier.price)} tUSD8` : "Enable standby";
-  controls["revoke-standby"].hidden = !standby?.active;
+  controls.standby.disabled ||= Boolean(revocation) || (!standby && (!resale || !offersReady));
+  controls.standby.textContent = standby ? "Turn off auto-buy and keep my place" : "Allow auto-buy for one ticket";
+  controls["revoke-standby"].hidden = !standby?.active || Boolean(revocation);
+  showStandbyTerms(!controls.standby.hidden && !standby && resale && offersReady && queueEntry?.entryId);
   controls["stop-scan"].hidden = !scanner;
-  controls.notify.hidden = pushActive;
-  controls.mute.hidden = !pushActive;
+  showNotificationStatus();
   const canCancel = admin && !admin.state.cancelled && Number(admin.state.time) < Number(admin.state.checkInOpen);
-  controls["fund-cancellation"].hidden = !admin?.canFund || !canCancel;
+  const fundingReady = admin?.refundFunding?.authorized && admin.refundFunding.hasFunds;
+  controls["fund-cancellation"].hidden = !admin?.canFund || !canCancel || fundingReady;
+  controls["fund-cancellation"].disabled ||= admin?.refundFunding?.hasFunds === false;
   controls["cancel-event"].closest("form").hidden = !admin?.canManage || !canCancel;
+  controls["cancel-event"].disabled ||= admin?.refundFunding?.hasFunds === false ||
+    (admin?.refundFunding?.authorized === false && !admin.canFund);
   controls["remove-wallet"].disabled ||= !field("invited-wallet").value;
-  field("notification-actions").hidden = !catalog?.pushKey || !("serviceWorker" in navigator) ||
-    !("PushManager" in window) || !("Notification" in window) || (!pushActive && !waiting && !reserved);
-  field("offline-status").hidden = navigator.onLine;
+  field("offline-status").hidden = navigator.onLine || view === "gate";
+  showActionContext();
 }
 
-function showCheckoutGuidance({ primary, reserved, resale, offersReady, canJoin }) {
+function showCheckoutGuidance(primary) {
   let guidance = "";
-  let waitlist = "";
-  if (tier) {
-    if (tier.cancelled) guidance = "Check My tickets for any refund available to your wallet.";
-    else if (reserved) guidance = "This offer is reserved for your wallet. Accept it before the timer ends.";
-    else if (primary && !account) guidance = `To buy this test ticket, use a wallet with tUSD8 and ${catalog.chain.nativeCurrency.symbol} for gas.`;
-    else if (!primary && canJoin) guidance = "Join the waitlist for the next available ticket at face value.";
-    else if (!primary && !resale) guidance = "Sales for this test category have ended. Choose another demo event to try checkout.";
-    else if (!primary && !offersReady && tier.worker !== "degraded") guidance = "No checkout is available for this category while automatic offers are paused.";
+  const connected = primary && Boolean(account);
+  const correctNetwork = connected && walletChain === chainId();
+  const pending = correctNetwork && pendingOperations(catalog.chain.id, account).some((operation) =>
+    operation.action === "buy" && sameAddress(operation.event, eventSelect.value) && String(operation.details.tierId) === tierChoice()?.value);
+  const shortFunds = correctNetwork && balance && (balance.tokens < BigInt(tier.price) || balance.gas === 0n ||
+    (checkoutFee && balance.gas < checkoutFee.cost));
+  controls["connect-checkout"].hidden = !primary || connected;
+  controls["switch-network"].hidden = !connected || !walletChain || correctNetwork;
+  if (connected) controls["switch-network"].textContent = `Switch to ${networkName()}`;
+  field("faucet").hidden = !shortFunds || catalog.chain.id !== 44005 || pending;
+  controls["check-funds"].hidden = !correctNetwork || pending || Boolean(balance && !shortFunds);
+  controls.buy.hidden = !correctNetwork || Boolean(shortFunds) || pending;
+  controls.buy.disabled ||= !correctNetwork || !balance || Boolean(shortFunds) || pending;
+  field("checkout-cost").hidden = !primary;
+  if (tier?.cancelled) guidance = "Check My tickets for any refund available to your wallet.";
+  else if (pending) guidance = "Resume the saved purchase to check its confirmation or continue checkout.";
+  else if (shortFunds) guidance = `Add ${balance.tokens < BigInt(tier.price) ? "tUSD8 for the ticket" : catalog.chain.nativeCurrency.symbol + " for gas"} to this wallet, then check your balance.`;
+  else if (correctNetwork && !balance) guidance = "Checking wallet balance. Use Check test funds to refresh it.";
+  if (primary) {
+    field("checkout-amount").textContent = `${formatPrice(tier.price)} tUSD8`;
+    const unit = catalog.chain.nativeCurrency.symbol;
+    const fee = checkoutFee ? `About ${formatGas(checkoutFee.cost)} ${unit}${checkoutFee.approval ? " for permission. Your wallet estimates the purchase fee after approval." : " for purchase."}`
+      : `Paid separately in ${unit}. Your wallet estimates it before you confirm.`;
+    if (field("checkout-fee").textContent !== fee) field("checkout-fee").textContent = fee;
+  }
+  showHint("checkout-guidance", guidance);
+}
 
-    if (resale && tier.worker === "degraded") waitlist = "Checking the queue service. Availability will refresh automatically.";
-    else if (resale && !offersReady) waitlist = "Automatic offers are paused for this demo. You can explore the recorded resale to see how an offer works.";
-    else if (!resale && !tier.cancelled) waitlist = "The waitlist closed when resale ended.";
+function showWaitlistGuidance({ primary, resale, offersReady, soldOut }) {
+  const failed = checkout.hasAttribute("data-availability-error") || (soldOut && resale && !offersReady);
+  let copy = "";
+  if (failed) copy = "Waitlist temporarily unavailable. Check again or view the recorded standby purchase.";
+  else if (!tier && catalog) copy = "Checking waitlist availability…";
+  else if (primary && !queueEntry?.entryId) copy = "The waitlist opens when this category sells out.";
+  else if (tier?.cancelled) copy = "The waitlist closed when the event was cancelled.";
+  else if (tier && !resale) copy = "The waitlist closed when resale ended.";
+  else if (resale && !soldOut && !primary) copy = "Sales ended with tickets still available. No resale offers are expected for this category.";
+  showHint("waitlist-availability", copy);
+  field("waitlist-recovery").hidden = !failed;
+}
+
+function showStandbyTerms(available) {
+  let copy = "";
+  if (available) {
+    if (standbyConsent?.entryId !== queueEntry.entryId || standbyConsent?.validBefore <= chainTime()) {
+      standbyConsent = { entryId: queueEntry.entryId, validBefore: Math.min(chainTime() + 3600, Number(tier.resaleClose)) };
+    }
+    copy = `Allow auto-buy for one ${categoryName(selectedEvent(), tierChoice().value)} ticket at ${formatPrice(tier.price)} tUSD8 until ${deadline(standbyConsent.validBefore)}. Your wallet pays only if a ticket is bought. You can close this app.`;
+  } else if (queueEntry?.standby?.active && !revocation) {
+    copy = "Turn off auto-buy to stop the queue from using your permission and keep your place. Revoke signed permission to cancel it on-chain.";
   }
-  for (const [id, copy] of [["checkout-guidance", guidance], ["waitlist-availability", waitlist]]) {
-    const element = field(id);
-    if (element.textContent !== copy) element.textContent = copy;
-    element.hidden = !copy;
-  }
+  showHint("standby-terms", copy);
 }
 
 function viewFromHash() {
@@ -300,6 +396,7 @@ function updateDirectory() {
   const url = new URL(location.href);
   writeDirectoryParams(url.searchParams);
   history.replaceState(null, "", url);
+  updateRecordedLinks();
   renderDirectory();
 }
 
@@ -398,17 +495,15 @@ function showView(name) {
     clearTimeout(ticketsRetry);
     ticketsRevision++;
   }
-  if (name !== "gate") stopScanner();
+  if (view === "gate" && name !== "gate") interruptGateAttempt();
   view = name;
   document.title = `${views[name]} · SeatRelist`;
   field("desk-heading").textContent = views[name];
-  field("event-switcher").hidden = name === "discover";
+  field("event-switcher").hidden = name === "discover" || name === "receipts";
   field("wallet").hidden = name === "discover" || name === "receipts";
   field("test-ticket-note").hidden = name !== "tickets";
-  field("offline-status").textContent = name === "gate"
-    ? "Offline. Pause entry until you can verify the check-in receipt."
-    : "Offline. Reconnect to load current event details or send a transaction.";
-  if (name !== "tickets") field("message-tickets").hidden = true;
+  field("offline-status").textContent = "Offline. Reconnect to load current event details or send a transaction.";
+  if (name === "gate" && !navigator.onLine && !gatePermit) showGateProgress("Hold entry. Offline. Reconnect to verify check-in.", "pending");
   if (name === "discover") {
     field("wallet-help").hidden = field("wallet-providers").hidden = true;
     field("pending-operations").hidden = true;
@@ -423,12 +518,20 @@ function showView(name) {
 
 function setProvider(provider) {
   if (wallet === provider) return;
+  if (wallet) {
+    setAccount(undefined);
+    setWalletChain(undefined);
+  }
   wallet = provider;
   provider.on?.("accountsChanged", ([next]) => {
-    if (provider === wallet) setAccount(next);
+    if (provider !== wallet) return;
+    setAccount(next);
+    if (next) void provider.request({ method: "eth_chainId" }).then((id) => {
+      if (provider === wallet && sameAddress(next, account)) setWalletChain(id);
+    }).catch(() => {});
   });
-  provider.on?.("chainChanged", () => {
-    if (provider === wallet && account) void refreshBalance();
+  provider.on?.("chainChanged", (id) => {
+    if (provider === wallet) setWalletChain(id);
   });
 }
 
@@ -441,19 +544,26 @@ function getWallet() {
 }
 
 function setAccount(next) {
-  const changed = next?.toLowerCase() !== account?.toLowerCase();
+  const previous = account;
+  const changed = !sameAddress(next, previous);
   account = next;
   if (changed) {
+    clearMessages();
     session = undefined;
     pushRevision++;
-    pushActive = false;
+    pushState = "unknown";
+    resetBalance();
     resetQueue();
     clearOrganizer();
+    if (previous) interruptGateAttempt();
+    else if (gatePermit) showPermitState();
+    clearHolderQr();
     if (view === "my-tickets") void loadMyTickets().catch(() => {});
     if (view === "tickets") void refreshBalance();
+    if (next) void refreshPushStatus();
   }
   const button = field("wallet");
-  const label = account ? `${account.slice(0, 6)}…${account.slice(-4)}` : "Connect wallet";
+  const label = account ? shortAddress(account) : "Connect wallet";
   field("wallet-label").textContent = label;
   button.toggleAttribute("data-connected", Boolean(account));
   button.setAttribute("aria-label", account ? `Connected wallet ${account}` : label);
@@ -462,52 +572,99 @@ function setAccount(next) {
   logo.hidden = !account || !(wallet?.isRabby || wallet?.isMetaMask);
   if (!logo.hidden) logo.src = wallet.isRabby ? "/assets/rabby.png" : "/assets/metamask.svg";
   showPendingOperations();
+  updateControls();
+}
+
+function setWalletChain(id) {
+  if (walletChain === id) return;
+  const changed = walletChain !== undefined;
+  walletChain = id;
+  resetBalance();
+  if (catalog && changed && id !== chainId()) {
+    clearMessages();
+    interruptGateAttempt();
+    clearHolderQr();
+  }
+  if (view === "tickets") void refreshBalance();
+  updateControls();
 }
 
 async function selectChain() {
   const id = chainId();
-  if (await wallet.request({ method: "eth_chainId" }) === id) return;
+  const provider = wallet;
   try {
-    await wallet.request({ method: "wallet_switchEthereumChain", params: [{ chainId: id }] });
-  } catch (error) {
-    if (error.code !== 4902) throw error;
-    await wallet.request({
-      method: "wallet_addEthereumChain",
-      params: [{
-        chainId: id, chainName: catalog.chain.name, nativeCurrency: catalog.chain.nativeCurrency,
-        rpcUrls: [catalog.chain.rpc], ...(catalog.chain.explorer ? { blockExplorerUrls: [catalog.chain.explorer] } : {}),
-      }],
-    });
-    if (await wallet.request({ method: "eth_chainId" }) !== id) {
-      await wallet.request({ method: "wallet_switchEthereumChain", params: [{ chainId: id }] });
+    if (await provider.request({ method: "eth_chainId" }) !== id) {
+      try {
+        await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: id }] });
+      } catch (error) {
+        if (Number(error.code) !== 4902) throw error;
+        await provider.request({
+          method: "wallet_addEthereumChain",
+          params: [{
+            chainId: id, chainName: catalog.chain.name, nativeCurrency: catalog.chain.nativeCurrency,
+            rpcUrls: [catalog.chain.rpc], ...(catalog.chain.explorer ? { blockExplorerUrls: [catalog.chain.explorer] } : {}),
+          }],
+        });
+        if (await provider.request({ method: "eth_chainId" }) !== id) {
+          await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: id }] });
+        }
+      }
     }
+    if (provider !== wallet || await provider.request({ method: "eth_chainId" }) !== id) {
+      throw new Error(`Switch your wallet to ${networkName()} to continue.`);
+    }
+    setWalletChain(id);
+  } catch (error) {
+    if (walletRejected(error)) throw new Error(`Network switch declined. Select Switch to ${networkName()} to try again.`);
+    throw error;
   }
 }
 
+const walletRejected = (error) => Number(error?.code) === 4001 || error?.code === "ACTION_REJECTED";
+
 async function connect() {
-  if (!getWallet()) {
+  const provider = getWallet();
+  if (!provider) {
     field("wallet-help").hidden = false;
+    if (location.protocol === "https:") {
+      const mobile = field("open-mobile-wallet");
+      mobile.href = `https://metamask.app.link/dapp/${location.href.slice("https://".length)}`;
+      mobile.hidden = false;
+    }
     throw new Error("Open this demo in your wallet’s browser or install a wallet such as MetaMask or Rabby.");
   }
   field("wallet-help").hidden = true;
-  const [active] = await wallet.request({ method: "eth_requestAccounts" });
+  let active;
+  try {
+    [active] = await provider.request({ method: "eth_requestAccounts" });
+  } catch (error) {
+    if (walletRejected(error)) throw new Error("Wallet connection declined. Select Connect a testnet wallet to try again.");
+    throw error;
+  }
   if (!active) throw new Error("Select an account in your wallet.");
-  await selectChain();
+  const network = await provider.request({ method: "eth_chainId" });
+  if (provider !== wallet) throw new Error("Wallet changed during connection. Connect again to continue.");
+  setWalletChain(network);
   setAccount(active);
-  if (view === "tickets") await refreshBalance();
 }
 
 async function signIn() {
   if (!account) await connect();
-  if (session && session.expiresAt > Date.now()) return session.token;
   await selectChain();
+  if (session && session.expiresAt > Date.now()) return session.token;
   const signer = account;
   const challenge = await request("/auth/nonce", "POST", { address: signer });
   const hex = "0x" + [...new TextEncoder().encode(challenge.message)]
     .map((byte) => byte.toString(16).padStart(2, "0")).join("");
-  const signature = await wallet.request({ method: "personal_sign", params: [hex, signer] });
+  let signature;
+  try {
+    signature = await wallet.request({ method: "personal_sign", params: [hex, signer] });
+  } catch (error) {
+    if (walletRejected(error)) throw new Error("Wallet sign-in declined. Repeat the action and approve sign-in to continue.");
+    throw error;
+  }
   const verified = await request("/auth/verify", "POST", { nonce: challenge.nonce, signature });
-  if (account !== signer) throw new Error("Wallet changed during sign-in.");
+  if (!sameAddress(account, signer)) throw new Error("Wallet changed during sign-in.");
   session = verified;
   void refreshPushStatus();
   return session.token;
@@ -530,22 +687,22 @@ function showQueue(value) {
   const [label, details, tone, symbol] = queueText[value?.state] ?? ["Waitlist status", "Sign in with your wallet to see your position or offer."];
   let title = label;
   let description = details;
-  if (value?.offer) description = `Ticket #${value.offer.ticketId} · Offer #${value.offer.offerId} · Expires ${date(value.offer.expiresAt)}`;
+  if (value?.offer) description = `Ticket #${value.offer.ticketId} · Offer #${value.offer.offerId} · Buy by ${deadline(value.offer.expiresAt)}`;
   else if (value?.position) title = `Position ${value.position} on the waitlist`;
   if (value?.purchase?.standby) {
     title = `Standby purchased ticket #${value.purchase.ticketId}`;
     description = "Open My tickets for admission and the seller’s payment receipt.";
-  } else if (value?.standby && value.state === "reserved") {
-    description = `Standby did not settle. Accept ticket #${value.offer.ticketId} by ${date(value.offer.expiresAt)}.`;
-  } else if (value?.standby && value.state === "waiting") {
-    description = value.standby.active ? `Standby can buy one ticket for ${formatPrice(value.standby.amount)} tUSD8 until ${date(value.standby.validBefore)}.`
-      : "Your standby authorization ended. You can still receive a regular offer.";
-  } else if (value?.state === "waiting" && tier && selectedEvent()?.version === 3) {
-    description = `Optional standby buys one ticket when your turn comes, even if you are offline. Valid until ${date(standbyDeadline())}.`;
+  } else if (value?.standby && value.state === "waiting" && !revocation) {
+    description = value.standby.active ? `Auto-buy is on for one ticket at ${formatPrice(value.standby.amount)} tUSD8 until ${deadline(value.standby.validBefore)}.`
+      : value.standby.revoked ? "Signed permission revoked. You can still receive a regular offer."
+        : "Your auto-buy permission expired. You can still receive a regular offer.";
+  } else if (value?.state === "waiting" && selectedEvent()?.version === 3 && !value.standby) {
+    description = "Auto-buy is off. You can still receive a regular offer.";
   }
   const result = field("queue-status");
   renderStatus(result.firstElementChild, title, tone, symbol);
   if (result.lastElementChild.textContent !== description) result.lastElementChild.textContent = description;
+  field("standby-tickets").hidden = !value?.purchase?.standby;
   countdown();
   updateControls();
 }
@@ -563,16 +720,27 @@ function countdown() {
 
 function resetQueue() {
   queueRevision++;
+  standbyConsent = undefined;
+  revocation = undefined;
   showQueue();
 }
 
 async function queue(method = "GET", sign = true, body) {
   if (!sign && !session) return;
-  const token = sign ? await signIn() : session.token;
   const selected = tierPath();
+  const token = sign ? await signIn() : session.token;
+  if (selected !== tierPath()) throw new Error("The selected category changed. Check status again.");
   const revision = ++queueRevision;
-  const value = await request(`${selected}/queue/me`, method, body, token);
-  if (revision === queueRevision && selected === tierPath() && token === session?.token) showQueue(value);
+  const value = await request(`${selected}/queue/me${revocation && method === "GET" ? "?fresh" : ""}`, method, body, token);
+  const current = selected === tierPath() && token === session?.token;
+  if (sign && !current) throw new Error("The wallet or category changed. Check status to continue.");
+  if (revision === queueRevision && current) {
+    if (revocation && (value.standby?.orderRef !== revocation || value.standby?.active === false)) {
+      revocation = undefined;
+      writeMessage("Standby revocation confirmed on-chain.", "success", undefined, "waitlist");
+    }
+    showQueue(value);
+  }
   return value;
 }
 
@@ -582,19 +750,41 @@ function formatPrice(value) {
   return `${units / 1_000_000n}.${decimals}`;
 }
 
+function formatGas(units) {
+  return units > 0n && units < 10n ** 12n ? "<0.000001" : formatPrice(units / 10n ** 12n);
+}
+
+function resetBalance() {
+  balanceRevision++;
+  balance = checkoutFee = undefined;
+  field("wallet-funds").hidden = true;
+}
+
 async function refreshBalance() {
   const element = field("wallet-funds");
   const revision = ++balanceRevision;
-  if (!account || !catalog) { element.hidden = true; return; }
+  const signer = account;
+  if (!signer || !catalog || walletChain !== chainId() || !navigator.onLine) return;
+  const path = eventPath();
+  const tierId = tierChoice()?.value;
   try {
-    const { gas, tokens } = await request(`${eventPath()}/wallets/${account}/balance`);
+    const { gas, tokens } = await request(`${path}/wallets/${signer}/balance`);
     if (revision !== balanceRevision) return;
+    balance = { gas: BigInt(gas), tokens: BigInt(tokens) };
     element.hidden = false;
-    const units = BigInt(gas);
-    const gasBalance = units > 0n && units < 10n ** 12n ? "<0.000001" : formatPrice(units / 10n ** 12n);
-    element.textContent = `Balance ${formatPrice(tokens)} tUSD8 · ${gasBalance} ${catalog.chain.nativeCurrency.symbol} for gas`;
+    element.textContent = `Balance ${formatPrice(tokens)} tUSD8 · ${formatGas(balance.gas)} ${catalog.chain.nativeCurrency.symbol} for gas`;
+    updateControls();
+    if (saleOpen() && balance.tokens >= BigInt(tier.price) && balance.gas > 0n) {
+      const { requests: [transaction] } = await request(`${path}/prepare`, "POST", {
+        action: "buy", wallet: signer, tierId, purchaseId: newPurchaseId(),
+      });
+      const { cost } = await estimateWalletFee(transaction, signer);
+      if (revision === balanceRevision) checkoutFee = { cost, approval: transaction.label === "Approve tUSD8" };
+    }
   } catch {
-    if (revision === balanceRevision) element.hidden = true;
+    if (revision === balanceRevision) checkoutFee = undefined;
+  } finally {
+    if (revision === balanceRevision) updateControls();
   }
 }
 
@@ -615,6 +805,7 @@ async function showTier() {
   try {
     const data = await request(selected);
     if (revision !== tierRevision) return;
+    const firstRead = !tier;
     tier = data;
     tierReadAt = Date.now();
     field("tier-price").value = formatPrice(tier.price);
@@ -633,6 +824,7 @@ async function showTier() {
     const availability = onSale ? `${remaining} remaining` : `${tier.sold} of ${tier.capacity} sold`;
     const resale = resaleOpen() ? `Resale closes ${date(tier.resaleClose)}` : "Resale closed";
     field("tier-status").textContent = `${availability} · ${resale}`;
+    if (firstRead && view === "tickets") void refreshBalance();
   } catch (error) {
     if (revision !== tierRevision) return;
     clearTier("Availability could not be loaded.");
@@ -647,6 +839,7 @@ function resetCategory() {
   field("checkout-category").textContent = label?.querySelector(".category-name").textContent ?? "Ticket";
   showCategoryTerms();
   clearTier();
+  resetBalance();
   resetQueue();
 }
 
@@ -662,14 +855,16 @@ function showCategoryTerms() {
   field("terms-label").hidden = !rows.length;
 }
 
-function pickEvent() {
+function pickEvent(tierId) {
   const selected = selectedEvent();
+  deskEvent = selected.address;
   const template = field("tier-option").content.firstElementChild;
+  const selectedTier = selected.categories[Number(tierId) - 1] && /^\d+$/.test(tierId) ? Number(tierId) : 1;
   const choices = selected.categories.map((category, index) => {
     const option = template.cloneNode(true);
     const radio = option.querySelector("input");
     radio.value = String(index + 1);
-    radio.checked = index === 0;
+    radio.checked = index + 1 === selectedTier;
     option.querySelector(".category-name").textContent = category;
     return option;
   });
@@ -688,13 +883,16 @@ function pickEvent() {
   } else {
     network.removeAttribute("href");
   }
-  field("network-name").textContent = catalog.chain.id === 44005 ? "Aevum Testnet" : catalog.chain.name;
+  field("network-name").textContent = networkName();
   field("network-logo").hidden = catalog.chain.id !== 44005;
-  field("faucet").hidden = catalog.chain.id !== 44005;
+  clearMessages();
+  setTicket("");
+  field("gate-wallet").value = "";
+  field("gate-choice").replaceChildren(new Option("Choose an active gate", ""));
+  clearHolderQr();
   resetCategory();
   clearOrganizer();
   restoreGatePermit();
-  if (view === "tickets") void refreshBalance();
   showPendingOperations();
 }
 
@@ -709,40 +907,77 @@ function setTicket(id) {
   field("ticket-result").hidden = true;
 }
 
-function setReceiptHash(hash) {
+function setReceiptHash(hash, event) {
+  receiptRevision++;
   receiptInput.value = hash;
+  if (event && eventByAddress(event)) field("receipt-event").value = eventByAddress(event).address;
   field("receipt-result").hidden = true;
+}
+
+function newPurchaseId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return "0x" + [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function operationSurface(action) {
+  if (["buy", "connect-checkout", "switch-network", "check-funds"].includes(action)) return "checkout";
+  if (["join", "queue", "leave", "standby", "revoke-standby", "accept", "accept-sponsored", "notify", "mute", "retry-waitlist"].includes(action)) return "waitlist";
+  return "message";
+}
+
+function operationIsCurrent(operation) {
+  return sameAddress(operation.event, eventSelect.value) && sameAddress(operation.wallet, account) &&
+    (!operation.details.tierId || operationSurface(operation.action) === "message" || String(operation.details.tierId) === tierChoice()?.value);
+}
+
+function operationProgress(operation, text, gateAttempt) {
+  if (!operationIsCurrent(operation)) return;
+  if (operation.action === "check-in") {
+    if (gateAttempt === gateRevision && view === "gate") showGateProgress(`Hold entry. ${text}`, "pending");
+  } else writeMessage(text, "pending", undefined, operationSurface(operation.action));
 }
 
 async function verifyWallet(signer) {
   const [network, accounts] = await Promise.all([
     wallet.request({ method: "eth_chainId" }), wallet.request({ method: "eth_accounts" }),
   ]);
-  if (account?.toLowerCase() !== signer.toLowerCase() || network !== chainId() || accounts[0]?.toLowerCase() !== signer.toLowerCase()) {
+  if (!sameAddress(account, signer) || network !== chainId() || !sameAddress(accounts[0], signer)) {
+    if (network !== chainId()) setWalletChain(network);
     throw new Error("Wallet or network changed. Switch back and resume the transaction.");
   }
 }
 
-async function broadcastWallet(transaction, operation) {
-  const params = [{ from: operation.wallet, ...(transaction.to ? { to: transaction.to } : {}), data: transaction.data, value: "0x0" }];
-  const insufficientGas = Object.assign(
-    new Error(`This wallet needs more ${catalog.chain.nativeCurrency.symbol} for gas. Use Get test tokens on Aevum.`), { status: 409 },
-  );
+async function estimateWalletFee(transaction, signer) {
+  const params = [{ from: signer, ...(transaction.to ? { to: transaction.to } : {}), data: transaction.data, value: "0x0" }];
+  const [price, estimate] = await Promise.all([
+    wallet.request({ method: "eth_gasPrice" }), wallet.request({ method: "eth_estimateGas", params }),
+  ]);
+  return { params, cost: BigInt(price) * BigInt(estimate) };
+}
+
+async function broadcastWallet(transaction, operation, gateAttempt) {
+  const symbol = catalog.chain.nativeCurrency.symbol;
+  const help = operation.action === "accept" && eventByAddress(operation.event)?.relay ? " You can also accept with sponsored gas."
+    : catalog.chain.id === 44005 ? " Use Get test funds to top up the wallet." : "";
+  const insufficientGas = Object.assign(new Error(`This wallet needs more ${symbol} for gas.${help}`), { status: 409 });
   const { gas } = await request(`/events/${operation.event}/wallets/${operation.wallet}/balance`);
   if (BigInt(gas) === 0n) throw insufficientGas;
   await verifyWallet(operation.wallet);
-  const price = BigInt(await wallet.request({ method: "eth_gasPrice" }));
-  if (BigInt(gas) < 21_000n * price) throw insufficientGas;
-  let estimate;
-  try {
-    estimate = BigInt(await wallet.request({ method: "eth_estimateGas", params }));
-  } catch (error) {
+  const { params, cost } = await estimateWalletFee(transaction, operation.wallet).catch((error) => {
     if (/insufficient funds|insufficient balance/i.test(error?.message)) throw insufficientGas;
     throw error;
-  }
-  if (BigInt(gas) < estimate * price) throw insufficientGas;
+  });
+  if (BigInt(gas) < cost) throw insufficientGas;
   await verifyWallet(operation.wallet);
-  writeMessage(`${transaction.label} in your wallet.`);
+  if (!operationIsCurrent(operation) || (gateAttempt !== undefined && gateAttempt !== gateRevision)) {
+    throw new Error("The action context changed. Return to the saved transaction to continue.");
+  }
+  const category = categoryName(eventByAddress(operation.event), operation.details.tierId);
+  const amount = transaction.amount ?? (operation.phase === "approval" && ["buy", "accept"].includes(operation.action) ? tier?.price : undefined);
+  const label = operation.phase === "approval"
+    ? amount ? `Allow SeatRelist to use ${formatPrice(amount)} tUSD8` : transaction.label
+    : operation.action === "buy" ? `Confirm purchase of one ${category} ticket` : transaction.label;
+  operationProgress(operation, `${label} in your wallet. Estimated network fee ${formatGas(cost)} ${symbol}.`, gateAttempt);
   return wallet.request({ method: "eth_sendTransaction", params });
 }
 
@@ -755,51 +990,90 @@ function showPendingOperations() {
     row.className = "pending-operation";
     const heading = document.createElement("div");
     heading.className = "panel-line";
+    const event = eventByAddress(operation.event);
+    const category = categoryName(event, operation.details.tierId);
+    const title = event ? eventTitle(event) : operation.event;
+    const target = operation.action === "buy" ? `${category} purchase`
+      : ({ accept: "offer purchase", "accept-sponsored": "sponsored offer purchase", "check-in": `check-in for ticket #${operation.details.ticketId}`,
+        list: "resale listing", withdraw: "listing withdrawal", "revoke-standby": "auto-buy revocation" })[operation.action] ?? operation.action.replaceAll("-", " ");
     const summary = document.createElement("span");
     summary.className = "text-mono";
-    summary.textContent = `${operation.action.replaceAll("-", " ")} · ${operation.hash ? operation.hash.slice(0, 12) + "…" : "Saved"}`;
+    summary.title = operation.hash ?? "Saved transaction";
+    const hash = operation.hash ? `${operation.hash.slice(0, 12)}…` : "";
+    summary.textContent = [title, category, shortAddress(operation.wallet), networkName(), hash].filter(Boolean).join(" · ");
     const resume = document.createElement("button");
     resume.className = "text-link";
     resume.type = "button";
-    resume.disabled = !navigator.onLine;
-    resume.textContent = "Resume";
+    resume.disabled = busy || !navigator.onLine;
+    resume.textContent = `Resume ${target} for ${title}`;
     resume.addEventListener("click", () => void run(async () => {
-      if (eventSelect.value !== operation.event) {
-        eventSelect.value = operation.event;
-        if (!eventSelect.value) throw new Error("This event is missing from this instance.");
-        pickEvent();
+      if (!event) throw new Error("This event is missing from this ticket desk.");
+      const { action, details } = operation;
+      const ticket = !details.tierId && details.ticketId ? await request(`/events/${event.address}/tickets/${details.ticketId}`).catch(() => null) : null;
+      selectDesk(event, details.tierId ?? ticket?.ticket?.tierId);
+      const surface = operationSurface(action);
+      const targetView = surface !== "message" ? "tickets" : operation.action === "check-in" ? "gate"
+        : ["refund", "list", "withdraw"].includes(operation.action) ? "my-tickets" : "organizer";
+      goTo(targetView);
+      if (action === "check-in") {
+        interruptGateAttempt("Hold entry. Verifying the saved check-in.");
+        focusPanel("gate-check-in");
+        const attempt = gateRevision;
+        try {
+          const result = await send(action, details, operation.key);
+          await finishAction(action, result);
+          if (attempt === gateRevision && result.gateAttempt === undefined && view === "gate") {
+            showGateProgress("Hold entry. The saved check-in is confirmed. Scan the current attendee’s QR.", "pending");
+          }
+        } catch (error) {
+          if (attempt === gateRevision) showGateProgress(`Hold entry. ${error.message}`, "error");
+        }
+        return;
       }
-      return finishAction(operation.action, await send(operation.action, operation.details, operation.key));
-    }));
+      return finishAction(action, await send(action, details, operation.key));
+    }, operationSurface(operation.action), true));
     const steps = document.createElement("ol");
     steps.className = "step-spine";
     if (operation.approvalHash) steps.append(timelineStep("tUSD8 approval confirmed", "green", "check"));
     if (operation.authorization) steps.append(timelineStep("Payment authorization signed", "green", "check"));
     const submitted = operation.phase === "approval" ? "Approval awaiting confirmation" : "Transaction awaiting confirmation";
     steps.append(timelineStep(operation.hash ? submitted : "Ready to resume", "cobalt", operation.hash ? "clock" : "wallet"));
-    heading.append(summary, resume);
+    heading.append(resume, summary);
     row.append(heading, steps);
     return row;
   }));
 }
 
-async function settle(key, operation) {
+async function settle(key, operation, confirmation, gateAttempt) {
   const { action, details, event, hash, wallet: signer } = operation;
   const endpoint = `/events/${event}`;
   if (action === "create-event") {
     const token = await signIn();
-    if (account !== signer) throw new Error("Reconnect the event organizer wallet.");
+    if (!sameAddress(account, signer)) throw new Error("Reconnect the event organizer wallet.");
     const { event: created } = await request("/organizer/register-event", "POST", { ...details, hash }, token);
     finishOperation(key);
-    return { event: created };
+    return { event: created, operation };
   }
   let id = details.ticketId;
   if (["buy", "accept", "accept-sponsored", "refund", "check-in", "cancel-event"].includes(action) && hash) {
     try {
       const evidence = await request(`${endpoint}/receipts/${hash}`);
       if (evidence.payments.length) id = evidence.payments[0].ticketId;
-      showReceipt(evidence);
-    } catch {
+      if (action === "check-in" && !evidence.checkIns.some((entry) =>
+        entry.ticketId === String(BigInt(details.ticketId)) && sameAddress(entry.gate, signer) &&
+        sameAddress(entry.holder, details.holder) && entry.version === String(BigInt(details.ownershipVersion)))) {
+        finishOperation(key);
+        throw new RevertedTransaction("This receipt does not confirm this attendee’s check-in. Read a fresh QR.");
+      }
+      if (view !== "receipts" && operationIsCurrent(operation)) {
+        setReceiptHash(hash, event);
+        showReceipt(evidence, eventByAddress(event));
+      }
+    } catch (error) {
+      if (action === "check-in") {
+        if (error instanceof RevertedTransaction) throw error;
+        throw new PendingTransaction("Check-in submitted. Reconnect and resume to verify the receipt.");
+      }
       if (action === "buy") {
         const paid = await request(`${endpoint}/prepare`, "POST", { ...details, wallet: signer, action });
         if (!paid.existingTicket) throw new Error("Payment confirmed. Resume to recover the ticket ID.");
@@ -807,54 +1081,57 @@ async function settle(key, operation) {
       }
     }
   }
-  if (id) setTicket(id);
   finishOperation(key);
-  return { ticketId: id, hash };
+  if (id && action !== "check-in" && operationIsCurrent(operation)) setTicket(id);
+  return { ticketId: id, hash, block: confirmation.block, operation, gateAttempt };
 }
 
 async function send(action, details, resumeKey) {
+  const event = eventSelect.value;
   if (!account) await connect();
   const signingAccount = account;
-  const event = eventSelect.value;
+  if (event !== eventSelect.value) throw new Error("The selected event changed. Repeat the action to continue.");
   const subject = details.offerId ? `${details.ticketId}-${details.offerId}`
     : details.tierId ?? details.ticketId ?? details.roleWallet ?? "event";
   const key = resumeKey ?? operationKey(catalog.chain.id, event, signingAccount, action, subject);
-  await selectChain();
   return withOperationLock(key, async () => {
     let operation = readOperation(key);
     if (!operation) {
-      if (action === "buy") {
-        const bytes = crypto.getRandomValues(new Uint8Array(32));
-        const purchaseId = "0x" + [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-        details = { ...details, purchaseId };
-      }
+      if (action === "buy") details = { ...details, purchaseId: newPurchaseId() };
       operation = { action, details, event, wallet: signingAccount };
     }
-    if (operation.wallet.toLowerCase() !== signingAccount.toLowerCase() || operation.event !== event) {
+    if (!sameAddress(operation.wallet, signingAccount) || !sameAddress(operation.event, event)) {
       throw new Error("Select the event and wallet associated with this transaction.");
     }
+    const gateAttempt = action === "check-in" && gatePermit?.signature === operation.details.signature ? gateRevision : undefined;
     const endpoint = `/events/${event}`;
     try {
       for (let phase = 0; phase < 3; phase++) {
         if (operation.hash) {
-          setReceiptHash(operation.hash);
           const confirmations = operation.phase === "approval" ? 1 : catalog.confirmations;
-          await waitForTransaction(request, operation.hash, confirmations, (count) => {
+          const result = await waitForTransaction(request, operation.hash, confirmations, (count) => {
             const status = count ? `${count} of ${confirmations} confirmations` : "Waiting for transaction";
-            writeMessage(`${status} · ${operation.hash.slice(0, 12)}…`);
-            if (action === "check-in") showGateProgress(`${status}. Admit the attendee after confirmation.`, "pending");
+            const step = operation.phase === "approval" ? "Permission" : action === "buy" ? "Purchase" : action === "check-in" ? "Check-in" : "Transaction";
+            operationProgress(operation, `${step} submitted. ${status} · ${operation.hash.slice(0, 12)}…`, gateAttempt);
           });
-          if (operation.phase !== "approval") return await settle(key, operation);
+          if (operation.phase !== "approval") return await settle(key, operation, result, gateAttempt);
           operation = { ...operation, approvalHash: operation.hash, hash: undefined, phase: undefined };
           saveOperation(key, operation);
+          await verifyWallet(signingAccount);
         }
+        if (!operationIsCurrent(operation)) throw new Error("The wallet or selection changed. Switch back to resume.");
+        if (action === "check-in" && (gateAttempt !== gateRevision || view !== "gate")) {
+          finishOperation(key);
+          throw new Error("Read the attendee’s current permit before completing check-in.");
+        }
+        await selectChain();
         if (action === "accept-sponsored") {
           const token = await signIn();
           if (!operation.authorization) {
             const authorization = await request(`${endpoint}/resale-authorization`, "POST", operation.details, token);
             const { domain, types, primaryType, message } = authorization;
             await verifyWallet(signingAccount);
-            writeMessage(`Sign payment of ${formatPrice(message.value)} tUSD8 for ticket #${details.ticketId}.`);
+            operationProgress(operation, `Sign payment of ${formatPrice(message.value)} tUSD8 for ticket #${details.ticketId}. SeatRelist pays the network fee.`);
             const signature = await wallet.request({
               method: "eth_signTypedData_v4", params: [signingAccount, JSON.stringify({ domain, types, primaryType, message })],
             });
@@ -874,15 +1151,15 @@ async function send(action, details, resumeKey) {
               ...operation.details, wallet: signingAccount, action,
             });
             if (!requests.length) {
-              if (existingTicket) setTicket(existingTicket);
+              if (existingTicket && operationIsCurrent(operation)) setTicket(existingTicket);
               finishOperation(key);
-              return { ticketId: existingTicket, hash: operation.approvalHash };
+              return { ticketId: existingTicket, hash: operation.approvalHash, operation };
             }
             [transaction] = requests;
           }
           operation.phase = transaction.label === "Approve tUSD8" ? "approval" : "settlement";
           saveOperation(key, operation);
-          operation.hash = await broadcastWallet(transaction, operation);
+          operation.hash = await broadcastWallet(transaction, operation, gateAttempt);
         }
         saveOperation(key, operation);
         showPendingOperations();
@@ -893,16 +1170,28 @@ async function send(action, details, resumeKey) {
         const path = `${endpoint}/purchases/${operation.details.purchaseId}?wallet=${signingAccount}`;
         const indexed = await request(path).catch(() => null);
         if (indexed?.ticketId) {
-          setReceiptHash(indexed.hash);
-          setTicket(indexed.ticketId);
+          if (operationIsCurrent(operation)) {
+            setReceiptHash(indexed.hash, event);
+            setTicket(indexed.ticketId);
+          }
           finishOperation(key);
-          return indexed;
+          return { ...indexed, operation };
         }
+        throw new PendingTransaction("Purchase submitted. Reconnect to check confirmation using Resume.");
       }
-      if (error instanceof RevertedTransaction || error?.code === 4001) finishOperation(key);
+      if (error instanceof RevertedTransaction || walletRejected(error)) finishOperation(key);
       if (!operation.hash && !operation.authorization && error.status >= 400 && error.status < 500) finishOperation(key);
+      if (walletRejected(error)) {
+        const retry = action === "buy" ? "Select Buy ticket to try again." : action.startsWith("accept") ? "Select an offer checkout option to try again."
+          : action === "check-in" ? "Select Complete check-in to try again." : "Repeat the action to try again.";
+        const step = operation.phase === "approval" ? "Token permission declined." : ["buy", "accept", "accept-sponsored"].includes(action)
+          ? "Purchase confirmation declined." : "Wallet confirmation declined.";
+        throw new Error(`${step} ${retry}`);
+      }
       if (operation.approvalHash && !operation.hash && error.status === 409) {
-        throw new Error(`Approval confirmed. Checkout stopped before payment. ${error.message}`);
+        const reason = error.message.replace(/[.!?]$/, "");
+        const retry = action === "accept" ? " Check status for your next offer." : "";
+        throw new Error(`Approval confirmed. Checkout stopped before payment. ${reason}.${retry}`);
       }
       throw error;
     } finally {
@@ -929,17 +1218,19 @@ function renderFields(container, entries, { grouped = false } = {}) {
 }
 
 async function inspectTicket() {
-  const data = await request(`${eventPath()}/tickets/${ticketId()}`);
+  const event = selectedEvent();
+  const id = ticketId();
+  const data = await request(`/events/${event.address}/tickets/${id}`);
+  if (event !== selectedEvent() || ticketInput.value.trim() !== id) return;
   const { ticket, offer, checkInOpen, checkInClose, cancelled, refunded, resaleOpen } = data;
-  const event = catalog.events.find(({ address }) => address === eventSelect.value);
-  const category = event.categories[Number(ticket.tierId) - 1] ?? `Category ${ticket.tierId}`;
+  const category = categoryName(event, ticket.tierId);
   field("ticket-result-title").textContent = `Ticket #${data.ticketId}`;
   const state = refunded ? ["Refunded", "green", "check"] : cancelled ? ["Cancelled", "ember", "alert"]
     : ticket.checkedIn ? ["Checked in", "green", "check"] : offer ? ["Reserved", "amber", "clock"]
       : ticket.listed && resaleOpen ? ["Listed for resale", "cobalt", "refresh"] : ["Held", "cobalt", "ticket"];
   renderStatus(field("ticket-state"), ...state);
   renderFields(field("ticket-details"), [
-    ["Category", category], ...ticketTerms(event, ticket.tierId), ["Holder", ticket.holder], ["Version", ticket.ownershipVersion],
+    ["Event", eventTitle(event)], ["Category", category], ...ticketTerms(event, ticket.tierId), ["Holder", ticket.holder], ["Version", ticket.ownershipVersion],
     ["Check-in", `${date(checkInOpen)} – ${date(checkInClose)}`],
     ...(offer ? [["Open offer", `#${offer.id} · Expires ${date(offer.expiresAt)}`]] : []),
   ]);
@@ -972,27 +1263,55 @@ const paymentRoles = {
   refund: ["Event contract", "Ticket holder"],
 };
 
-function showReceipt(receipt, recorded = false) {
+function showReceipt(receipt, event, { recorded = false, operator, explorerBase } = {}) {
   const explorer = field("explorer");
-  const url = explorerUrl("tx", receipt.hash);
+  const url = explorerBase ? `${explorerBase}/tx/${receipt.hash}` : explorerUrl("tx", receipt.hash);
   explorer.hidden = !url;
   if (url) explorer.href = url;
   field("receipt-source").textContent = recorded ? "Recorded receipt" : "Confirmed transaction";
+  field("receipt-event-name").textContent = eventTitle(event);
   field("receipt-block").textContent = `Block ${receipt.block}`;
   field("receipt-recorded-note").hidden = !recorded;
+  const standby = receipt.payments.find(({ standbyOrder }) => standbyOrder);
+  const ticketLink = field("receipt-ticket-link");
+  ticketLink.hidden = !standby;
+  if (standby) {
+    const link = new URL("/app#gate", location.origin);
+    link.searchParams.set("event", event.address);
+    link.searchParams.set("tier", standby.tierId);
+    link.searchParams.set("ticket", standby.ticketId);
+    writeDirectoryParams(link.searchParams);
+    ticketLink.href = link.href;
+    ticketLink.textContent = `View ticket #${standby.ticketId}`;
+  }
   const entries = [
-    ...receipt.payments.map((payment) => {
+    ...receipt.payments.flatMap((payment) => {
       const [payer, recipient] = paymentRoles[payment.kind] ?? ["From", "To"];
-      return receiptEntry(
-        payment.kind === "refund" ? "Ticket refund" : payment.standbyOrder ? "Standby purchase at face value" : payment.sponsored ? "Gas-sponsored resale payout"
+      const amount = `${payment.tUSD8} tUSD8`;
+      if (payment.standbyOrder) {
+        return [
+          receiptEntry("Buyer authorized one ticket", undefined, [
+            ["Buyer", payment.from], ["Permission", `One ${categoryName(event, payment.tierId)} ticket at ${amount}, even while the buyer was offline.`],
+          ], "cobalt", "lock"),
+          receiptEntry("A holder listed the ticket", undefined, [["Ticket", `#${payment.ticketId}`], ["Seller", payment.to]], "cobalt", "ticket"),
+          receiptEntry("Purchase completed", amount, [
+            ["Buyer paid", `${amount} from ${payment.from}`], ["Seller received", `${amount} at ${payment.to}`],
+            ["Ticket now held by", `#${payment.ticketId} transferred to ${payment.from} in this transaction.`],
+            ["Network fee paid by", `Queue operator${receipt.feePayer || operator ? ` · ${receipt.feePayer ?? operator}` : ""}`],
+          ], "green", "coins"),
+        ];
+      }
+      return [receiptEntry(
+        payment.kind === "refund" ? "Ticket refund" : payment.sponsored ? "Gas-sponsored resale payout"
           : payment.kind === "resale" ? "Resale payout" : "Primary purchase",
-        `${payment.tUSD8} tUSD8`,
+        amount,
         [["Ticket", `#${payment.ticketId}`], [payer, payment.from], [recipient, payment.to],
           ...(payment.offerId ? [["Offer", `#${payment.offerId}`]] : [])],
         "green", "coins",
-      );
+      )];
     }),
-    ...receipt.offers.map((offer) => receiptEntry(`Offer #${offer.offerId} reserved`, undefined, [
+    ...receipt.offers.filter((offer) => !receipt.payments.some((payment) => payment.standbyOrder && payment.offerId === offer.offerId))
+      .map((offer) => receiptEntry(`Offer #${offer.offerId} reserved`, undefined, [
       ["Ticket", `#${offer.ticketId}`], ["Buyer", offer.buyer], ["Expires", date(offer.expiresAt)],
     ], "amber", "clock")),
     ...receipt.checkIns.map((checkIn) => receiptEntry(`Ticket #${checkIn.ticketId} checked in`, undefined, [
@@ -1010,7 +1329,7 @@ function showReceipt(receipt, recorded = false) {
   if (!entries.length) {
     const empty = document.createElement("li");
     empty.className = "muted empty-text";
-    empty.textContent = "This transaction has no SeatRelist activity for the selected event.";
+    empty.textContent = "This transaction has no SeatRelist activity for this receipt event.";
     entries.push(empty);
   }
   field("receipt-entries").replaceChildren(...entries);
@@ -1021,7 +1340,7 @@ function showReceipt(receipt, recorded = false) {
 const activityStates = {
   purchase: ["Primary purchase", "green", "check"],
   "resale-in": ["Resale purchase", "green", "check"],
-  "resale-out": ["Resale payout", "green", "coins"],
+  "resale-out": ["Sold", "green", "coins"],
   listed: ["Listed for resale", "cobalt", "refresh"],
   withdrawn: ["Listing withdrawn", "ember", "alert"],
   "check-in": ["Checked in", "green", "shield"],
@@ -1037,11 +1356,23 @@ function showOwnedStatus(text, state) {
   field("owned-find-tickets").hidden = state !== "empty" || !account;
 }
 
+function ticketButton(label, action) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "button button-small button-outline";
+  button.textContent = label;
+  button.dataset.ticketAction = "";
+  button.disabled = busy || !navigator.onLine;
+  button.addEventListener("click", () => void run(action));
+  return button;
+}
+
 async function loadMyTickets(targetBlock) {
   clearTimeout(ticketsRetry);
   const revision = ++ticketsRevision;
   const who = account;
   const event = eventPath();
+  const tierId = tierChoice()?.value;
   const list = field("owned-tickets");
   const activity = field("ticket-activity");
   const activityNote = document.createElement("p");
@@ -1072,7 +1403,17 @@ async function loadMyTickets(targetBlock) {
       }, 2500);
       return;
     }
-    const { categories } = selectedEvent();
+    const selection = selectedEvent();
+    const resale = !state.cancelled && Number(state.chainTime) < Number(state.resaleClose);
+    const tiers = new Map([[tierId, state]]);
+    if (resale) {
+      const extra = [...new Set(owned.tickets.filter((ticket) => !ticket.checkedIn && ticket.tierId !== tierId).map((ticket) => ticket.tierId))];
+      await Promise.all(extra.map(async (id) => {
+        const info = await request(`${event}/tiers/${id}`).catch(() => undefined);
+        if (info) tiers.set(id, info);
+      }));
+    }
+    if (revision !== ticketsRevision || who !== account || event !== eventPath()) return;
     if (owned.tickets.length) showOwnedStatus(`Indexed through block ${owned.asOfBlock}`, "results");
     else showOwnedStatus("This wallet has no tickets for this event.", "empty");
     list.replaceChildren(...owned.tickets.map((ticket) => {
@@ -1081,11 +1422,11 @@ async function loadMyTickets(targetBlock) {
       const heading = document.createElement("div");
       heading.className = "owned-ticket-heading";
       const title = document.createElement("h3");
-      title.textContent = `Ticket #${ticket.ticketId} · ${categories[Number(ticket.tierId) - 1]}`;
+      title.textContent = `Ticket #${ticket.ticketId} · ${categoryName(selection, ticket.tierId)}`;
       const caption = document.createElement("span");
       const status = ticket.refunded ? ["Refunded", "green", "check"] : state.cancelled ? ["Refund available", "amber", "coins"]
-        : ticket.checkedIn ? ["Checked in", "green", "check"] : ticket.listed && Number(state.chainTime) < Number(state.resaleClose)
-          ? ["Listed for resale", "cobalt", "refresh"] : ["Held in this wallet", "cobalt", "wallet"];
+        : ticket.checkedIn ? ["Checked in", "green", "check"] : ticket.listed && resale
+          ? ["Listed · Waiting for a buyer", "cobalt", "refresh"] : ["Held in this wallet", "cobalt", "wallet"];
       renderStatus(caption, ...status);
       heading.append(icon("ticket"), title, caption);
       const seam = document.createElement("div");
@@ -1093,30 +1434,57 @@ async function loadMyTickets(targetBlock) {
       seam.setAttribute("aria-hidden", "true");
       const body = document.createElement("div");
       body.className = "owned-ticket-body";
-      const manage = document.createElement("button");
-      manage.type = "button";
-      manage.className = "text-link";
-      manage.textContent = state.cancelled && !ticket.refunded ? "Claim refund" : "Open ticket";
-      manage.append(icon("arrow-right"));
-      manage.addEventListener("click", () => void run(async () => {
-        if (state.cancelled && !ticket.refunded) {
-          const result = await send("refund", { ticketId: ticket.ticketId });
-          await loadMyTickets();
-          return finishAction("refund", result);
-        }
+      const actions = document.createElement("div");
+      actions.className = "tool-actions";
+      const details = { ticketId: ticket.ticketId, tierId: ticket.tierId };
+      const active = !state.cancelled && !ticket.checkedIn && !ticket.refunded;
+      if (state.cancelled && !ticket.refunded) {
+        actions.append(ticketButton("Claim refund", async () => finishAction("refund", await send("refund", details))));
+      } else if (active) {
+        actions.append(ticketButton("Prepare check-in QR", () => {
+          selectDesk(selection, ticket.tierId);
+          setTicket(ticket.ticketId);
+          field("gate-wallet").value = field("gate-choice").value = "";
+          clearHolderQr();
+          goTo("gate", { ticket: ticket.ticketId, "gate-task": "holder" });
+          focusPanel("gate-holder");
+        }));
+      }
+      actions.append(ticketButton("Read ticket details", async () => {
         setTicket(ticket.ticketId);
-        goTo("gate");
+        goTo("gate", { ticket: ticket.ticketId });
         await inspectTicket();
         focusPanel("gate-inspect");
       }));
-      const terms = ticketTerms(selectedEvent(), ticket.tierId);
+      const terms = ticketTerms(selection, ticket.tierId);
       if (terms.length) {
         const details = document.createElement("dl");
         details.className = "result-fields";
         renderFields(details, terms);
         body.append(details);
       }
-      body.append(manage);
+      if (active && resale) {
+        const market = tiers.get(ticket.tierId);
+        const note = document.createElement("p");
+        note.className = "muted";
+        if (ticket.listed) {
+          note.textContent = `Your ticket stays in this wallet until someone buys it.${market ? ` You receive ${formatPrice(market.price)} tUSD8 when the sale completes.` : ""}`;
+          actions.append(ticketButton("Withdraw listing", async () => {
+            const { ticket: current, offer } = await request(`${event}/tickets/${ticket.ticketId}?fresh`);
+            if (who !== account || event !== eventPath()) throw new Error("Return to the wallet and event for this listing.");
+            if (offer) throw new Error(`A buyer has a reserved offer until ${deadline(offer.expiresAt)}.`);
+            return finishAction("withdraw", await send("withdraw", { ...details, listingId: current.listingId }));
+          }));
+        } else if (market && Number(market.sold) >= Number(market.capacity)) {
+          const amount = `${formatPrice(market.price)} tUSD8`;
+          note.textContent = `Your ticket stays in this wallet until someone buys it. You receive ${amount} when the sale completes.`;
+          actions.append(ticketButton(`List for resale at ${amount}`, async () => finishAction("list", await send("list", details))));
+        } else {
+          note.textContent = market ? "Resale opens when this category sells out." : "Resale availability could not be loaded. Refresh tickets to try again.";
+        }
+        body.append(note);
+      }
+      body.append(actions);
       card.append(heading, seam, body);
       return card;
     }));
@@ -1128,15 +1496,20 @@ async function loadMyTickets(targetBlock) {
       button.type = "button";
       button.className = "activity-entry";
       const summary = document.createElement("strong");
-      summary.textContent = title;
+      summary.textContent = entry.kind === "resale-out" ? `Sold · ${formatPrice(entry.amount)} tUSD8 received` : title;
       const detail = document.createElement("span");
       detail.className = "text-mono";
-      detail.textContent = `Ticket #${entry.ticketId}${entry.amount ? " · " + formatPrice(entry.amount) + " tUSD8" : ""}`;
+      detail.textContent = `Ticket #${entry.ticketId}${entry.amount && entry.kind !== "resale-out" ? " · " + formatPrice(entry.amount) + " tUSD8" : ""}`;
       button.append(summary, detail, icon("arrow-up-right"));
+      if (entry.kind === "resale-out") {
+        const receipt = document.createElement("span");
+        receipt.className = "text-link";
+        receipt.textContent = "View payment receipt";
+        button.append(receipt);
+      }
       button.addEventListener("click", () => void run(async () => {
-        setReceiptHash(entry.hash);
-        goTo("receipts");
-        await inspectReceipt();
+        goTo("receipts", { receipt: entry.hash, "receipt-event": selection.address });
+        await openRouteEvidence(new URLSearchParams(location.search));
       }));
       return timelineStep(button, tone, symbol);
     }));
@@ -1167,37 +1540,79 @@ function showGateProgress(text = "", state = "") {
 function readPermit(value) {
   let permit;
   try { permit = JSON.parse(value); } catch { throw new Error("Scan a SeatRelist check-in QR or paste the signed permit."); }
-  if (!permit || !/^0x[0-9a-fA-F]{130}$/.test(permit.signature) || !ethAddress.test(permit.holder) || !ethAddress.test(permit.gate)
-      || !/^\d+$/.test(permit.ticketId) || !/^\d+$/.test(permit.deadline)) throw new Error("Invalid signed check-in permit.");
+  if (!permit || !/^0x[0-9a-fA-F]{130}$/.test(permit.signature) || !ethAddress.test(permit.holder) || !ethAddress.test(permit.gate) ||
+      ![permit.ticketId, permit.deadline, permit.ownershipVersion, permit.gateEpoch].every((value) => /^\d{1,78}$/.test(value))) {
+    throw new Error("Invalid signed check-in permit.");
+  }
   if (permit.chain && Number(permit.chain) !== catalog.chain.id) throw new Error(`This QR is for another network. Use a permit for ${catalog.chain.name}.`);
   if (permit.event && (typeof permit.event !== "string" || !ethAddress.test(permit.event))) throw new Error("This QR contains an invalid event address.");
   if (permit.event && permit.event.toLowerCase() !== eventSelect.value.toLowerCase()) {
-    const event = catalog.events.find(({ address }) => address.toLowerCase() === permit.event.toLowerCase());
+    const event = eventByAddress(permit.event);
     throw new Error(event ? `This QR is for ${eventTitle(event)}. Select that event and scan again.` : "This QR belongs to an event outside this ticket desk.");
   }
+  if (Number(permit.deadline) <= Date.now() / 1000) throw new Error("This permit expired. Ask the holder for a fresh QR.");
   return permit;
 }
 
-function restoreGatePermit() {
-  const input = field("permit");
-  input.value = "";
+function clearHolderQr() {
+  holderPermit = undefined;
   field("permit-qr").hidden = true;
-  showGateProgress();
-  const saved = readOperation(permitKey());
-  if (!saved || Number(saved.deadline) <= Date.now() / 1000) return;
-  input.value = JSON.stringify(saved);
-  setTicket(saved.ticketId);
-  showGateProgress("Saved permit ready for verification. Wait for a confirmed check-in.", "pending");
 }
 
-function receivePermit(value) {
-  const permit = readPermit(value);
-  if (Number(permit.deadline) <= Date.now() / 1000) throw new Error("This permit expired. Ask the holder for a fresh QR.");
-  field("permit").value = JSON.stringify(permit);
-  field("permit-qr").hidden = true;
-  setTicket(permit.ticketId);
-  saveOperation(permitKey(), permit);
-  showGateProgress(navigator.onLine ? "Permit read. Complete check-in to verify it." : "Permit saved. Pause entry until connection returns.", "pending");
+function forgetGatePermit() {
+  gatePermit = undefined;
+  try { finishOperation(permitKey()); } catch {}
+}
+
+function showPermitState(backOnline = false) {
+  if (Number(gatePermit.deadline) <= Date.now() / 1000) {
+    forgetGatePermit();
+    showGateProgress("Hold entry. This permit expired. Ask the holder for a fresh QR.", "error");
+  } else if (account && !sameAddress(account, gatePermit.gate)) {
+    showGateProgress(`Hold entry. Connect the gate wallet ${shortAddress(gatePermit.gate)} to verify this permit.`, "error");
+  } else if (!navigator.onLine) {
+    showGateProgress("Permit saved. Hold entry until connection returns.", "pending");
+  } else {
+    showGateProgress(backOnline ? "Back online. Complete check-in to verify this permit." : "Permit read. Complete check-in to verify it.", "pending");
+  }
+}
+
+function interruptGateAttempt(copy = "") {
+  gateRevision++;
+  stopScanner();
+  if (copy) showGateProgress(copy, "pending");
+  else if (gatePermit) showPermitState();
+  else showGateProgress();
+}
+
+function beginGateAttempt(copy = "") {
+  forgetGatePermit();
+  field("permit").value = "";
+  interruptGateAttempt(copy);
+  updateControls();
+  return gateRevision;
+}
+
+function restoreGatePermit() {
+  gatePermit = undefined;
+  field("permit").value = "";
+  interruptGateAttempt();
+  const saved = readOperation(permitKey());
+  if (saved) receivePermit(JSON.stringify(saved), gateRevision);
+  else if (!navigator.onLine) showGateProgress("Hold entry. Offline. Reconnect to verify check-in.", "pending");
+}
+
+function receivePermit(value, attempt) {
+  if (attempt !== gateRevision) return;
+  try {
+    gatePermit = readPermit(value);
+    field("permit").value = JSON.stringify(gatePermit);
+    saveOperation(permitKey(), gatePermit);
+    showPermitState();
+  } catch (error) {
+    forgetGatePermit();
+    showGateProgress(`Hold entry. ${error.message}`, "error");
+  }
   updateControls();
 }
 
@@ -1205,8 +1620,10 @@ async function loadGates() {
   const event = eventPath();
   const { gates } = await request(`${event}/gates`);
   if (event !== eventPath()) return;
-  field("gate-choice").replaceChildren(new Option(gates.length ? "Choose an active gate" : "No active gates listed", ""), ...gates.map(({ address }, index) =>
-    new Option(`Gate ${index + 1} · ${address.slice(0, 8)}…${address.slice(-4)}`, address)));
+  const choice = field("gate-choice");
+  choice.replaceChildren(new Option(gates.length ? "Choose an active gate" : "No active gates listed", ""), ...gates.map(({ address, number }, index) =>
+    new Option(`Gate ${number ?? index + 1} · ${shortAddress(address)}`, address)));
+  choice.value = [...choice.options].find(({ value }) => sameAddress(value, field("gate-wallet").value))?.value ?? "";
 }
 
 function stopScanner() {
@@ -1218,38 +1635,46 @@ function stopScanner() {
 }
 
 async function startScanner() {
-  if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera needs HTTPS or localhost. You can also read a QR image.");
-  stopScanner();
-  const { scanQr } = await import("/qr.js");
+  const attempt = beginGateAttempt("Hold entry. Point the camera at the attendee’s QR.");
   const video = field("gate-video");
-  video.hidden = false;
   try {
+    const { scanQr } = await import("/qr.js");
+    if (attempt !== gateRevision) return;
+    video.hidden = false;
     const controller = await scanQr(video, (value) => {
+      if (attempt !== gateRevision) return;
       stopScanner();
-      try { receivePermit(value); } catch (error) {
-        showGateProgress(error.message, "error");
-        writeMessage(error.message, "error");
-      }
+      receivePermit(value, attempt);
     });
-    if (video.hidden) controller.stop();
+    if (video.hidden || attempt !== gateRevision) controller.stop();
     else scanner = controller;
   } catch {
+    if (attempt !== gateRevision) return;
     stopScanner();
-    throw new Error("Camera unavailable. Use Read QR image or paste the signed permit.");
+    showGateProgress("Hold entry. Camera unavailable. Read a QR image or paste the signed permit.", "error");
   }
 }
 
 function gateResult(ticketId) {
-  finishOperation(permitKey());
+  forgetGatePermit();
   field("permit").value = "";
-  field("permit-qr").hidden = true;
   showGateProgress(`Ticket #${ticketId} confirmed. Admit this attendee once.`, "success");
-  void inspectTicket().catch(() => {});
 }
 
-function goTo(name) {
-  const hash = `#${name}`;
-  if (location.hash !== hash) history.pushState(null, "", hash);
+function goTo(name, params = {}) {
+  const url = new URL(location.href);
+  url.hash = name;
+  if (name !== view || Object.keys(params).length) {
+    if (view === "receipts" && name !== "receipts") {
+      receiptRevision++;
+      if (url.searchParams.has("demo")) setReceiptHash("");
+    }
+    for (const key of ["demo", "receipt", "receipt-event", "ticket", "gate-task"]) url.searchParams.delete(key);
+    if (name !== "tickets" && name !== "my-tickets") url.searchParams.delete("wallet");
+  }
+  if (catalog && name !== "discover") writeDeskParams(url.searchParams);
+  for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
+  if (url.href !== location.href) history.pushState(null, "", url);
   if (!busy) writeMessage();
   navigate(name);
   field("desk-heading").focus({ preventScroll: true });
@@ -1263,44 +1688,91 @@ function focusPanel(id) {
 }
 
 async function finishAction(action, result) {
+  if (!operationIsCurrent(result.operation)) return;
   if (action === "buy") {
     await showTier().catch(() => {});
-    return { message: `Ticket #${result.ticketId} purchased.`, next: "my-tickets" };
+    if (operationIsCurrent(result.operation)) {
+      const suffix = walletChain !== chainId() ? ` Confirmed on ${networkName()}.` : "";
+      return { message: `Ticket #${result.ticketId} purchased.${suffix}`, context: result.operation, next: "my-tickets" };
+    }
   }
   if (action === "accept" || action === "accept-sponsored") {
-    await queue().catch(() => {});
-    return { message: `Ticket #${result.ticketId} transferred to your wallet.`, next: "my-tickets" };
+    await queue("GET", false).catch(() => {});
+    return { message: `Ticket #${result.ticketId} transferred to your wallet.`, context: result.operation, next: "my-tickets" };
   }
   if (action === "check-in") {
-    gateResult(result.ticketId);
-    return `Ticket #${result.ticketId} checked in.`;
+    if (view === "gate" && result.gateAttempt === gateRevision && navigator.onLine && walletChain === chainId()) {
+      gateResult(result.ticketId);
+    }
+    return;
   }
-  if (action === "refund") return `Refund for ticket #${result.ticketId} confirmed.`;
+  if (action === "revoke-standby") {
+    revocation = result.operation.details.orderRef;
+    writeMessage(session ? "Revocation confirmed. Updating status…" : "Revocation confirmed. Use Check status to refresh your waitlist.", "pending", undefined, "waitlist");
+    showQueue(queueEntry);
+    await queue("GET", false).catch(() => {});
+    return;
+  }
+  if (["refund", "list", "withdraw"].includes(action)) {
+    if (view === "my-tickets") await loadMyTickets(result.block).catch(() => {});
+    const ticket = `Ticket #${result.ticketId}`;
+    return { message: action === "refund" ? `Refund for ticket #${result.ticketId} confirmed.`
+      : action === "list" ? `${ticket} listed. Waiting for a buyer.` : `Listing for ${ticket.toLowerCase()} withdrawn.`, context: result.operation };
+  }
   if (action === "create-event") return registerCreated(result.event);
-  return "Transaction confirmed.";
+  return { message: "Transaction confirmed.", context: result.operation };
+}
+
+function pushSupported() {
+  return Boolean(catalog?.pushKey && navigator.serviceWorker && window.PushManager && window.Notification);
+}
+
+function showNotificationStatus() {
+  const supported = pushSupported();
+  const unavailable = catalog && (!supported || Notification.permission === "denied" || pushState === "unavailable");
+  const identity = account ? ` for wallet ${shortAddress(account)}` : "";
+  const state = unavailable ? "Unavailable" : pushState === "on" ? "On" : pushState === "off" ? "Off" : "Check status";
+  const fallback = unavailable ? ". Use Check status for offers and expiry times." : "";
+  const copy = `Offer alerts${identity} on this browser · ${state}${fallback}`;
+  showHint("notification-status", catalog ? copy : "");
+  field("notification-status").title = account ?? "";
+  controls.notify.hidden = !supported || unavailable || !account || pushState === "on";
+  controls.mute.hidden = !supported || unavailable || pushState !== "on";
+  field("notification-actions").hidden = controls.notify.hidden && controls.mute.hidden;
+  const expected = new URLSearchParams(location.search).get("wallet");
+  const returnCopy = ethAddress.test(expected) && ["tickets", "my-tickets"].includes(view)
+    ? sameAddress(expected, account) ? `Offer alert for wallet ${shortAddress(expected)}.`
+      : `This alert was sent to wallet ${shortAddress(expected)}. ${account ? "Switch to" : "Connect"} that wallet to see its tickets or offers.` : "";
+  showHint("notification-wallet", returnCopy);
+  field("notification-wallet").title = returnCopy ? expected : "";
 }
 
 async function refreshPushStatus() {
   const revision = ++pushRevision;
   const token = session?.token;
-  let subscribed = false;
+  let status = "off";
   try {
-    if (token && catalog?.pushKey && "serviceWorker" in navigator && window.Notification?.permission === "granted") {
+    if (pushSupported() && Notification.permission === "granted") {
       const registration = await navigator.serviceWorker.getRegistration();
       const sub = await registration?.pushManager?.getSubscription();
-      if (sub) ({ subscribed } = await request("/push/subscription/status", "POST", { endpoint: sub.endpoint }, token));
+      if (sub) {
+        if (token) {
+          const { subscribed } = await request("/push/subscription/status", "POST", { endpoint: sub.endpoint }, token);
+          status = subscribed ? "on" : "off";
+        } else status = "unknown";
+      }
     }
   } catch {
-    // A fresh sign-in or an explicit opt-in can restore an expired subscription.
+    status = "unavailable";
   }
   if (revision === pushRevision && token === session?.token) {
-    pushActive = subscribed;
+    pushState = status;
     updateControls();
   }
 }
 
 async function subscribeToOffers() {
-  if (await Notification.requestPermission() !== "granted") throw new Error("Browser notification permission was declined.");
+  if (await Notification.requestPermission() !== "granted") throw new Error("Browser notification permission was declined. Use Check status for offers and expiry times.");
   const token = await signIn();
   await navigator.serviceWorker.register("/sw.js");
   const registration = await navigator.serviceWorker.ready;
@@ -1326,23 +1798,25 @@ async function muteOffers() {
   return "Offer notifications turned off.";
 }
 
-async function inspectReceipt(event = eventPath()) {
+async function inspectReceipt(saveRoute = false) {
+  const event = eventByAddress(field("receipt-event").value);
   const hash = receiptInput.value.trim();
   if (!txHash.test(hash)) throw new Error("Enter a 32-byte transaction hash.");
-  const receipt = await request(`${event}/receipts/${hash}`);
-  showReceipt(receipt);
-  return receipt;
+  if (!event) throw new Error("Select the event for this receipt.");
+  const revision = ++receiptRevision;
+  const receipt = await request(`/events/${event.address}/receipts/${hash}`);
+  if (revision !== receiptRevision || view !== "receipts") return;
+  showReceipt(receipt, event);
+  if (saveRoute) {
+    const url = new URL(location.href);
+    url.searchParams.delete("demo");
+    url.searchParams.set("receipt", hash);
+    url.searchParams.set("receipt-event", event.address);
+    history.replaceState(null, "", url);
+  }
 }
 
-async function demo(proof, key) {
-  if (key === "ticket") {
-    if (view !== "gate") return;
-    setTicket(proof.payments.find(({ kind }) => kind === "resale").ticketId);
-    await inspectTicket();
-    if (view === "gate") focusPanel("gate-inspect");
-    return;
-  }
-  if (view !== "receipts") return;
+function recordedReceipt(proof, key) {
   const rows = {
     primary: proof.transactions.primary,
     resale: proof.transactions.resale,
@@ -1352,17 +1826,52 @@ async function demo(proof, key) {
   };
   const recorded = proof.evidence.find(({ hash }) => hash === rows[key]);
   if (!recorded) throw new Error("Unknown demo transaction.");
-  await replayReceipt(recorded);
+  return recorded;
 }
 
-async function replayReceipt(recorded) {
-  setReceiptHash(recorded.hash);
+async function replayReceipt(recorded, event, operator) {
+  setReceiptHash(recorded.hash, event.address);
+  const revision = receiptRevision;
+  const explorerBase = catalog?.chain.id === 44005 ? undefined : "https://explorer-test.qday.info";
+  let receipt;
   try {
+    if (catalog?.chain.id === 44005 && eventByAddress(event.address)) receipt = await request(`/events/${event.address}/receipts/${recorded.hash}`);
+    if (!receipt?.payments.length && recorded.payments.length) receipt = undefined;
+  } catch { /* Use the recorded chain evidence when live verification is unavailable. */ }
+  if (revision !== receiptRevision || view !== "receipts") return;
+  showReceipt(receipt ?? recorded, event, { recorded: !receipt, operator, explorerBase });
+  focusPanel("receipt-result");
+}
+
+async function openRouteEvidence(params) {
+  const key = params.get("demo");
+  const href = location.href;
+  if (key && (view === "receipts" || (key === "ticket" && view === "gate"))) {
+    const standby = key === "standby";
+    const proof = await request(standby ? "/standby-proof.json" : "/demo-proof.json");
+    if (href !== location.href) return;
+    const address = standby ? proof.event : proof.deployment.address;
+    const event = eventByAddress(address) ?? (standby ? { address, name: proof.eventName ?? "SeatRelist Standby Showcase", categories: proof.categories } : proof.deployment);
+    if (key === "ticket") {
+      if (!eventByAddress(address)) throw new Error("This ticket is outside this ticket desk.");
+      selectDesk(event, "1");
+      setTicket(proof.payments.find(({ kind }) => kind === "resale").ticketId);
+      await inspectTicket();
+      if (view === "gate") focusPanel("gate-inspect");
+    } else await replayReceipt(standby ? proof.receipt : recordedReceipt(proof, key), event, proof.operator);
+  } else if (view === "receipts" && params.has("receipt")) {
+    if (params.has("receipt-event") && !eventByAddress(params.get("receipt-event"))) throw new Error("This receipt event is outside this ticket desk.");
+    setReceiptHash(params.get("receipt"), params.get("receipt-event"));
     await inspectReceipt();
-  } catch {
-    showReceipt(recorded, true);
+    if (href === location.href) focusPanel("receipt-result");
+  } else if (view === "gate" && /^\d{1,78}$/.test(params.get("ticket"))) {
+    setTicket(params.get("ticket"));
+    if (params.get("gate-task") === "holder") focusPanel("gate-holder");
+    else if (navigator.onLine) {
+      await inspectTicket();
+      if (href === location.href) focusPanel("gate-inspect");
+    }
   }
-  if (view === "receipts" && location.hash === "#receipts") focusPanel("receipt-result");
 }
 
 async function initialize() {
@@ -1371,25 +1880,24 @@ async function initialize() {
     catalog = await request("/events");
   } catch (error) {
     showDirectoryStatus("Events could not be loaded.", "error");
+    const params = new URLSearchParams(location.search);
+    if (view === "receipts" && params.has("demo")) {
+      await openRouteEvidence(params);
+      return;
+    }
     throw error;
   }
   eventSelect.replaceChildren(...catalog.events.map((event) => new Option(eventTitle(event), event.address)));
+  field("receipt-event").replaceChildren(...catalog.events.map((event) => new Option(eventTitle(event), event.address)));
   const params = new URLSearchParams(location.search);
   renderDirectory();
-  const requested = catalog.events.find(({ address }) => address.toLowerCase() === params.get("event")?.toLowerCase());
-  eventSelect.value = (requested ?? catalog.events.at(-1)).address;
-  pickEvent();
-  const sharedTier = params.get("tier");
-  if (sharedTier && /^\d+$/.test(sharedTier)) {
-    const choice = [...tierPicker.querySelectorAll("input")].find(({ value }) => value === sharedTier);
-    if (choice) {
-      choice.checked = true;
-      resetCategory();
-    }
+  const requested = eventByAddress(params.get("event"));
+  const initial = requested ?? catalog.events.at(-1);
+  if (initial) {
+    eventSelect.value = field("receipt-event").value = initial.address;
+    pickEvent(params.get("tier"));
   }
-  if (params.get("ticket") && /^\d+$/.test(params.get("ticket"))) setTicket(params.get("ticket"));
-  const demoKey = params.get("demo");
-  if (params.has("event") && !requested && !demoKey) {
+  if (params.has("event") && !requested && !params.has("demo")) {
     const url = new URL(location.href);
     for (const key of ["event", "ticket", "tier"]) url.searchParams.delete(key);
     url.hash = "#discover";
@@ -1397,19 +1905,10 @@ async function initialize() {
     showView("discover");
     writeMessage("That SeatRelist event is no longer listed. Choose another event.", "error");
   }
-  if (demoKey) {
-    const standby = demoKey === "standby";
-    const proof = await request(standby ? "/standby-proof.json" : "/demo-proof.json");
-    const address = standby ? proof.event : proof.deployment.address;
-    const deployment = catalog.events.find((event) => event.address.toLowerCase() === address.toLowerCase());
-    if (!deployment) throw new Error("This instance does not serve the recorded Aevum demo.");
-    eventSelect.value = deployment.address;
-    pickEvent();
-    if (standby && view === "receipts") await replayReceipt(proof.receipt);
-    else if (!standby) await demo(proof, demoKey);
-  }
-  if (view === "tickets" && navigator.onLine) await showTier();
-  if (view === "gate" && navigator.onLine) await loadGates().catch(() => {});
+  updateRecordedLinks();
+  if (view === "tickets" && navigator.onLine && initial) await showTier().catch(() => {});
+  if (view === "gate" && navigator.onLine && initial) void loadGates().catch(() => {});
+  await openRouteEvidence(params);
 }
 
 function clearOrganizer() {
@@ -1427,20 +1926,46 @@ function registerCreated(created) {
   if (!catalog.events.some(({ address }) => address === created.address)) {
     catalog.events.push(created);
     eventSelect.add(new Option(eventTitle(created), created.address));
+    field("receipt-event").add(new Option(eventTitle(created), created.address));
   }
-  eventSelect.value = created.address;
-  setEventUrl();
-  pickEvent();
+  selectDesk(created);
   return `${created.name} is registered. Open organizer tools to manage it.`;
 }
 
-function setEventUrl() {
+function writeDeskParams(params) {
+  if (eventSelect.value) params.set("event", eventSelect.value);
+  if (tierChoice()) params.set("tier", tierChoice().value);
+}
+
+function setDeskUrl() {
   const url = new URL(location.href);
-  url.searchParams.delete("demo");
-  url.searchParams.delete("ticket");
-  url.searchParams.delete("tier");
-  url.searchParams.set("event", eventSelect.value);
+  for (const key of ["ticket", "wallet", "gate-task"]) url.searchParams.delete(key);
+  writeDeskParams(url.searchParams);
   history.replaceState(null, "", url);
+  updateRecordedLinks();
+}
+
+function selectDesk(event, tierId, save = true) {
+  eventSelect.value = event.address;
+  if (deskEvent !== event.address) pickEvent(tierId);
+  else if (tierId) {
+    const choice = [...tierPicker.querySelectorAll("input")].find(({ value }) => value === String(tierId));
+    if (choice && !choice.checked) {
+      choice.checked = true;
+      clearMessages();
+      resetCategory();
+    }
+  }
+  if (save) setDeskUrl();
+}
+
+function updateRecordedLinks() {
+  for (const link of document.querySelectorAll("[data-recorded]")) {
+    const url = new URL(link.href);
+    writeDirectoryParams(url.searchParams);
+    writeDeskParams(url.searchParams);
+    link.href = url.href;
+  }
 }
 
 const organizer = organizerActions({
@@ -1460,8 +1985,10 @@ const actions = {
   ...organizer,
   reload: initialize,
   "retry-tier": showTier,
+  "retry-waitlist": async () => { await showTier(); await queue("GET", false); },
   "connect-tickets": () => actions.connect(),
-  async connect() {
+  "connect-checkout": () => actions.connect("checkout"),
+  async connect(surface = "message") {
     if (walletProviders.size > 1) {
       const choices = field("wallet-providers");
       choices.hidden = false;
@@ -1473,15 +2000,17 @@ const actions = {
           setProvider(provider);
           await connect();
           choices.hidden = true;
-          return `Wallet connected on ${catalog.chain.name}.`;
-        }));
+          return "Wallet connected.";
+        }, surface));
         return button;
       }));
       return;
     }
     await connect();
-    return `Wallet connected on ${catalog.chain.name}.`;
+    return "Wallet connected.";
   },
+  "switch-network": async () => { await selectChain(); },
+  "check-funds": refreshBalance,
   async buy() {
     return finishAction("buy", await send("buy", { tierId: tierChoice().value }));
   },
@@ -1503,6 +2032,7 @@ const actions = {
   async leave() { await queue("DELETE"); },
   async standby() {
     const stopping = queueEntry?.standby?.orderRef;
+    const consent = standbyConsent;
     const token = await signIn();
     const signer = account;
     const path = `${tierPath()}/queue/me/standby`;
@@ -1511,12 +2041,15 @@ const actions = {
     if (stopping) {
       if (current.standby?.orderRef !== stopping) throw new Error("Your standby order changed. Check your waitlist status.");
       await request(path, "DELETE", { entryId, orderRef: stopping }, token);
+      standbyConsent = undefined;
       await queue();
-      return "Standby turned off at the worker. Your waitlist position is preserved.";
+      return "Auto-buy is off. Your place in line is unchanged.";
     }
     if (current.standby) return "This entry already has a standby authorization.";
-    if (current.state !== "waiting") throw new Error("Refresh your offer before enabling standby.");
-    const validBefore = standbyDeadline();
+    if (current.state !== "waiting" || consent?.entryId !== entryId || consent.validBefore <= chainTime()) {
+      throw new Error("The auto-buy terms changed. Review them and try again.");
+    }
+    const { validBefore } = consent;
     const { domain, types, primaryType, message, orderRef } = await request(path, "POST", { entryId, validBefore }, token);
     if (primaryType !== "ReceiveWithAuthorization" || domain.chainId !== catalog.chain.id ||
         domain.verifyingContract.toLowerCase() !== selectedEvent().token.toLowerCase() ||
@@ -1530,11 +2063,18 @@ const actions = {
     if (revoked || nonce !== message.nonce || amount !== BigInt(message.value)) {
       throw new Error("This authorization does not match the selected category. Refresh the waitlist.");
     }
-    writeMessage(`Authorize one ${field("checkout-category").textContent} ticket for ${formatPrice(message.value)} tUSD8 until ${date(validBefore)}.`);
-    const signature = await wallet.request({
-      method: "eth_signTypedData_v4", params: [signer, JSON.stringify({ domain, types, primaryType, message })],
-    });
+    writeMessage("Review and sign the auto-buy permission in your wallet.", "pending", undefined, "waitlist");
+    let signature;
+    try {
+      signature = await wallet.request({
+        method: "eth_signTypedData_v4", params: [signer, JSON.stringify({ domain, types, primaryType, message })],
+      });
+    } catch (error) {
+      if (walletRejected(error)) throw new Error("Auto-buy permission declined. Select Allow auto-buy for one ticket to try again.");
+      throw error;
+    }
     await verifyWallet(signer);
+    if (path !== `${tierPath()}/queue/me/standby`) throw new Error("Select the original event and category to authorize auto-buy.");
     await request(path, "PUT", { entryId, orderRef, validBefore, signature }, token);
     await queue();
     return "Standby enabled. You can close the ticket desk.";
@@ -1542,39 +2082,31 @@ const actions = {
   async "revoke-standby"() {
     const { standby } = await queue();
     if (!standby) throw new Error("Refresh your waitlist status.");
-    await send("revoke-standby", { tierId: tierChoice().value, orderRef: standby.orderRef, nonce: standby.nonce });
-    await queue();
-    return "Standby revocation confirmed on-chain. Check My tickets for any purchase confirmed first.";
+    const result = await send("revoke-standby", { tierId: tierChoice().value, orderRef: standby.orderRef, nonce: standby.nonce });
+    return finishAction("revoke-standby", result);
   },
   async accept() {
     const { offer } = await queue();
     if (!offer) throw new Error("There is no active offer in this category.");
-    return finishAction("accept", await send("accept", offer));
+    return finishAction("accept", await send("accept", { ...offer, tierId: tierChoice().value }));
   },
   async "accept-sponsored"() {
     const { offer } = await queue();
     if (!offer) throw new Error("There is no active offer in this category.");
-    return finishAction("accept-sponsored", await send("accept-sponsored", offer));
+    return finishAction("accept-sponsored", await send("accept-sponsored", { ...offer, tierId: tierChoice().value }));
   },
   async inspect() { await inspectTicket(); },
-  async list() {
-    const id = ticketId();
-    await send("list", { ticketId: id });
-    await inspectTicket().catch(() => { field("ticket-result").hidden = true; });
-    return `Ticket #${id} listed for resale.`;
-  },
-  async withdraw() {
-    const { ticket, ticketId: id } = await inspectTicket();
-    await send("withdraw", { ticketId: id, listingId: ticket.listingId });
-    await inspectTicket().catch(() => { field("ticket-result").hidden = true; });
-    return `Listing for ticket #${id} withdrawn.`;
-  },
   async sign() {
+    clearHolderQr();
+    const event = selectedEvent();
+    const id = ticketId(permitTicketInput);
+    const gateAddress = field("gate-wallet").value.trim();
+    const gateName = [...field("gate-choice").options].find(({ value }) => sameAddress(value, gateAddress))?.textContent;
     if (!account) await connect();
     await selectChain();
     const signer = account;
-    const typed = await request(`${eventPath()}/check-in-permit`, "POST", {
-      holder: signer, gate: field("gate-wallet").value.trim(), ticketId: ticketId(permitTicketInput),
+    const typed = await request(`/events/${event.address}/check-in-permit`, "POST", {
+      holder: signer, gate: gateAddress, ticketId: id,
     });
     typed.types.EIP712Domain = [
       { name: "name", type: "string" }, { name: "version", type: "string" },
@@ -1584,58 +2116,85 @@ const actions = {
     const signature = await wallet.request({
       method: "eth_signTypedData_v4", params: [signer, JSON.stringify(typed)],
     });
-    if (account !== signer) throw new Error("Wallet changed while signing the permit.");
-    const permit = JSON.stringify({ event: eventSelect.value, chain: catalog.chain.id, ...typed.message, signature });
-    field("permit").value = permit;
+    const permit = JSON.stringify({ event: event.address, chain: catalog.chain.id, ...typed.message, signature });
     const { drawQr } = await import("/qr.js");
     await drawQr(field("qr-code"), permit);
+    if (!sameAddress(account, signer) || event !== selectedEvent() || walletChain !== chainId()) return;
+    holderPermit = permit;
     field("permit-qr").hidden = false;
-    field("permit-event").textContent = `Ticket #${typed.message.ticketId} · ${eventTitle(selectedEvent())}`;
-    field("permit-expiry").textContent = `Valid until ${date(typed.message.deadline)}. Show this QR to the selected gate.`;
+    field("permit-event").textContent = `Ticket #${typed.message.ticketId} · ${eventTitle(event)}`;
+    field("permit-gate").textContent = gateName ?? `Gate wallet · ${shortAddress(typed.message.gate)}`;
+    field("permit-expiry").textContent = `Show this QR at that gate by ${deadline(typed.message.deadline)}.`;
     if (view === "gate") focusPanel("permit-qr");
     return "Permit signed.";
   },
   async "check-in"() {
+    const attempt = gateRevision;
+    showGateProgress("Hold entry. Check-in pending.", "pending");
     try {
       const permit = readPermit(field("permit").value);
-      saveOperation(permitKey(), permit);
       if (!account) await connect();
-      if (account.toLowerCase() !== permit.gate.toLowerCase()) throw new Error("Connect the gate wallet authorized by this permit.");
+      if (!sameAddress(account, permit.gate)) throw new Error("Connect the gate wallet authorized by this permit.");
+      await selectChain();
+      if (attempt !== gateRevision || !navigator.onLine) return;
       return finishAction("check-in", await send("check-in", permit));
     } catch (error) {
-      showGateProgress("Entry still needs confirmation. Verify the receipt or request a fresh permit.", "error");
-      throw error;
+      if (attempt !== gateRevision) return;
+      let copy = error.message.split("\n")[0];
+      if (/execution reverted/i.test(copy) && gatePermit) {
+        showGateProgress("Hold entry. Checking the ticket’s current status.", "pending");
+        const current = await request(`${eventPath()}/tickets/${gatePermit.ticketId}?fresh`).catch(() => null);
+        if (attempt !== gateRevision) return;
+        copy = current?.ticket?.checkedIn ? "This ticket has already been checked in." : "The transaction was rejected. Read the ticket or ask for a fresh QR.";
+        if (current?.ticket?.checkedIn) forgetGatePermit();
+      }
+      if (["InvalidCheckInPermit", "InvalidTicket", "AlreadyCheckedIn"].includes(error.code) || error instanceof RevertedTransaction || !gatePermit) {
+        forgetGatePermit();
+        field("permit").value = "";
+      }
+      showGateProgress(`Hold entry. ${copy}`, error instanceof PendingTransaction ? "pending" : "error");
     }
   },
   scan: startScanner,
-  "stop-scan": stopScanner,
-  async "copy-permit"() { await navigator.clipboard.writeText(field("permit").value); return "Signed permit copied."; },
-  async receipt() { await inspectReceipt(); },
+  "stop-scan": () => interruptGateAttempt("Hold entry. Scan, upload, or paste the attendee’s signed permit."),
+  async "copy-permit"() { await navigator.clipboard.writeText(holderPermit); return "Signed permit copied."; },
+  async receipt() { await inspectReceipt(true); },
 };
 
-async function run(action) {
+async function run(action, surface = "message", revealResult = false) {
   if (busy) return;
+  const signer = account;
+  const selection = tierPath();
+  const stillCurrent = () => (!signer || sameAddress(signer, account)) &&
+    (surface === "message" || revealResult || selection === tierPath());
   busy = true;
-  writeMessage();
+  writeMessage("", "pending", undefined, surface);
   updateControls();
   try {
     const result = await action();
-    if (typeof result === "string") writeMessage(result, "success");
-    else if (result) writeMessage(result.message, "success", result.next);
+    if (result?.context ? operationIsCurrent(result.context) : stillCurrent()) {
+      if (typeof result === "string") writeMessage(result, "success", undefined, surface);
+      else if (result) writeMessage(result.message, "success", result.next, surface);
+    }
   } catch (error) {
-    writeMessage(error?.message ?? "SeatRelist could not complete the request.", "error");
+    if (stillCurrent()) writeMessage(error?.message ?? "SeatRelist could not complete the request.", "error", undefined, surface);
   } finally {
     busy = false;
     updateControls();
+    if (revealResult && surface !== "message" && view === "tickets" && field(`${surface}-progress`).textContent) {
+      focusPanel(`${surface}-progress`);
+    }
   }
 }
 
 function navigate(name) {
   showView(name);
-  if (!catalog || !navigator.onLine) return;
+  updateControls();
+  if (!catalog || !navigator.onLine || !selectedEvent()) return;
   if (view === "tickets") {
     void showTier().catch(() => {});
     void refreshBalance();
+    void refreshPushStatus();
   } else if (view === "my-tickets") {
     void loadMyTickets().catch(() => {});
   } else if (view === "gate") {
@@ -1671,53 +2230,86 @@ for (const link of viewLinks) {
 for (const button of document.querySelectorAll("[data-gate-target]")) {
   button.addEventListener("click", () => focusPanel(button.dataset.gateTarget));
 }
-window.addEventListener("hashchange", () => {
+window.addEventListener("popstate", () => {
   const name = viewFromHash();
-  if (name || !location.hash) navigate(name ?? defaultView());
+  if (!name && location.hash) return;
+  const params = new URLSearchParams(location.search);
+  const event = eventByAddress(params.get("event")) ?? catalog?.events.at(-1);
+  if (event) selectDesk(event, params.get("tier") || "1", false);
+  receiptRevision++;
+  navigate(name ?? defaultView());
+  updateRecordedLinks();
+  if (catalog) {
+    const href = location.href;
+    void openRouteEvidence(params).catch((error) => {
+      if (location.href === href) writeMessage(error.message, "error");
+    });
+  }
 });
 
 for (const element of actionElements) {
   const form = element.matches("form");
   element.addEventListener(form ? "submit" : "click", (event) => {
     if (form) event.preventDefault();
-    void run(actions[element.dataset.action]);
+    const action = element.dataset.action;
+    void run(actions[action], operationSurface(action));
   });
 }
 eventSelect.addEventListener("change", () => run(async () => {
-  setEventUrl();
-  setReceiptHash("");
-  setTicket("");
-  field("gate-wallet").value = "";
-  pickEvent();
+  selectDesk(selectedEvent());
   navigate(view);
 }));
 tierPicker.addEventListener("change", () => {
-  writeMessage();
+  clearMessages();
   resetCategory();
+  setDeskUrl();
   void showTier().catch(() => {});
 });
 ticketInput.addEventListener("input", () => {
   field("ticket-result").hidden = true;
-  permitTicketInput.value = ticketInput.value;
 });
-receiptInput.addEventListener("input", () => { field("receipt-result").hidden = true; });
-field("gate-choice").addEventListener("change", (event) => { field("gate-wallet").value = event.target.value; });
+for (const id of ["receipt", "receipt-event"]) field(id).addEventListener("input", () => {
+  receiptRevision++;
+  field("receipt-result").hidden = true;
+});
+field("gate-choice").addEventListener("change", (event) => {
+  field("gate-wallet").value = event.target.value;
+  clearHolderQr();
+  updateControls();
+});
+for (const id of ["gate-wallet", "permit-ticket-id"]) field(id).addEventListener("input", () => {
+  if (id === "gate-wallet") field("gate-choice").value = field(id).value;
+  clearHolderQr();
+  updateControls();
+});
 field("invited-wallet").addEventListener("change", updateControls);
+field("qr-file").addEventListener("click", () => beginGateAttempt("Hold entry. Choose the attendee’s QR image."));
 field("qr-file").addEventListener("change", (event) => {
   const [file] = event.target.files;
   event.target.value = "";
   if (file) void run(async () => {
-    showGateProgress();
-    if (file.size > 8_000_000) throw new Error("Choose a QR image smaller than 8 MB.");
-    const { readQr } = await import("/qr.js");
-    receivePermit(await readQr(file));
+    const attempt = beginGateAttempt("Hold entry. Reading the QR image…");
+    try {
+      if (file.size > 8_000_000) throw new Error("Choose a QR image smaller than 8 MB.");
+      const { readQr } = await import("/qr.js");
+      receivePermit(await readQr(file), attempt);
+    } catch (error) {
+      if (attempt === gateRevision) showGateProgress(`Hold entry. ${error.message}`, "error");
+    }
   });
 });
-field("permit").addEventListener("input", () => {
-  showGateProgress();
-  updateControls();
+field("permit").addEventListener("input", (event) => {
+  const value = event.target.value;
+  const attempt = beginGateAttempt();
+  event.target.value = value;
+  if (value.trim()) receivePermit(value, attempt);
 });
 for (const status of ["online", "offline"]) window.addEventListener(status, () => {
+  if (!navigator.onLine) {
+    interruptGateAttempt("Hold entry. Offline. Reconnect to verify check-in.");
+    if (gatePermit) showPermitState();
+  } else if (gatePermit) showPermitState(true);
+  else if (view === "gate") showGateProgress("Back online. Scan, upload, or paste the current attendee’s permit.", "pending");
   updateControls();
   showPendingOperations();
   if (navigator.onLine) navigate(view);
@@ -1727,11 +2319,13 @@ window.addEventListener("storage", (event) => {
   if (event.key === "seatrelist:push-updated") void refreshPushStatus();
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && session) void refreshPushStatus();
+  if (document.visibilityState !== "visible") return;
+  if (account) void refreshPushStatus();
+  if (view === "tickets" && !busy) void refreshBalance();
 });
 
 setInterval(async () => {
-  if (!catalog || !navigator.onLine || busy || polling || view !== "tickets") return;
+  if (!catalog || !selectedEvent() || !navigator.onLine || busy || polling || view !== "tickets") return;
   const active = session;
   polling = true;
   try {
@@ -1739,6 +2333,7 @@ setInterval(async () => {
   } catch (error) {
     if (error.status === 401 && session === active) {
       session = undefined;
+      void refreshPushStatus();
       resetQueue();
     }
   } finally {
@@ -1747,22 +2342,27 @@ setInterval(async () => {
 }, 3500);
 
 setInterval(() => {
-  if (!queueEntry?.offer) return;
-  countdown();
-  updateControls();
+  if (queueEntry?.offer || standbyConsent?.validBefore <= chainTime()) {
+    countdown();
+    updateControls();
+  }
+  if (!busy && view === "gate" && gatePermit && Number(gatePermit.deadline) <= Date.now() / 1000) {
+    showPermitState();
+    updateControls();
+  }
 }, 1000);
 
 void run(initialize).then(async () => {
-  const mobile = field("open-mobile-wallet");
-  if (location.protocol === "https:") {
-    mobile.href = `https://metamask.app.link/dapp/${location.href.slice("https://".length)}`;
-    mobile.hidden = false;
-  }
   if ("serviceWorker" in navigator && navigator.onLine) {
     void navigator.serviceWorker.register("/sw.js").catch(() => {});
   }
   const provider = getWallet();
-  if (!provider || account) return;
-  const [active] = await provider.request({ method: "eth_accounts" });
-  if (active && !account && !busy) setAccount(active);
+  if (!catalog || !provider || account) return;
+  const [[active], network] = await Promise.all([
+    provider.request({ method: "eth_accounts" }), provider.request({ method: "eth_chainId" }),
+  ]);
+  if (active && !account && !busy) {
+    setWalletChain(network);
+    setAccount(active);
+  }
 }).catch(() => {});

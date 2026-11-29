@@ -135,10 +135,10 @@ async function queueResponse(
   if (!order) return status;
   const { signature: _, ...terms } = order;
   const [nonce, amount, revoked] = await client.readContract({
-    ...contract(event), functionName: "standbyAuthorization", args: [tierId, buyer, order.orderRef], blockNumber: state.block,
+    ...contract(event), functionName: "standbyAuthorization", args: [tierId, buyer, order.orderRef],
   });
   const active = !revoked && nonce === order.nonce && state.time < BigInt(order.validBefore) && !state.cancelled;
-  return { ...status, standby: { ...terms, amount, active } };
+  return { ...status, standby: { ...terms, amount, active, revoked } };
 }
 
 function requireVersion(event: Deployment, minimum: number) {
@@ -164,7 +164,7 @@ function validated<T>(read: () => T): T {
 async function prepare(client: ChainClient, event: Deployment, input: Record<string, unknown>) {
   const buyer = getBuyer(input.wallet);
   const target = contract(event);
-  const requests: { to: Address; data: `0x${string}`; label: string }[] = [];
+  const requests: { to: Address; data: `0x${string}`; label: string; amount?: bigint }[] = [];
 
   async function approveIfNeeded(price: bigint) {
     const [allowance, balance] = await Promise.all([
@@ -175,6 +175,7 @@ async function prepare(client: ChainClient, event: Deployment, input: Record<str
     if (allowance < price) requests.push({
       to: event.token,
       label: "Approve tUSD8",
+      amount: price,
       data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [event.address, price] }),
     });
   }
@@ -489,10 +490,19 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
           const { restricted, wallets } = store.access(event.address);
           const [gas, refundableAmount] = await Promise.all([
             client.getBalance({ address: roles.operator }),
-            (event.version ?? 1) >= 2 ? client.readContract({ ...target, functionName: "refundableAmount" }) : null,
+            (event.version ?? 1) >= 2 ? client.readContract({ ...target, blockNumber: state.block, functionName: "refundableAmount" }) : null,
           ]);
+          let refundFunding;
+          if (refundableAmount !== null && !state.cancelled && state.time < state.checkInOpen) {
+            const token = { address: event.token, abi: erc20Abi, blockNumber: state.block };
+            const [allowance, balance] = refundableAmount === 0n ? [0n, 0n] : await Promise.all([
+              client.readContract({ ...token, functionName: "allowance", args: [roles.treasury, event.address] }),
+              client.readContract({ ...token, functionName: "balanceOf", args: [roles.treasury] }),
+            ]);
+            refundFunding = { authorized: allowance >= refundableAmount, hasFunds: balance >= refundableAmount };
+          }
           return send(response, {
-            ...roles, state, refundableAmount, canManage: organizer, canFund: treasury,
+            ...roles, state, refundableAmount, refundFunding, canManage: organizer, canFund: treasury,
             gates: gatesFor(store, event), restricted, wallets: organizer ? [...wallets] : [],
             operatorGas: formatEther(gas), cursor: store.cursor(event.address) ?? null,
             worker: services.worker?.availability(event, roles.operator) ?? "disabled",
@@ -580,7 +590,8 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         return send(response, { gas, tokens });
       }
       if (section === "gates" && !id && request.method === "GET") {
-        return send(response, { gates: gatesFor(store, event).filter(({ enabled }) => enabled) });
+        const gates = gatesFor(store, event).map((gate, index) => ({ ...gate, number: index + 1 }));
+        return send(response, { gates: gates.filter(({ enabled }) => enabled) });
       }
       if (request.method === "GET" && section === "receipts" && id && isHash(id) && !extra.length) {
         return send(response, await inspectReceipt(client, event, id));
@@ -625,7 +636,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       const buyer = walletSession(request);
       const view = new Projection(store, event);
       const tier = tierId.toString();
-      const state = request.method === "PUT" ? await eventState(client, event) : await lifecycle(event);
+      const state = request.method === "PUT" || url.searchParams.has("fresh") ? await eventState(client, event) : await lifecycle(event);
       const closed = state.cancelled || state.time >= state.resaleClose;
       const status = view.status(tier, buyer, closed);
       if (request.method === "GET") return send(response, await queueResponse(client, store, event, tierId, buyer, status, state));

@@ -1,5 +1,6 @@
 const workerLabels = {
-  ready: "Active", disabled: "Disabled", "operator-mismatch": "Connected worker uses a different wallet",
+  ready: "Active", disabled: "Disabled",
+  "operator-mismatch": "Queue paused. Worker uses a different wallet from this event’s queue operator.",
   degraded: "RPC or worker error", stalled: "Pending reservation is stalled",
 };
 
@@ -49,8 +50,10 @@ export function organizerActions(context) {
     setState(admin, create);
     field("new-treasury").value ||= signer;
     field("new-operator").value ||= getWorker() ?? "";
-    field("admin-status").textContent = admin?.canManage ? "Organizer connected." :
-      admin?.canFund ? "Treasury wallet connected." : "This wallet has no role on the selected event.";
+    field("admin-status").textContent = admin?.canManage && admin?.canFund ? "Organizer and treasury connected. Manage the event and authorize refund funding."
+      : admin?.canManage ? "Organizer connected. Manage event access, roles, and cancellation."
+        : admin?.canFund ? "Treasury wallet connected. Authorize the funds for ticket refunds."
+          : "This wallet has no role on the selected event. Switch to its organizer or treasury wallet.";
     field("admin-status").dataset.state = admin ? "connected" : "restricted";
     if (!admin) {
       field("admin-health").replaceChildren();
@@ -94,10 +97,15 @@ export function organizerActions(context) {
       new Option(name, String(index + 1))));
     field("invited-wallet").replaceChildren(new Option("Choose a wallet", ""), ...admin.wallets.map((wallet) => new Option(wallet, wallet)));
     field("confirm-cancel").checked = false;
-    field("refund-status").textContent = admin.state.cancelled
-      ? `Cancelled · ${formatPrice(admin.refundableAmount)} tUSD8 remains claimable by current holders.`
+    const total = `${formatPrice(admin.refundableAmount ?? 0)} tUSD8`;
+    const funding = admin.refundFunding;
+    field("refund-tickets").hidden = !admin.state.cancelled;
+    field("refund-status").textContent = admin.state.cancelled ? `Event cancelled. ${total} remains claimable by current holders.`
       : Number(admin.state.time) >= Number(admin.state.checkInOpen) ? "Cancellation closed when check-in opened."
-        : `The treasury must fund ${formatPrice(admin.refundableAmount ?? 0)} tUSD8 before the event can be cancelled.`;
+        : funding?.hasFunds === false ? `The treasury needs ${total} in its wallet before the organizer can cancel.`
+          : funding?.authorized ? `Refund funding authorized. The organizer can cancel and fund ${total} in refunds.`
+            : admin.canFund && admin.canManage ? `Approve ${total} from your treasury wallet before confirming cancellation.`
+              : `The treasury must authorize ${total}. After approval, the organizer can cancel the event and fund refunds.`;
     updateControls();
   }
 
@@ -118,7 +126,8 @@ export function organizerActions(context) {
       const roleWallet = field("role-wallet").value.trim();
       await send(action === "operator" ? "queue-operator" : "gate-role", { roleWallet, enabled: action === "enable" });
       await load();
-      return "Role updated on chain. The confirmed gate list may take a block to refresh.";
+      return getAdmin()?.worker === "operator-mismatch" ? `${workerLabels["operator-mismatch"]} Use the operator wallet for the worker or restore its queue role.`
+        : "Role updated on chain. The confirmed gate list may take a block to refresh.";
     },
     async access() {
       await change("access", "PUT", { restricted: field("access-restricted").checked });
@@ -167,7 +176,8 @@ export function organizerActions(context) {
       if (!getAdmin()?.canFund) throw new Error("Connect the treasury wallet.");
       await send("fund-cancellation", {});
       await load();
-      return "Treasury funding approved. The organizer can now cancel the event.";
+      if (getAdmin()?.refundFunding?.authorized) return "Refund funding authorized. The organizer can cancel and fund refunds.";
+      return "Treasury approval confirmed. Open organizer tools to refresh the funding status.";
     },
     async "cancel-event"() {
       if (!field("confirm-cancel").checked) throw new Error("Confirm that you want to close this event and fund refunds.");

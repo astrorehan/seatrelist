@@ -69,7 +69,7 @@ For the two ticket payments, the total moves are A **−2 + 2**, B **0**, C **�
 
 ## Replay
 
-Use the Docker command in the README and choose **Browse testnet tickets** on the landing page. Open **SeatRelist Aevum Demo**, select **Gate** and **Inspect or resell**, and read ticket **1**. In **Receipts**, choose **Original purchase**, **Resale to the next buyer**, or **Gate check-in** under **Recorded testnet transactions**. The CLI reads the same public chain through `report` and exports CSV. The Showcase fixture gives a live surface for a funded testnet wallet. To rerun the entire timed scenario on a clean Aevum deployment, inject dedicated testnet role keys and use `pnpm cli demo data/new-proof.json` with a separate manifest. [Run instructions](../README.md#try-the-demo) · [Integration API](API.md)
+Use the Docker command in the README and choose **Browse testnet tickets** on the landing page. Select **See an automatic standby purchase** and **View ticket #1** to verify the standby ticket’s holder. To review the original rehearsal, choose **Original purchase**, **Resale to the next buyer**, or **Gate check-in** under **Receipts**. The CLI reads the same public chain through `report` and exports CSV. The Showcase fixture gives a live surface for a funded testnet wallet. To rerun the entire timed scenario on a clean Aevum deployment, inject dedicated testnet role keys and use `pnpm cli demo data/new-proof.json` with a separate manifest. [Run instructions](../README.md#try-the-demo) · [Integration API](API.md)
 
 ## Rebuild the walkthrough video
 

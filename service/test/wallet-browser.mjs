@@ -50,12 +50,20 @@ export async function walletPage(browser, client, account, origin) {
   });
   await context.addInitScript(() => {
     const listeners = new Map();
+    let declined;
     window.ethereum = {
       isMetaMask: true,
-      request: (payload) => window.seatRelistTestWallet(payload),
+      request: async (payload) => {
+        if (declined === payload.method) {
+          declined = undefined;
+          throw Object.assign(new Error("User rejected the request."), { code: 4001 });
+        }
+        return window.seatRelistTestWallet(payload);
+      },
       on(event, listener) { listeners.set(event, listener); },
     };
     window.switchTestWallet = (address) => listeners.get("accountsChanged")?.([address]);
+    window.declineTestWalletRequest = (method) => { declined = method; };
   });
   return {
     page, context, calls,
@@ -63,6 +71,7 @@ export async function walletPage(browser, client, account, origin) {
       account = next;
       await page.evaluate((address) => window.switchTestWallet(address), next.address);
     },
+    declineNext: (method) => page.evaluate((value) => window.declineTestWalletRequest(value), method),
     afterSend: (operation, callback) => { afterSend.set(operation, callback); },
     changeNetworkAfter: (operation) => { afterSend.set(operation, () => { chainId = 1; }); },
   };

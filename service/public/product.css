@@ -99,6 +99,20 @@
 .test-ticket-note .icon { margin-top: .17em; color: var(--accent-foreground); }
 .test-ticket-note a { color: var(--accent-foreground); text-decoration: underline; text-underline-offset: .2em; }
 .event-directory { display: grid; gap: 1.1rem; }
+.standby-proof-callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem 1rem;
+  padding: .85rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--brand-surface);
+}
+.standby-proof-callout p { display: grid; gap: .18rem; }
+.standby-proof-callout .muted { font-size: .875rem; }
+.standby-proof-callout .button { min-height: 2.75rem; text-align: start; }
 .directory-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .8rem 1.3rem; }
 .directory-search { flex: 1 1 20rem; max-width: 34rem; }
 .listing-filter { min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -228,7 +242,8 @@
 .select-wrap .icon { position: absolute; top: 50%; right: .7rem; transform: translateY(-50%); color: var(--muted-foreground); pointer-events: none; }
 
 .workspace-notice { position: sticky; top: var(--app-header-offset); z-index: 2; margin-bottom: 1rem; }
-.workspace-notice:not(:has(.message:not([hidden]):not(:empty), :not([hidden])[data-action], .wallet-help:not([hidden]), .pending-operations:not([hidden]), #wallet-providers:not([hidden]), #message-tickets:not([hidden]))) { display: none; }
+.app-main:has(#receipts:not([hidden])) .workspace-notice { position: static; }
+.workspace-notice:not(:has(.message:not([hidden]):not(:empty), :not([hidden])[data-action], .wallet-help:not([hidden]), .pending-operations:not([hidden]), #wallet-providers:not([hidden]))) { display: none; }
 .message { display: flex; align-items: baseline; gap: .55rem; padding: .65rem .85rem; border: 1px solid var(--border); border-radius: .9rem; background: var(--card); color: var(--foreground); box-shadow: var(--shadow-card); font-size: .875rem; overflow-wrap: anywhere; }
 .message:empty { display: none; }
 .message:not(:empty)::before { width: .42rem; height: .42rem; flex: none; border-radius: 50%; background: var(--accent-foreground); content: ""; }
@@ -238,7 +253,6 @@
 .message[data-state="success"]::before { background: var(--success); }
 #offline-status::before { background: var(--warning); }
 .workspace-notice > [data-action="reload"] { margin-top: .35rem; }
-#message-tickets { margin-top: .35rem; }
 .wallet-help { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .3rem; }
 .wallet-help a:hover { background: var(--brand-surface); }
 .pending-operations { display: grid; gap: .35rem; max-height: 30dvh; overflow: auto; margin-top: .35rem; border-radius: .9rem; }
@@ -422,27 +436,39 @@
 #checkout-terms { margin: .35rem 0 .8rem; }
 #checkout-terms dd { font: inherit; line-height: 1.4; }
 .ticket-actions { display: grid; gap: .5rem; padding: 1rem clamp(1rem, 2.4vw, 1.55rem); }
+.action-context { color: var(--muted-foreground); font-size: .82rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.checkout-cost { font-size: .84rem; }
+.checkout-cost dd { font-family: inherit; }
 .checkout-guidance, .waitlist-availability { color: var(--muted-foreground); font-size: .86rem; }
-.waitlist-availability { margin-top: .6rem; }
-[data-action="retry-tier"] { min-height: 2.25rem; color: var(--accent-foreground); }
-.view-link { display: inline-flex; width: fit-content; margin: .3rem auto 0; color: var(--muted-foreground); font-size: .835rem; text-align: center; }
-.app-demo { margin: 1rem 0 0; color: var(--muted-foreground); text-align: center; font-size: .875rem; }
+:is([data-action="retry-tier"], [data-action="check-funds"]) { min-height: 2.75rem; width: fit-content; color: var(--accent-foreground); }
+.view-link { display: inline-flex; width: fit-content; min-height: 2.75rem; margin-inline: auto; color: var(--muted-foreground); font-size: .835rem; text-align: center; }
+.app-demo { margin: .4rem 0 0; color: var(--accent-foreground); text-align: center; font-size: .875rem; }
+.app-demo .text-link { min-height: 2.75rem; }
 
 .waitlist-section {
   grid-area: waitlist;
+  display: grid;
+  gap: .6rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 1.25rem;
+  background: var(--card);
 }
-.waitlist-section .text-link { color: var(--accent-foreground); font-size: .875rem; }
+.waitlist-section .text-link { min-height: 2.75rem; color: var(--accent-foreground); font-size: .875rem; text-align: start; }
 .waitlist-card {
   display: flex;
   align-items: center;
   gap: .75rem;
-  margin-top: .55rem;
   padding: .95rem 0;
   border-block: 1px solid var(--border);
 }
 .waitlist-card strong:not(.candy-pill) { display: block; font-size: .94rem; font-weight: 600; line-height: 1.25; }
 .waitlist-card .candy-pill { margin-bottom: .22rem; }
 .waitlist-card p { margin-top: .175rem; color: var(--muted-foreground); font-size: .85rem; line-height: 1.35; overflow-wrap: anywhere; }
+.waitlist-actions, .notification-settings { display: grid; gap: .55rem; font-size: .875rem; }
+.waitlist-actions:has(> :not(:empty):not([hidden]), #standby-actions > button:not([hidden])) { margin-top: .15rem; }
+#standby-actions:not(:has(button:not([hidden]))) { display: none; }
+.notification-settings { border-top: 1px solid var(--border); padding-top: .65rem; }
 
 .skeleton,
 .event-cover[data-loading] h2,
@@ -505,6 +531,8 @@
 .owned-ticket-heading > .icon { width: 1.5rem; height: 1.5rem; color: #c9d3ff; }
 .owned-ticket-heading h3 { font-size: 1.2rem; font-weight: 600; line-height: 1.2; letter-spacing: -.03em; overflow-wrap: anywhere; }
 .owned-ticket-body { display: grid; gap: .7rem; padding: .9rem 1.15rem 1rem; }
+.owned-ticket-body > p { font-size: .875rem; }
+.owned-ticket-body .button { min-height: 2.75rem; text-align: start; }
 .owned-ticket-body .text-link { width: fit-content; min-height: 1.85rem; color: var(--accent-foreground); }
 .ticket-skeleton { min-height: 10rem; border-radius: 1.4rem; }
 .activity-entry {
@@ -530,6 +558,7 @@
 .file-button { min-height: 2.75rem; align-self: center; cursor: pointer; }
 .file-button:focus-within { outline: 3px solid var(--ring); outline-offset: 3px; }
 .permit-card { justify-items: center; text-align: center; }
+#permit-gate { font-weight: 600; }
 .permit-card canvas { width: min(15rem, 100%); height: auto; border: .5rem solid #fff; border-radius: 1rem; background: #fff; image-rendering: pixelated; }
 .permit-card .text-link { min-height: 2.25rem; color: var(--accent-foreground); }
 #permit-expiry { margin-top: 0; }
@@ -568,6 +597,8 @@ textarea.control { resize: vertical; min-height: 6rem; }
 .result-heading > h3 { overflow-wrap: anywhere; }
 .receipt-result { padding: clamp(1rem, 3vw, 1.65rem); border-radius: 1.5rem; background: var(--background); box-shadow: var(--shadow-float); }
 .receipt-result .text-link { color: var(--accent-foreground); }
+.receipt-result, .gate-forms [tabindex="-1"], #gate-check-in, #checkout-progress, #waitlist-progress { scroll-margin-top: .65rem; }
+#receipt-ticket-link { width: fit-content; min-height: 2.75rem; }
 .receipt-block { font-size: clamp(1.1rem, 4.3vw, 1.65rem); letter-spacing: -.04em; overflow-wrap: anywhere; }
 .receipt-entries { padding-top: .85rem; border-top: 1px solid var(--border); }
 .receipt-entry { display: grid; gap: .55rem; min-width: 0; padding: .3rem 0 .65rem; border-bottom: 1px solid var(--border); }
@@ -670,6 +701,7 @@ textarea.control { resize: vertical; min-height: 6rem; }
   .category-card { gap: .38rem; padding-inline: .6rem; font-size: .875rem; }
   .organizer-grid, .ticket-collection { grid-template-columns: minmax(0, 1fr); }
   .receipt-entry .result-fields { grid-template-columns: minmax(3.75rem, 22%) minmax(0, 1fr); gap: .3rem .45rem; }
+  .standby-proof-callout .button { width: 100%; justify-content: space-between; }
 }
 @media (max-width: 25rem) {
   .category-card { grid-template-columns: auto 1fr; }

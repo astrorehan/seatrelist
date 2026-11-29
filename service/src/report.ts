@@ -69,6 +69,7 @@ export async function inspectReceipt(client: ChainClient, deployment: Deployment
   return {
     hash,
     block: Number(receipt.blockNumber),
+    feePayer: address(receipt.from),
     payments,
     listings: seatLogs
       .filter((log) => log.eventName === "TicketListed" || log.eventName === "ListingWithdrawn")

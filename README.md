@@ -17,7 +17,7 @@ docker build -t seatrelist:demo .
 docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo
 ```
 
-Open `http://127.0.0.1:8787` and choose **Browse testnet tickets**. Open **SeatRelist Aevum Demo**, then select **Gate** and **Inspect or resell**. Enter ticket ID **1** and select **Read ticket**. You can inspect tickets and recorded receipts without connecting a wallet. To try primary checkout on the **Synchronize Fest 2026** demo, use a wallet with testnet tQDAY and tUSD8. Run the worker in operator mode for automatic reservations.
+Open `http://127.0.0.1:8787` and choose **Browse testnet tickets**. Select **See an automatic standby purchase** to see the buyer, seller, and ticket transfer without connecting a wallet. Select **View ticket #1** to inspect the ticket. To try primary checkout on the **Synchronize Fest 2026** demo, use a wallet with testnet tQDAY and tUSD8. Run the worker in operator mode for automatic reservations.
 
 The public ticket desk serves static files from Vercel. API requests go to a Cloudflare Worker backed by a SQLite Durable Object. Its alarms process offers and authorized purchases after attendees close the app. Open **SeatRelist Standby Showcase** to try version 3 with test tokens. The Docker build runs the same ticket service with local SQLite. [Standby ticket desk](https://aevum-ticketing.vercel.app/app?event=0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9#tickets) · [Hosting and operations](docs/API.md#hosting-and-operations)
 
@@ -25,7 +25,7 @@ The public ticket desk serves static files from Vercel. API requests go to a Clo
 
 - **Find events** opens official listings. Check actual ticket availability with the organizer. **Testnet demos** opens SeatRelist practice listings with sample inventory and test tokens. You can search either group by year, artist, team, or venue.
 - **Tickets** shows availability, wallet balances, waitlist progress, and reservation expiry. Enable offer notifications on the device that should receive them.
-- On a version 3 event with a running worker, join the waitlist and select **Auto-buy one**. The desk shows the amount and deadline before signing. If the authorization expires or the balance falls short, the worker offers the seat to that buyer for manual checkout.
+- On a sold-out version 3 category with a running worker, join the waitlist and select **Allow auto-buy for one ticket**. The desk shows the amount and deadline before signing. If the authorization expires or the balance falls short, the worker offers the seat to that buyer for manual checkout.
 - **My tickets** shows confirmed ownership and activity for the connected wallet. Checkout stores its ID and transaction hashes on the device. Use **Resume** after a reload or connection loss.
 - **Gate** lets a holder select an authorized gate and sign a QR permit. The gate can scan, read a QR image, or paste the permit and wait for the configured confirmations.
 - **Organizer** lets organizers deploy and register events, update event information and roles, import wallets, inspect the worker, and download reconciliation. Version 2 events support treasury-funded cancellation and gas-sponsored resale when a relayer is configured. The original Aevum events remain available.
