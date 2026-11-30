@@ -1,9 +1,14 @@
-import { cp, mkdir } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
+import { renderAppPage, renderDocsPage } from "../service/src/product-header.ts";
 
 const directory = new URL("../dist/site/", import.meta.url);
 await mkdir(directory, { recursive: true });
 await cp(new URL("../service/public/", import.meta.url), directory, { recursive: true });
+const app = new URL("app.html", directory);
+await writeFile(app, renderAppPage(await readFile(app, "utf8")));
+const docs = new URL("docs.html", directory);
+await writeFile(docs, renderDocsPage(await readFile(docs, "utf8")));
 await cp(new URL("../deployments/proof.json", import.meta.url), new URL("demo-proof.json", directory));
 await cp(new URL("../deployments/standby-testnet.json", import.meta.url), new URL("standby-proof.json", directory));
 for (const extension of ["png", "svg"]) {

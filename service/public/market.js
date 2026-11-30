@@ -258,7 +258,6 @@ async function detail() {
   byId("detail").replaceChildren(box);
 }
 
-byId("nav-" + view)?.setAttribute("aria-current", "page");
 for (const time of document.querySelectorAll("time[datetime]")) time.textContent = eventTime(Date.parse(time.dateTime));
 async function load() {
   if (view === "sell") initSell();

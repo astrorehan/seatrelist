@@ -65,8 +65,8 @@ test("agents can search and page through open marketplace listings via MCP", asy
   const mcpUrl = new URL("/mcp", origin);
   await client.connect(new StreamableHTTPClientTransport(mcpUrl));
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map((tool) => tool.name), ["search_tickets"]);
-  assert.equal(tools[0].annotations?.readOnlyHint, true);
+  assert.deepEqual(tools.map(tool => tool.name).sort(), ["join_waitlist", "prepare_standby_authorization", "search_testnet_events", "search_tickets"]);
+  assert.equal(tools.find(tool => tool.name === "search_tickets")?.annotations?.readOnlyHint, true);
   const search = (args: Record<string, unknown>) => client.callTool({ name: "search_tickets", arguments: args })
     .then((result) => CallToolResultSchema.parse(result));
   const filters = { event: "kampung – 南", venue: "bandung", category: "tribun", currency: "idr", maxPrice: "125000",

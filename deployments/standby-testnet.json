@@ -3,6 +3,7 @@
   "origin": "https://aevum-ticketing.vercel.app",
   "event": "0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9",
   "eventName": "SeatRelist Standby Showcase",
+  "displayTitle": "Lantern Sessions",
   "categories": ["General"],
   "ticketId": "1",
   "holder": "0x2682048b0182B9BCc49EB2A1C3a8f24952fAec39",

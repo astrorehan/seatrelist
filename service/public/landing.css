@@ -213,6 +213,7 @@
   text-align: center;
 }
 .agent-search-header h2 { max-width: 23ch; font-weight: 400; text-wrap: balance; }
+.agent-search > p { max-width: 56ch; margin: .85rem auto 0; text-align: center; }
 
 .agent-diagram {
   --tile-size: clamp(2.125rem, 5vw, 3.5rem);

@@ -1,0 +1,931 @@
+<!doctype html>
+<html lang="en" class="product-page" data-default-theme="light" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/seatrelist.png?v=2">
+  <meta name="description" content="SeatRelist documentation: interactive standby checkout explorer, desk anatomy, Solidity contract architecture, REST & MCP integration API, testnet evidence, and pilot operations.">
+  <title>Docs · SeatRelist</title>
+  <link rel="icon" href="/assets/seatrelist.svg?v=2" type="image/svg+xml">
+  <link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/product.css">
+  <link rel="stylesheet" href="/docs.css">
+  <script src="/theme.js"></script>
+  <script type="module" src="/docs.js"></script>
+</head>
+<body class="product">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <!-- product-header -->
+
+  <main class="app-main docs-main container" id="main">
+    <!-- 1. Hero & Interactive Settlement Flow Explorer -->
+    <section class="docs-hero" aria-labelledby="docs-title">
+      <p class="docs-kicker">/ SeatRelist · the docs</p>
+      <h1 class="docs-display" id="docs-title" tabindex="-1">Face-value resale, settled on chain.</h1>
+      <div class="docs-hero-bar">
+        <p class="docs-lead">Pick a buyer flow and ticket state. The diagram traces who signs, who pays gas, which contract call runs, and what happens if an offer expires.</p>
+        <a class="docs-quicklink" href="/app?demo=standby#receipts">New here? Replay the 2 tUSD8 receipt <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-right"></use></svg></a>
+      </div>
+
+      <div class="flow-explorer signature-frame" id="flow-explorer">
+        <div class="flow-tabs" role="tablist" aria-label="Settlement flow">
+          <button class="flow-tab" type="button" role="tab" data-flow-mode="standby" aria-selected="true">Standby auto-buy</button>
+          <button class="flow-tab" type="button" role="tab" data-flow-mode="manual" aria-selected="false">Manual waitlist</button>
+          <button class="flow-tab" type="button" role="tab" data-flow-mode="door" aria-selected="false">Door check-in</button>
+          <button class="flow-tab" type="button" role="tab" data-flow-mode="mcp" aria-selected="false">Agent via MCP</button>
+        </div>
+
+        <div class="flow-grid">
+          <div class="flow-bank">
+            <p class="docs-kicker" id="flow-left-label">/ Buyer mode</p>
+            <div class="flow-options" id="flow-left-options"></div>
+          </div>
+
+          <figure class="flow-stage" aria-label="Interactive settlement flow diagram">
+            <div class="flow-canvas" id="flow-canvas">
+              <svg class="flow-svg" viewBox="0 0 720 260" aria-hidden="true">
+                <path d="M16 238H704" stroke="#fffaf5" stroke-opacity=".14" stroke-width="3" stroke-linecap="round"/>
+                <path d="M110 248H275M445 248H610" stroke="#fffaf5" stroke-opacity=".09" stroke-width="2" stroke-linecap="round"/>
+                <path d="M148 158V236M248 94V236M360 72V236M472 94V236M572 158V236" stroke="#fffaf5" stroke-opacity=".14" stroke-width="3.5" stroke-linecap="round"/>
+                <path d="M54 218C164 10 556 10 666 218" fill="none" stroke="#fffaf5" stroke-opacity=".12" stroke-width="11" stroke-linecap="round"/>
+                <path id="flow-arch-path" class="flow-arch-lit" d="M54 218C164 10 556 10 666 218" fill="none" stroke="#3b62f6" stroke-width="9" stroke-linecap="round" pathLength="1"/>
+                <circle r="5.5" fill="#fffaf5">
+                  <animateMotion dur="3.4s" repeatCount="indefinite" path="M54 218C164 10 556 10 666 218"/>
+                </circle>
+              </svg>
+              <span class="flow-endpoint flow-endpoint-start" id="flow-start-badge" aria-hidden="true">
+                <img src="/assets/usd8.png" alt="" width="24" height="24">
+              </span>
+              <span class="flow-endpoint flow-endpoint-end" id="flow-end-badge" aria-hidden="true">
+                <img src="/assets/seatrelist.svg?v=2" alt="" width="24" height="24">
+              </span>
+              <div class="flow-hops" id="flow-hops"></div>
+            </div>
+            <figcaption class="flow-caption">
+              <span id="flow-from-label">Buyer wallet · offline</span>
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-right"></use></svg>
+              <span id="flow-to-label">Seller receives 2 tUSD8 · Ticket #1 moves</span>
+            </figcaption>
+          </figure>
+
+          <div class="flow-bank">
+            <p class="docs-kicker" id="flow-right-label">/ Outcome &amp; tier</p>
+            <div class="flow-options" id="flow-right-options"></div>
+          </div>
+        </div>
+
+        <div class="flow-summary">
+          <div class="flow-facts">
+            <div class="flow-tags" id="flow-tags"></div>
+            <ul class="flow-steps-list" id="flow-steps"></ul>
+            <p class="flow-note" id="flow-note"></p>
+          </div>
+          <div class="flow-cta">
+            <a class="button button-outline" id="flow-spec-link" href="#doc-standby">Read the spec <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-right"></use></svg></a>
+            <a class="button button-primary" id="flow-app-link" href="/app?demo=standby#receipts">Open in ticket desk <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-up-right"></use></svg></a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. The Story, in One Sentence -->
+    <section class="docs-section" aria-labelledby="story-heading">
+      <p class="docs-kicker" id="story-heading">/ Why it exists</p>
+      <p class="story-statement">
+        A buyer on a sold-out waitlist misses their offer the moment they go offline. On
+        <span class="inline-pill"><img src="/assets/qday.svg" alt="" width="22" height="22">QDay Aevum</span>,
+        <span class="inline-pill"><img src="/assets/seatrelist.svg?v=2" alt="" width="22" height="22">SeatRelist</span>
+        settles face-value resales in
+        <span class="inline-pill"><img src="/assets/usd8.png" alt="" width="22" height="22">tUSD8</span>
+        using
+        <span class="inline-pill"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#lock"></use></svg>EIP-3009</span>
+        standby permits and
+        <span class="inline-pill"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#shield"></use></svg>EIP-712</span>
+        gate check-in—
+        <span class="story-muted">so the contract pays the seller and moves the ticket in one transaction, with zero custody and zero markup.</span>
+      </p>
+    </section>
+
+    <!-- 3. Editorial Contents Overview -->
+    <section class="docs-section contents-grid" aria-labelledby="contents-heading">
+      <div class="contents-sticky">
+        <p class="docs-kicker">/ Contents</p>
+        <h2 id="contents-heading">5 parts. Start anywhere.</h2>
+        <p>Every guide, contract rule, REST endpoint, MCP tool, recorded receipt, and organizer runbook lives on this page—searchable below and copyable as clean Markdown.</p>
+        <a class="docs-quicklink" href="#reader">Jump to searchable reader <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-right"></use></svg></a>
+      </div>
+
+      <ol class="contents-list">
+        <li class="contents-part">
+          <a class="contents-part-head" href="#part-guide">
+            <span class="contents-num">01</span>
+            <span class="contents-title">Guide &amp; ticket desk</span>
+            <span class="contents-count">6 views</span>
+            <span class="contents-desc">Walk through every screen in the browser app: directory, checkout, waitlist, tickets, gate, and receipts.</span>
+          </a>
+          <div class="contents-links">
+            <a href="#doc-quickstart">Quickstart</a><span class="contents-sep">·</span>
+            <a href="#doc-desk-views">Desk screens</a><span class="contents-sep">·</span>
+            <a href="#doc-standby">Standby auto-buy</a><span class="contents-sep">·</span>
+            <a href="#doc-fan-market">Fan marketplace</a>
+          </div>
+        </li>
+        <li class="contents-part">
+          <a class="contents-part-head" href="#part-architecture">
+            <span class="contents-num">02</span>
+            <span class="contents-title">Architecture &amp; contract</span>
+            <span class="contents-count">5 topics</span>
+            <span class="contents-desc">Sources of truth, Solidity ticket lifecycle, EIP-712 gate permits, FIFO recovery, and standby nonces.</span>
+          </a>
+          <div class="contents-links">
+            <a href="#doc-sources">Sources of truth</a><span class="contents-sep">·</span>
+            <a href="#doc-lifecycle">Ticket lifecycle</a><span class="contents-sep">·</span>
+            <a href="#doc-contract-ops">Contract rules</a><span class="contents-sep">·</span>
+            <a href="#doc-gate-permits">Gate permits</a><span class="contents-sep">·</span>
+            <a href="#doc-recovery">Queue &amp; rewind</a>
+          </div>
+        </li>
+        <li class="contents-part">
+          <a class="contents-part-head" href="#part-api">
+            <span class="contents-num">03</span>
+            <span class="contents-title">Integration API &amp; MCP</span>
+            <span class="contents-count">6 topics</span>
+            <span class="contents-desc">Public state routes, unsigned calldata preparation, SIWE sessions, Streamable HTTP MCP tools, and hosting variables.</span>
+          </a>
+          <div class="contents-links">
+            <a href="#doc-public-api">Public endpoints</a><span class="contents-sep">·</span>
+            <a href="#doc-prepare">Prepare actions</a><span class="contents-sep">·</span>
+            <a href="#doc-sessions">SIWE &amp; waitlist</a><span class="contents-sep">·</span>
+            <a href="#doc-mcp">Agent MCP</a><span class="contents-sep">·</span>
+            <a href="#doc-organizer-api">Organizer routes</a><span class="contents-sep">·</span>
+            <a href="#doc-hosting">Hosting &amp; env</a>
+          </div>
+        </li>
+        <li class="contents-part">
+          <a class="contents-part-head" href="#part-demo">
+            <span class="contents-num">04</span>
+            <span class="contents-title">Testnet demo &amp; evidence</span>
+            <span class="contents-count">4 topics</span>
+            <span class="contents-desc">Verified QDay Aevum deployments, block 4,420,007 standby receipt, version 2 rehearsal, and local reproduction.</span>
+          </a>
+          <div class="contents-links">
+            <a href="#doc-standby-replay">Standby on Aevum</a><span class="contents-sep">·</span>
+            <a href="#doc-deployments">Verified contracts</a><span class="contents-sep">·</span>
+            <a href="#doc-rehearsal">Rehearsal log</a><span class="contents-sep">·</span>
+            <a href="#doc-reproduce">Run &amp; test locally</a>
+          </div>
+        </li>
+        <li class="contents-part">
+          <a class="contents-part-head" href="#part-pilot">
+            <span class="contents-num">05</span>
+            <span class="contents-title">Pilot operations</span>
+            <span class="contents-count">4 topics</span>
+            <span class="contents-desc">Organizer setup, venue door workflow, operator recovery CLI, cancellation funding, and CSV reconciliation.</span>
+          </a>
+          <div class="contents-links">
+            <a href="#doc-pilot-setup">Configure event</a><span class="contents-sep">·</span>
+            <a href="#doc-door-ops">At the door</a><span class="contents-sep">·</span>
+            <a href="#doc-worker-cli">Worker recovery</a><span class="contents-sep">·</span>
+            <a href="#doc-cancellation">Cancellation &amp; CSV</a>
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <!-- 4. Interactive Desk Anatomy -->
+    <section class="docs-section" aria-labelledby="anatomy-heading">
+      <div>
+        <p class="docs-kicker">/ One desk</p>
+        <h2 class="docs-heading" id="anatomy-heading">Everything runs from one ticket desk. Every part has a guide.</h2>
+      </div>
+
+      <div class="anatomy-grid" id="desk-anatomy">
+        <figure class="anatomy-figure">
+          <div class="anatomy-stage">
+            <div class="anatomy-card" aria-hidden="true">
+              <div class="anatomy-cover">
+                <div class="anatomy-cover-top">
+                  <span>Testnet showcase</span>
+                  <span>Aevum · 44005 ↗</span>
+                </div>
+                <strong>Lantern Sessions</strong>
+                <span class="sub">Bandung · Version 3 standby contract</span>
+              </div>
+
+              <div class="anatomy-tiers">
+                <div class="anatomy-tier is-active">
+                  <span>General</span>
+                  <span class="text-mono">2 tUSD8</span>
+                </div>
+                <div class="anatomy-tier">
+                  <span>Supporter</span>
+                  <span class="text-mono">3 tUSD8</span>
+                </div>
+              </div>
+
+              <div class="anatomy-price">
+                <div>
+                  <span class="text-label">Face value</span>
+                  <strong>2.00</strong>
+                </div>
+                <span class="anatomy-token"><img src="/assets/usd8.png" alt="" width="18" height="18"> tUSD8</span>
+              </div>
+
+              <div class="anatomy-cta-bar">
+                <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#ticket"></use></svg>
+                <span>Join waitlist or buy at face value</span>
+              </div>
+
+              <div class="anatomy-standby">
+                <div>
+                  <strong>Allow auto-buy for one ticket</strong>
+                  <span>Scoped EIP-3009 · 0 buyer gas</span>
+                </div>
+                <span class="anatomy-standby-pill">Armed</span>
+              </div>
+
+              <div class="anatomy-footer-row">
+                <div class="anatomy-mini">
+                  <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#shield"></use></svg>
+                  <span>Door QR permit</span>
+                </div>
+                <div class="anatomy-mini">
+                  <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#receipt"></use></svg>
+                  <span>Verify receipt</span>
+                </div>
+              </div>
+            </div>
+
+            <button type="button" class="anatomy-pin pin-1" data-pin="1" aria-label="1: Event contract and network link">1</button>
+            <button type="button" class="anatomy-pin pin-2" data-pin="2" aria-label="2: On-chain ticket categories">2</button>
+            <button type="button" class="anatomy-pin pin-3" data-pin="3" aria-label="3: Exact face value in tUSD8">3</button>
+            <button type="button" class="anatomy-pin pin-4" data-pin="4" aria-label="4: Direct checkout and recovery">4</button>
+            <button type="button" class="anatomy-pin pin-5" data-pin="5" aria-label="5: One-ticket standby auto-buy">5</button>
+            <button type="button" class="anatomy-pin pin-6" data-pin="6" aria-label="6: EIP-712 door check-in permit">6</button>
+            <button type="button" class="anatomy-pin pin-7" data-pin="7" aria-label="7: Independent receipt verification">7</button>
+          </div>
+          <figcaption class="anatomy-caption">Lantern Sessions · 2 tUSD8 General · live Aevum Testnet v3 desk anatomy</figcaption>
+        </figure>
+
+        <ol class="anatomy-key">
+          <li>
+            <a class="anatomy-row" href="#doc-deployments" data-key="1">
+              <span class="anatomy-row-num">01</span>
+              <span>
+                <span class="anatomy-row-title">Event contract &amp; network</span>
+                <span class="anatomy-row-desc">One Solidity contract per event on QDay Aevum (chain 44005), linked directly to the explorer.</span>
+              </span>
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-right"></use></svg>
+            </a>
+          </li>
+          <li>
+            <a class="anatomy-row" href="#doc-contract-ops" data-key="2">
+              <span class="anatomy-row-num">02</span>
+              <span>
+                <span class="anatomy-row-title">Category inventory &amp; windows</span>
+                <span class="anatomy-row-desc">Each tier enforces its own capacity, face price, sale cutoff, resale window, and gate hours.</span>
+              </span>
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-right"></use></svg>
+            </a>
+          </li>
+          <li>
+            <a class="anatomy-row" href="#doc-sources" data-key="3">
+              <span class="anatomy-row-num">03</span>
+              <span>
+                <span class="anatomy-row-title">Contract-locked face value</span>
+                <span class="anatomy-row-desc">Resale always settles the exact six-decimal tUSD8 category price directly to the seller.</span>
+              </span>
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-right"></use></svg>
+            </a>
+          </li>
+          <li>
+            <a class="anatomy-row" href="#doc-prepare" data-key="4">
+              <span class="anatomy-row-num">04</span>
+              <span>
+                <span class="anatomy-row-title">Resumable wallet checkout</span>
+                <span class="anatomy-row-desc">Primary purchases carry a stable bytes32 purchase ID so reloads or dropped tabs never double-buy.</span>
+              </span>
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-right"></use></svg>
+            </a>
+          </li>
+          <li>
+            <a class="anatomy-row" href="#doc-standby" data-key="5">
+              <span class="anatomy-row-num">05</span>
+              <span>
+                <span class="anatomy-row-title">Offline standby auto-buy</span>
+                <span class="anatomy-row-desc">Sign one scoped EIP-3009 authorization; the worker pays gas and fills your seat while you’re away.</span>
+              </span>
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-right"></use></svg>
+            </a>
+          </li>
+          <li>
+            <a class="anatomy-row" href="#doc-gate-permits" data-key="6">
+              <span class="anatomy-row-num">06</span>
+              <span>
+                <span class="anatomy-row-title">Holder-signed door QR</span>
+                <span class="anatomy-row-desc">EIP-712 permits bind ticket ID, holder version, gate address, role epoch, and expiry.</span>
+              </span>
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-right"></use></svg>
+            </a>
+          </li>
+          <li>
+            <a class="anatomy-row" href="#doc-standby-replay" data-key="7">
+              <span class="anatomy-row-num">07</span>
+              <span>
+                <span class="anatomy-row-title">Receipt reconciliation</span>
+                <span class="anatomy-row-desc">Anyone can verify tUSD8 transfers, payouts, and holder transitions from a transaction hash alone.</span>
+              </span>
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-right"></use></svg>
+            </a>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- 5. Animated Architectural Blueprint ("Who touches what") -->
+    <section class="docs-section" aria-labelledby="blueprint-heading">
+      <div class="blueprint-head">
+        <div>
+          <p class="docs-kicker">/ How it’s built</p>
+          <h2 class="docs-heading" id="blueprint-heading">Your tickets and payments settle on chain, never in escrow.</h2>
+        </div>
+        <a class="docs-quicklink" href="#part-architecture">Architecture specification <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-right"></use></svg></a>
+      </div>
+
+      <figure>
+        <div class="blueprint-frame">
+          <svg class="blueprint-svg" viewBox="0 0 1080 560" role="img" aria-label="SeatRelist system diagram: Attendee wallet or MCP client signs SIWE and EIP-3009 permits; the SeatRelist SQLite FIFO service and worker submit reservations to the SeatRelist contract on QDay Aevum; the contract pays the seller in tUSD8 and updates ticket ownership for gate verification.">
+            <defs>
+              <pattern id="bp-dots" width="22" height="22" patternUnits="userSpaceOnUse">
+                <circle cx="1.5" cy="1.5" r="1.15" fill="var(--border)"/>
+              </pattern>
+              <marker id="bp-arrow-primary" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M1 1L9 5L1 9" fill="none" stroke="var(--primary)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </marker>
+              <marker id="bp-arrow-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M1 1L9 5L1 9" fill="none" stroke="var(--muted-foreground)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </marker>
+            </defs>
+
+            <rect width="1080" height="560" fill="url(#bp-dots)"/>
+            <text x="28" y="38" font-size="12" class="text-mono" letter-spacing="0.14em" fill="var(--muted-foreground)">FIG · WHO TOUCHES WHAT — ATOMIC TICKET SETTLEMENT</text>
+
+            <!-- Zone 1: Browser / MCP -->
+            <rect x="28" y="64" width="276" height="452" rx="24" fill="none" stroke="var(--border)" stroke-width="1.5" stroke-dasharray="6 6"/>
+            <text x="50" y="96" font-size="11.5" class="text-mono" letter-spacing="0.12em" fill="var(--muted-foreground)">YOUR BROWSER OR MCP AGENT</text>
+
+            <rect x="52" y="128" width="228" height="62" rx="16" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="166" y="156" text-anchor="middle" font-size="15.5" font-weight="500" fill="var(--foreground)">Ticket desk / MCP client</text>
+            <text x="166" y="176" text-anchor="middle" font-size="11" class="text-mono" fill="var(--muted-foreground)">/app · /mcp</text>
+
+            <rect x="52" y="252" width="228" height="68" rx="16" fill="var(--card)" stroke="var(--primary)" stroke-width="2"/>
+            <text x="166" y="282" text-anchor="middle" font-size="15.5" font-weight="500" fill="var(--foreground)">Attendee wallet</text>
+            <text x="166" y="303" text-anchor="middle" font-size="11" class="text-mono" fill="var(--accent-foreground)">SIWE · EIP-3009 · EIP-712</text>
+
+            <rect x="52" y="408" width="228" height="62" rx="16" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="166" y="436" text-anchor="middle" font-size="15.5" font-weight="500" fill="var(--foreground)">Door QR scanner</text>
+            <text x="166" y="456" text-anchor="middle" font-size="11" class="text-mono" fill="var(--muted-foreground)">Gate wallet submits permit</text>
+
+            <!-- Zone 2: SeatRelist Service -->
+            <rect x="342" y="64" width="278" height="452" rx="24" fill="none" stroke="var(--border)" stroke-width="1.5" stroke-dasharray="6 6"/>
+            <text x="364" y="96" font-size="11.5" class="text-mono" letter-spacing="0.12em" fill="var(--muted-foreground)">SEATRELIST SERVICE</text>
+
+            <rect x="366" y="128" width="230" height="68" rx="16" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="481" y="158" text-anchor="middle" font-size="15.5" font-weight="500" fill="var(--foreground)">SQLite FIFO queue</text>
+            <text x="481" y="179" text-anchor="middle" font-size="11" class="text-mono" fill="var(--muted-foreground)">Durable Object · 1k-block index</text>
+
+            <rect x="366" y="252" width="230" height="68" rx="16" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="481" y="282" text-anchor="middle" font-size="15.5" font-weight="500" fill="var(--foreground)">Queue worker</text>
+            <text x="481" y="303" text-anchor="middle" font-size="11" class="text-mono" fill="var(--muted-foreground)">Journaled tx · Pays tQDAY gas</text>
+
+            <rect x="366" y="408" width="230" height="62" rx="16" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="481" y="436" text-anchor="middle" font-size="15.5" font-weight="500" fill="var(--foreground)">Push &amp; Relayer</text>
+            <text x="481" y="456" text-anchor="middle" font-size="11" class="text-mono" fill="var(--muted-foreground)">Offer alerts · v2 gas sponsor</text>
+
+            <!-- Zone 3: QDay Aevum Chain -->
+            <rect x="658" y="64" width="394" height="452" rx="24" fill="var(--muted)" opacity="0.62"/>
+            <rect x="658" y="64" width="394" height="452" rx="24" fill="none" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="680" y="96" font-size="11.5" class="text-mono" letter-spacing="0.12em" fill="var(--accent-foreground)">QDAY AEVUM · CHAIN 44005</text>
+
+            <!-- Contract padlock box -->
+            <path d="M744 238v-14a22 22 0 0 1 44 0v14" fill="none" stroke="var(--primary)" stroke-width="5" stroke-linecap="round"/>
+            <rect x="692" y="236" width="148" height="96" rx="20" fill="var(--card)" stroke="var(--primary)" stroke-width="2.4"/>
+            <circle cx="766" cy="274" r="7" fill="var(--primary)"/>
+            <path d="M766 278v16" stroke="var(--primary)" stroke-width="4.5" stroke-linecap="round"/>
+            <text x="766" y="317" text-anchor="middle" font-size="11.5" class="text-mono" fill="var(--foreground)">EVENT CONTRACT</text>
+
+            <rect x="866" y="132" width="162" height="68" rx="16" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="947" y="161" text-anchor="middle" font-size="15" font-weight="500" fill="var(--foreground)">Seller wallet</text>
+            <text x="947" y="182" text-anchor="middle" font-size="11" class="text-mono" fill="var(--success)">+2 tUSD8 exact</text>
+
+            <rect x="866" y="252" width="162" height="68" rx="16" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="947" y="281" text-anchor="middle" font-size="15" font-weight="500" fill="var(--foreground)">Ticket ledger</text>
+            <text x="947" y="302" text-anchor="middle" font-size="11" class="text-mono" fill="var(--accent-foreground)">Holder v2 · 1-use</text>
+
+            <rect x="866" y="408" width="162" height="62" rx="16" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
+            <text x="947" y="436" text-anchor="middle" font-size="15" font-weight="500" fill="var(--foreground)">Receipt logs</text>
+            <text x="947" y="456" text-anchor="middle" font-size="11" class="text-mono" fill="var(--muted-foreground)">Public explorer</text>
+
+            <!-- Connectors -->
+            <path id="bp-leg-1" d="M280 286H362" fill="none" stroke="var(--primary)" stroke-width="2.8" stroke-linecap="round" marker-end="url(#bp-arrow-primary)"/>
+            <path id="bp-leg-2" d="M596 286H686" fill="none" stroke="var(--primary)" stroke-width="2.8" stroke-linecap="round" marker-end="url(#bp-arrow-primary)"/>
+            <path id="bp-leg-3" d="M840 262C854 262 848 166 862 166" fill="none" stroke="var(--primary)" stroke-width="2.8" stroke-linecap="round" marker-end="url(#bp-arrow-primary)"/>
+            <path id="bp-leg-4" d="M840 286H862" fill="none" stroke="var(--primary)" stroke-width="2.8" stroke-linecap="round" marker-end="url(#bp-arrow-primary)"/>
+
+            <path d="M166 190V248" fill="none" stroke="var(--muted-foreground)" stroke-width="1.8" stroke-dasharray="5 6" marker-end="url(#bp-arrow-muted)"/>
+            <path d="M280 160H362" fill="none" stroke="var(--muted-foreground)" stroke-width="1.8" stroke-dasharray="5 6" marker-end="url(#bp-arrow-muted)"/>
+            <path d="M481 196V248" fill="none" stroke="var(--muted-foreground)" stroke-width="1.8" stroke-dasharray="5 6" marker-end="url(#bp-arrow-muted)"/>
+            <path d="M280 439H362M766 332V439H862" fill="none" stroke="var(--muted-foreground)" stroke-width="1.8" stroke-dasharray="5 6"/>
+            <path d="M947 470V500H481V474" fill="none" stroke="var(--muted-foreground)" stroke-width="1.6" stroke-dasharray="4 6" marker-end="url(#bp-arrow-muted)"/>
+            <text x="720" y="492" text-anchor="middle" font-size="11" class="text-mono" fill="var(--muted-foreground)">CONFIRMED LOGS DRIVE QUEUE &amp; PUSH</text>
+
+            <!-- Step Dots -->
+            <g>
+              <circle cx="322" cy="286" r="12" fill="var(--primary)"/>
+              <text x="322" y="290.5" text-anchor="middle" font-size="12" class="text-mono" font-weight="600" fill="#fff">1</text>
+            </g>
+            <g>
+              <circle cx="641" cy="286" r="12" fill="var(--primary)"/>
+              <text x="641" y="290.5" text-anchor="middle" font-size="12" class="text-mono" font-weight="600" fill="#fff">2</text>
+            </g>
+            <g>
+              <circle cx="848" cy="202" r="12" fill="var(--primary)"/>
+              <text x="848" y="206.5" text-anchor="middle" font-size="12" class="text-mono" font-weight="600" fill="#fff">3</text>
+            </g>
+            <g>
+              <circle cx="766" cy="396" r="12" fill="var(--primary)"/>
+              <text x="766" y="400.5" text-anchor="middle" font-size="12" class="text-mono" font-weight="600" fill="#fff">4</text>
+            </g>
+
+            <!-- Animated flow beads -->
+            <circle data-motion="true" r="5" fill="#fff" stroke="var(--primary)" stroke-width="2.5">
+              <animateMotion dur="5.5s" repeatCount="indefinite" path="M280 286H686"/>
+            </circle>
+            <circle data-motion="true" r="4.5" fill="var(--success)">
+              <animateMotion dur="4.2s" begin="1.4s" repeatCount="indefinite" path="M766 286H840C854 262 848 166 862 166"/>
+            </circle>
+          </svg>
+        </div>
+
+        <figcaption class="blueprint-legend">
+          <span class="blueprint-legend-item"><span class="blueprint-step-badge">1</span>Buyer signs a SIWE session and optional EIP-3009 one-ticket authorization scoped to event, category, exact face price, and deadline.</span>
+          <span class="blueprint-legend-item"><span class="blueprint-step-badge">2</span>When a holder lists a seat, the worker simulates against live state, journals its tx before broadcast, and pays tQDAY gas.</span>
+          <span class="blueprint-legend-item"><span class="blueprint-step-badge">3</span>The SeatRelist contract collects exact tUSD8, forwards 100% to the seller, and bumps ticket ownership version atomically.</span>
+          <span class="blueprint-legend-item"><span class="blueprint-step-badge">4</span>Confirmed logs update My tickets, push notifications, and gate checks—old holder permits become invalid immediately.</span>
+        </figcaption>
+      </figure>
+    </section>
+
+    <!-- 6. Full Interactive Documentation Reader -->
+    <section class="docs-section" id="reader" aria-labelledby="reader-heading">
+      <div>
+        <p class="docs-kicker">/ Documentation</p>
+        <h2 class="docs-heading" id="reader-heading">Complete technical reference.</h2>
+      </div>
+
+      <div class="reader-layout">
+        <aside class="reader-sidebar" aria-label="Documentation sections">
+          <label class="reader-search">
+            <span class="visually-hidden">Filter documentation</span>
+            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#search"></use></svg>
+            <input class="control" type="search" id="docs-filter" placeholder="Filter endpoints, functions, env…">
+          </label>
+          <p class="docs-kicker" id="docs-filter-count" role="status"></p>
+
+          <nav class="reader-nav" id="docs-sidebar-nav" aria-label="Reference chapters">
+            <div class="reader-group">
+              <span class="reader-group-label">01 · Guide</span>
+              <a class="reader-link" href="#doc-quickstart">Quickstart</a>
+              <a class="reader-link" href="#doc-desk-views">Ticket desk screens</a>
+              <a class="reader-link" href="#doc-standby">Standby auto-buy</a>
+              <a class="reader-link" href="#doc-fan-market">Fan marketplace</a>
+            </div>
+            <div class="reader-group">
+              <span class="reader-group-label">02 · Architecture</span>
+              <a class="reader-link" href="#doc-sources">Sources of truth</a>
+              <a class="reader-link" href="#doc-lifecycle">Ticket lifecycle</a>
+              <a class="reader-link" href="#doc-contract-ops">Contract operations</a>
+              <a class="reader-link" href="#doc-gate-permits">Gate permits</a>
+              <a class="reader-link" href="#doc-recovery">Queue &amp; rewind</a>
+            </div>
+            <div class="reader-group">
+              <span class="reader-group-label">03 · Integration API</span>
+              <a class="reader-link" href="#doc-public-api">Public endpoints</a>
+              <a class="reader-link" href="#doc-prepare">Prepare actions</a>
+              <a class="reader-link" href="#doc-sessions">SIWE &amp; waitlist</a>
+              <a class="reader-link" href="#doc-mcp">Agent MCP</a>
+              <a class="reader-link" href="#doc-organizer-api">Organizer routes</a>
+              <a class="reader-link" href="#doc-hosting">Hosting &amp; env vars</a>
+            </div>
+            <div class="reader-group">
+              <span class="reader-group-label">04 · Testnet Demo</span>
+              <a class="reader-link" href="#doc-standby-replay">Standby on Aevum</a>
+              <a class="reader-link" href="#doc-deployments">Verified contracts</a>
+              <a class="reader-link" href="#doc-rehearsal">Rehearsal log</a>
+              <a class="reader-link" href="#doc-reproduce">Run &amp; test locally</a>
+            </div>
+            <div class="reader-group">
+              <span class="reader-group-label">05 · Pilot Ops</span>
+              <a class="reader-link" href="#doc-pilot-setup">Configure event</a>
+              <a class="reader-link" href="#doc-door-ops">At the door</a>
+              <a class="reader-link" href="#doc-worker-cli">Worker recovery</a>
+              <a class="reader-link" href="#doc-cancellation">Cancellation &amp; CSV</a>
+            </div>
+          </nav>
+        </aside>
+
+        <div class="reader-articles" id="docs-articles">
+          <p class="reader-empty" id="docs-filter-empty" hidden>No documentation sections match that filter. Try searching for <code>EIP-3009</code>, <code>prepare</code>, <code>MCP</code>, or <code>checkIn</code>.</p>
+
+          <!-- PART 01: GUIDE -->
+          <article class="doc-article" id="part-guide" data-part="01">
+            <header class="doc-article-head">
+              <div>
+                <p class="docs-kicker">/ 01 · Guide &amp; ticket desk</p>
+                <h2>Using the SeatRelist ticket desk</h2>
+                <p class="doc-summary">Everything an attendee, seller, gate operator, or organizer does inside the browser app—and how to verify settled receipts with no wallet connected.</p>
+              </div>
+              <button class="doc-copy-md" type="button" data-copy-article="part-guide">
+                <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#copy"></use></svg>
+                <span>Copy Markdown</span>
+              </button>
+            </header>
+
+            <section class="doc-sub" id="doc-quickstart">
+              <h3>60-second replay &amp; local Docker start</h3>
+              <p>Inspect the recorded version 3 settlement without connecting a wallet at <a href="/app?demo=standby#receipts">Receipts → Automatic standby purchase</a>. Check <strong>Buyer paid</strong>, <strong>Seller received</strong>, and <strong>Ticket now held by</strong> for ticket #1 on block <code>4,420,007</code>.</p>
+              <div class="doc-code">
+                <div class="doc-code-bar">
+                  <span>Docker · local ticket desk</span>
+                  <button class="doc-code-copy" type="button" data-copy-code>Copy</button>
+                </div>
+                <pre><code>docker build -t seatrelist:demo .
+docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
+              </div>
+              <p>Open <code>http://127.0.0.1:8787</code> to replay the saved receipt or open <strong>Lantern Sessions</strong> with Aevum Testnet tokens.</p>
+            </section>
+
+            <section class="doc-sub" id="doc-desk-views">
+              <h3>Ticket desk screens</h3>
+              <ul>
+                <li><strong>Find events</strong> — Searches official organizer links and Aevum testnet practice events by year, artist, team, or venue.</li>
+                <li><strong>Tickets</strong> — Displays category capacity, wallet balances, waitlist progress, countdown timers, and optional browser push opt-in.</li>
+                <li><strong>My tickets</strong> — Shows confirmed ownership and history for the active wallet. Checkout stores its purchase ID and tx hashes locally so <strong>Resume</strong> recovers reloads or dropped networks.</li>
+                <li><strong>Gate</strong> — Lets a current holder sign an EIP-712 QR permit for a specific enabled gate; staff can scan via camera, upload a QR image, or paste the signed JSON.</li>
+                <li><strong>Receipts</strong> — Independently verifies tUSD8 transfers, payouts, reservations, and check-ins directly against on-chain logs.</li>
+                <li><strong>Organizer</strong> — Deploys and registers version 3 events, updates metadata and gate epochs, imports invited wallets, inspects worker health, funds cancellations, and exports CSV reconciliation.</li>
+              </ul>
+            </section>
+
+            <section class="doc-sub" id="doc-standby">
+              <h3>One-ticket standby auto-buy (Version 3)</h3>
+              <p>On a sold-out version 3 category with an active worker, join the waitlist and select <strong>Allow auto-buy for one ticket</strong>. Your wallet signs a single EIP-3009 authorization bound to the exact face value and deadline.</p>
+              <div class="doc-callout">
+                <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#shield"></use></svg>
+                <span>If the authorization expires, is revoked, or lacks balance when your turn arrives, the worker falls back to an ordinary manual reservation for your wallet instead of charging anything.</span>
+              </div>
+            </section>
+
+            <section class="doc-sub" id="doc-fan-market">
+              <h3>Independent fan marketplace</h3>
+              <p>The <a href="/market">Fan Marketplace</a> at <code>/market</code> handles external issuer ticket transfers (such as Ticketmaster US resale links or direct issuer account transfers with redacted purchase receipts). Sellers and buyers coordinate confirmations directly via private local access codes without on-chain escrow.</p>
+            </section>
+          </article>
+
+          <!-- PART 02: ARCHITECTURE -->
+          <article class="doc-article" id="part-architecture" data-part="02">
+            <header class="doc-article-head">
+              <div>
+                <p class="docs-kicker">/ 02 · Architecture &amp; contract</p>
+                <h2>On-chain rules &amp; queue projection</h2>
+                <p class="doc-summary">Solidity 0.8.28 (Shanghai) enforces one buyer per offer, exact face-value settlement, holder-only admission, and treasury-funded cancellation.</p>
+              </div>
+              <button class="doc-copy-md" type="button" data-copy-article="part-architecture">
+                <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#copy"></use></svg>
+                <span>Copy Markdown</span>
+              </button>
+            </header>
+
+            <section class="doc-sub" id="doc-sources">
+              <h3>Components &amp; sources of truth</h3>
+              <p>The <strong>event contract</strong> is authoritative for payments, ownership, and admission. <strong>SQLite</strong> is authoritative for waitlist enrollment and FIFO ordering.</p>
+              <div class="doc-table-wrap">
+                <table class="doc-table">
+                  <thead>
+                    <tr><th>Component</th><th>Responsibility</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>Solidity event contract</td><td>One deployment per event. Stores categories, prices, capacities, treasury, windows, holders, listings, offers, gate epochs, check-ins, and refunds.</td></tr>
+                    <tr><td>TypeScript service</td><td>Registers deployments, verifies SIWE sessions, stores FIFO queues in SQLite, indexes confirmed logs in 1,000-block pages, and serves reports.</td></tr>
+                    <tr><td>Reservation worker</td><td>Selects the next eligible wallet, simulates live state, journals signed transactions before broadcast, and pays gas for offers and standby fills.</td></tr>
+                    <tr><td>Optional relayer (v2)</td><td>Separate funded signer that forwards an attendee’s signed EIP-3009 authorization for an active manual offer.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="doc-sub" id="doc-lifecycle">
+              <h3>Ticket lifecycle</h3>
+              <p>Window ordering is strictly enforced at deployment: <code>saleClose &lt;= resaleClose &lt;= checkInOpen &lt; checkInClose</code>.</p>
+              <div class="lifecycle-strip" role="list" aria-label="Ticket states">
+                <span class="state-node" role="listitem"><span class="status-dot green" aria-hidden="true"></span>Held</span>
+                <span class="lifecycle-arrow" aria-hidden="true">→</span>
+                <span class="state-node" role="listitem"><span class="status-dot amber" aria-hidden="true"></span>Listed</span>
+                <span class="lifecycle-arrow" aria-hidden="true">→</span>
+                <span class="state-node" role="listitem"><span class="status-dot violet" aria-hidden="true"></span>Reserved</span>
+                <span class="lifecycle-arrow" aria-hidden="true">→</span>
+                <span class="state-node" role="listitem"><span class="status-dot green" aria-hidden="true"></span>Held (v+1)</span>
+                <span class="lifecycle-arrow" aria-hidden="true">→</span>
+                <span class="state-node" role="listitem"><span class="status-dot green" aria-hidden="true"></span>Checked in</span>
+                <span class="lifecycle-arrow" aria-hidden="true">/</span>
+                <span class="state-node" role="listitem"><span class="status-dot amber" aria-hidden="true"></span>Refunded</span>
+              </div>
+            </section>
+
+            <section class="doc-sub" id="doc-contract-ops">
+              <h3>Contract operations</h3>
+              <div class="doc-table-wrap">
+                <table class="doc-table">
+                  <thead>
+                    <tr><th>Function</th><th>Enforced contract rules</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><code>buyPrimary(tierId, purchaseId)</code></td><td>Buyer (not treasury) pays exact category price from ERC-20 allowance. Enforces capacity and prevents duplicate tickets per wallet + purchase ID.</td></tr>
+                    <tr><td><code>listForResale(ticketId)</code></td><td>Current holder of an unused ticket lists once its category sells out and before <code>resaleClose</code>. Holder keeps admission until sold.</td></tr>
+                    <tr><td><code>reserveOffer(...)</code></td><td>Queue operator only. Expected listing &amp; last offer IDs prevent stale txs. At most one active offer per ticket and per buyer per tier.</td></tr>
+                    <tr><td><code>acceptOffer(ticketId, offerId)</code></td><td>Reserved buyer pays exact face price directly to seller, increments ownership version, emits <code>TicketResold</code>. Failed transfer reverts both.</td></tr>
+                    <tr><td><code>acceptOfferWithAuthorization</code></td><td>Version 2 gas-sponsored resale using an EIP-3009 nonce bound to chain, event, ticket, listing, offer, buyer, seller, and amount.</td></tr>
+                    <tr><td><code>reserveStandbyOffer</code></td><td>Version 3 atomic standby fill. Worker attaches the buyer’s scoped EIP-3009 authorization, pays seller, and transfers the ticket in one tx.</td></tr>
+                    <tr><td><code>checkIn(...)</code></td><td>Enabled gate submits holder’s EIP-712 permit during admission window. Checks holder, version, gate epoch, deadline, and single use.</td></tr>
+                    <tr><td><code>cancelEvent() / claimRefund()</code></td><td>Version 2+ pre-check-in cancellation. Treasury funds 100% of outstanding tickets upfront; current holders claim original face value once.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="doc-sub" id="doc-gate-permits">
+              <h3>EIP-712 gate permits &amp; standby nonces</h3>
+              <p>Holders sign <code>ticketId</code>, <code>ownershipVersion</code>, <code>holder</code>, <code>gate</code>, <code>gateEpoch</code>, and <code>deadline</code> under domain <code>SeatRelist</code> v1 (legacy Aevum deployments use <code>SeatRelay</code> v1). Any resale bumps <code>ownershipVersion</code>; revoking and re-enabling a gate bumps <code>gateEpoch</code>, instantly invalidating prior QR codes.</p>
+              <p>For version 3 standby, the EIP-3009 nonce commits to chain ID, event, category, buyer, face price, a random <code>orderRef</code>, and the buyer’s purchase counter in that category. Any purchase advances the counter and invalidates overlapping authorizations signed on other devices.</p>
+            </section>
+
+            <section class="doc-sub" id="doc-recovery">
+              <h3>Queue allocation &amp; reorg rewind</h3>
+              <p>The service indexes from deployment in pages of up to <strong>1,000 blocks</strong>, storing events alongside each page’s block hash. On a block hash mismatch it rewinds to the latest matching checkpoint and rebuilds canonical state while preserving SQLite queue enrollment. The worker journals every signed reservation before broadcast and reconciles pending transactions before issuing new ones.</p>
+            </section>
+          </article>
+
+          <!-- PART 03: INTEGRATION API & MCP -->
+          <article class="doc-article" id="part-api" data-part="03">
+            <header class="doc-article-head">
+              <div>
+                <p class="docs-kicker">/ 03 · Integration API &amp; MCP</p>
+                <h2>HTTP routes, calldata &amp; agent tools</h2>
+                <p class="doc-summary">On-chain prices, ticket IDs, and offer IDs are encoded as decimal strings (6 decimals for tUSD8: 2 tUSD8 = 2000000). Chain timestamps use Unix seconds; SIWE expiry uses Unix milliseconds.</p>
+              </div>
+              <button class="doc-copy-md" type="button" data-copy-article="part-api">
+                <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#copy"></use></svg>
+                <span>Copy Markdown</span>
+              </button>
+            </header>
+
+            <section class="doc-sub" id="doc-public-api">
+              <h3>Public endpoints</h3>
+              <div class="doc-table-wrap">
+                <table class="doc-table">
+                  <thead>
+                    <tr><th>Route</th><th>Purpose</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><span class="http-method">GET</span><code>/events</code></td><td>Chain config, event registry, contract versions, official listings, relayer availability, and VAPID push key.</td></tr>
+                    <tr><td><span class="http-method">GET</span><code>/health</code></td><td>Worker mode, indexed block cursor, last sync timestamp, pending reservation hash, and latest diagnostic issue.</td></tr>
+                    <tr><td><span class="http-method">GET</span><code>/transactions/{hash}</code></td><td>Pending, successful, or reverted transaction state and confirmation count.</td></tr>
+                    <tr><td><span class="http-method">GET</span><code>/events/{addr}/tiers/{id}</code></td><td>Price in base units, sold, capacity, sale/resale/gate windows, chain time, and worker readiness.</td></tr>
+                    <tr><td><span class="http-method">GET</span><code>/events/{addr}/tickets/{id}</code></td><td>Holder, ownership version, listing ID, active offer, check-in window, and refund status.</td></tr>
+                    <tr><td><span class="http-method">GET</span><code>/events/{addr}/receipts/{hash}</code></td><td>Reconciled primary sales, resale payouts, standby orders, reservations, and check-ins verified against token logs.</td></tr>
+                    <tr><td><span class="http-method m-post">POST</span><code>/events/{addr}/prepare</code></td><td>Returns ordered unsigned transaction requests (<code>{ to, data, label }</code>) for the caller’s wallet to sign.</td></tr>
+                    <tr><td><span class="http-method m-post">POST</span><code>/events/{addr}/check-in-permit</code></td><td>Returns EIP-712 <code>domain</code>, <code>types</code>, <code>primaryType</code>, and <code>message</code> for <code>{ ticketId, holder, gate }</code>.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="doc-sub" id="doc-prepare">
+              <h3>Prepare calldata actions</h3>
+              <p>Send <code>{ action, wallet, ...fields }</code> to <code>POST /events/{address}/prepare</code>. Supported actions: <code>buy</code> (with nonzero bytes32 <code>purchaseId</code>), <code>list</code>, <code>withdraw</code>, <code>accept</code>, <code>check-in</code>, <code>revoke-standby</code> (v3), <code>refund</code> (v2+), <code>gate-role</code>, <code>queue-operator</code>, <code>fund-cancellation</code>, and <code>cancel-event</code>.</p>
+            </section>
+
+            <section class="doc-sub" id="doc-sessions">
+              <h3>SIWE wallet sessions, waitlist &amp; standby routes</h3>
+              <ol>
+                <li>Call <code>POST /auth/nonce</code> with <code>{ address }</code>, sign the exact SIWE challenge, then submit to <code>POST /auth/verify</code> to get a <code>Bearer</code> token.</li>
+                <li>Use <code>PUT /events/{addr}/tiers/{id}/queue/me</code> to join, <code>GET</code> to read state &amp; position, and <code>DELETE</code> to withdraw. Pass <code>{ afterEntryId }</code> when rejoining after a terminal state.</li>
+                <li>For version 3 standby, <code>POST .../queue/me/standby</code> with <code>{ entryId, validBefore }</code> to fetch EIP-3009 typed data, sign in the buyer wallet, then <code>PUT</code> with <code>{ entryId, orderRef, validBefore, signature }</code>. Use <code>DELETE</code> to disarm at the worker or prepare <code>revoke-standby</code> to invalidate on chain.</li>
+              </ol>
+            </section>
+
+            <section class="doc-sub" id="doc-mcp">
+              <h3>Agent integration via Streamable HTTP MCP</h3>
+              <p>Connect any Streamable HTTP MCP client to <code>https://www.seatrelist.xyz/mcp</code> (or <code>http://127.0.0.1:8787/mcp</code> locally). Tools enforce contract prices and restrict Aevum payments to official tUSD8—arbitrary calldata and recipients are outside the schema.</p>
+              <div class="doc-table-wrap">
+                <table class="doc-table">
+                  <thead>
+                    <tr><th>MCP Tool</th><th>Behavior</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><code>search_testnet_events</code></td><td>Finds registered v3 categories with live on-chain price, token, observation block, and <code>waitlist_open</code> status.</td></tr>
+                    <tr><td><code>join_waitlist</code></td><td>Enrolls a SIWE-authenticated buyer for free within <code>maxPrice</code>; anonymous clients receive a sign-in review link.</td></tr>
+                    <tr><td><code>prepare_standby_authorization</code></td><td>Builds an unsigned EIP-3009 standby draft capped at <code>min(chainTime + 3600, resaleClose)</code> plus a same-origin <code>reviewUrl</code> for human wallet signing.</td></tr>
+                    <tr><td><code>search_tickets</code></td><td>Anonymous search over open fan marketplace listings by event, venue, category, currency, <code>maxPrice</code>, and ISO date bounds.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <div class="doc-code">
+                <div class="doc-code-bar">
+                  <span>MCP · example tool call</span>
+                  <button class="doc-code-copy" type="button" data-copy-code>Copy</button>
+                </div>
+                <pre><code>{"tool": "search_testnet_events", "arguments": {"event": "Lantern Sessions", "maxPrice": "2"}}</code></pre>
+              </div>
+            </section>
+
+            <section class="doc-sub" id="doc-organizer-api">
+              <h3>Organizer endpoints</h3>
+              <p>Under the organizer’s SIWE session: <code>GET /organizer/permissions</code>, <code>POST /organizer/prepare-event</code>, <code>POST /organizer/register-event</code>, <code>GET /events/{addr}/admin</code>, <code>PUT .../admin/details</code>, <code>PUT/DELETE .../admin/access</code>, <code>POST .../admin/import</code>, and <code>GET .../admin/report?format=csv</code>.</p>
+            </section>
+
+            <section class="doc-sub" id="doc-hosting">
+              <h3>Hosting &amp; environment variables</h3>
+              <p>The hosted desk serves static files from Vercel and API/queue alarms from a Cloudflare Worker backed by one SQLite Durable Object. Local Node and Docker instances use these variables:</p>
+              <div class="doc-table-wrap">
+                <table class="doc-table">
+                  <thead>
+                    <tr><th>Variable</th><th>Default &amp; purpose</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td><code>SEATRELIST_ORIGIN</code></td><td><code>http://127.0.0.1:8787</code> — Exact origin bound into SIWE messages and CORS.</td></tr>
+                    <tr><td><code>SEATRELIST_DB</code></td><td><code>data/seatrelist-{chainId}.sqlite</code> — Persistent writable path for queues, sessions, and push keys.</td></tr>
+                    <tr><td><code>SEATRELIST_DEPLOYMENTS</code></td><td><code>deployments/aevum.json</code> — Registered contract manifest per chain.</td></tr>
+                    <tr><td><code>SEATRELIST_OPERATOR_KEY</code></td><td>Funded queue operator private key. Omit for read-only receipt replay.</td></tr>
+                    <tr><td><code>SEATRELIST_RELAYER_KEY</code></td><td>Optional separate funded signer for v2 gas-sponsored resale.</td></tr>
+                    <tr><td><code>SEATRELIST_CONFIRMATIONS</code></td><td><code>2</code> — Confirmation depth before indexing confirmed logs.</td></tr>
+                    <tr><td><code>SEATRELIST_OFFER_SECONDS</code></td><td><code>90</code> — Default manual offer window, clamped by contract limits.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </article>
+
+          <!-- PART 04: TESTNET DEMO & EVIDENCE -->
+          <article class="doc-article" id="part-demo" data-part="04">
+            <header class="doc-article-head">
+              <div>
+                <p class="docs-kicker">/ 04 · Testnet demo &amp; evidence</p>
+                <h2>Recorded settlements on QDay Aevum</h2>
+                <p class="doc-summary">Chain ID 44005 · Official 6-decimal tUSD8 token · Verified source contracts and live transaction receipts.</p>
+              </div>
+              <button class="doc-copy-md" type="button" data-copy-article="part-demo">
+                <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#copy"></use></svg>
+                <span>Copy Markdown</span>
+              </button>
+            </header>
+
+            <section class="doc-sub" id="doc-standby-replay">
+              <h3>Standby checkout on Aevum (Block 4,420,007)</h3>
+              <p>The public version 3 showcase settled ticket <strong>#1</strong> for <strong>2 tUSD8</strong> while the buyer’s ticket desk was closed. The Cloudflare Durable Object worker paid tQDAY gas, the seller received <code>2,000,000</code> base units directly, and ownership moved in the same transaction.</p>
+              <p><a href="/app?demo=standby#receipts">Inspect the 2 tUSD8 receipt in-app</a> · <a href="https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63" target="_blank" rel="noopener noreferrer">Verify tx on Aevum Explorer ↗</a></p>
+            </section>
+
+            <section class="doc-sub" id="doc-deployments">
+              <h3>Verified testnet contracts</h3>
+              <div class="doc-table-wrap">
+                <table class="doc-table">
+                  <thead>
+                    <tr><th>Deployment</th><th>Address</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>Lantern Sessions (v3 Standby)</td><td><a href="https://explorer-test.qday.info/address/0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9" target="_blank" rel="noopener noreferrer"><code>0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9</code> ↗</a></td></tr>
+                    <tr><td>Product Showcase (v2)</td><td><a href="https://explorer-test.qday.info/address/0x807827A9e6F9fFd52184862397c18B1190d35873?tab=contract" target="_blank" rel="noopener noreferrer"><code>0x807827A9e6F9fFd52184862397c18B1190d35873</code> ↗</a></td></tr>
+                    <tr><td>Aevum Demo (Original)</td><td><a href="https://explorer-test.qday.info/address/0x8f21B4E677Ed0d48d086750117e21930964bca04?tab=contract" target="_blank" rel="noopener noreferrer"><code>0x8f21B4E677Ed0d48d086750117e21930964bca04</code> ↗</a></td></tr>
+                    <tr><td>Official tUSD8 Token</td><td><a href="https://explorer-test.qday.info/token/0x456569838f1d43009A91ebA4263147Afd7233483" target="_blank" rel="noopener noreferrer"><code>0x456569838f1d43009A91ebA4263147Afd7233483</code> ↗</a></td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+
+            <section class="doc-sub" id="doc-rehearsal">
+              <h3>Version 2 rehearsal highlights</h3>
+              <ul>
+                <li><strong>Recovered primary purchase</strong> — Wallet resumed the same <code>purchaseId</code> after a forced reload and issued exactly one ticket.</li>
+                <li><strong>Automatic reassignment</strong> — Worker offered the listed ticket to the next wallet <strong>3 s</strong> after the first offer expired.</li>
+                <li><strong>Sponsored payout &amp; door recovery</strong> — Relayer paid gas for <strong>1 tUSD8</strong> resale; old holder permit rejected on chain; gate check-in confirmed in <strong>3.47 s</strong> after reconnect.</li>
+                <li><strong>Funded cancellation</strong> — Treasury funded a <strong>1 tUSD8</strong> refund pool and current holder claimed through My tickets.</li>
+              </ul>
+            </section>
+
+            <section class="doc-sub" id="doc-reproduce">
+              <h3>Reproduce &amp; verify locally</h3>
+              <div class="doc-code">
+                <div class="doc-code-bar">
+                  <span>Shell · full local test suite</span>
+                  <button class="doc-code-copy" type="button" data-copy-code>Copy</button>
+                </div>
+                <pre><code>pnpm install --frozen-lockfile
+forge build
+pnpm contracts:export
+forge test
+pnpm test
+pnpm test:browser
+pnpm service</code></pre>
+              </div>
+              <div class="doc-code">
+                <div class="doc-code-bar">
+                  <span>CLI · independent receipt &amp; report check</span>
+                  <button class="doc-code-copy" type="button" data-copy-code>Copy</button>
+                </div>
+                <pre><code>pnpm cli report 0x8f21B4E677Ed0d48d086750117e21930964bca04 --csv
+pnpm cli receipt 0x8f21B4E677Ed0d48d086750117e21930964bca04 0x71e1eca6dec42012390f59a22382b0e0e369377f340d54d23ea6279e596c390d</code></pre>
+              </div>
+            </section>
+          </article>
+
+          <!-- PART 05: PILOT OPERATIONS -->
+          <article class="doc-article" id="part-pilot" data-part="05">
+            <header class="doc-article-head">
+              <div>
+                <p class="docs-kicker">/ 05 · Pilot operations</p>
+                <h2>Running a real venue pilot</h2>
+                <p class="doc-summary">Checklist for event configuration, door operations during outages, operator recovery, and financial reconciliation.</p>
+              </div>
+              <button class="doc-copy-md" type="button" data-copy-article="part-pilot">
+                <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#copy"></use></svg>
+                <span>Copy Markdown</span>
+              </button>
+            </header>
+
+            <section class="doc-sub" id="doc-pilot-setup">
+              <h3>Configure the event</h3>
+              <ol>
+                <li>Deploy from <strong>Organizer</strong> with separate treasury, queue operator, and gate wallets. Verify sale, resale, and gate window timestamps.</li>
+                <li>Fund the queue operator and gate wallets with tQDAY gas (plus a separate relayer if enabling v2 sponsored resale). Run exactly one worker per SQLite database and back up SQLite safely with its WAL.</li>
+                <li>For invitation-only events, enable waitlist restriction and import <code>wallet,reference</code> rows using opaque attendee IDs kept in your own registry.</li>
+                <li>Serve over HTTPS so mobile wallets, camera scanning, and closed-tab browser push notifications work reliably.</li>
+              </ol>
+            </section>
+
+            <section class="doc-sub" id="doc-door-ops">
+              <h3>At the door</h3>
+              <ul>
+                <li>Match the selected event and gate wallet. Holders select that gate and sign a short-lived QR permit; staff can fall back to <strong>Read QR image</strong> or paste JSON if camera access fails.</li>
+                <li>Admit only after the app reports a confirmed on-chain check-in. During a network outage, hold entry and switch to a backup hotspot or enabled second gate (which requires its own fresh permit).</li>
+                <li>Revoke a lost gate wallet immediately in Organizer; re-enabling advances its role epoch so old permits cannot replay.</li>
+              </ul>
+            </section>
+
+            <section class="doc-sub" id="doc-worker-cli">
+              <h3>Worker diagnostics &amp; manual recovery</h3>
+              <p>Inspect indexed block, pending hash, nonce, and operator gas inside <strong>Organizer</strong>. Stop the running worker before executing manual CLI recovery against the same SQLite database:</p>
+              <div class="doc-code">
+                <div class="doc-code-bar">
+                  <span>CLI · queue recovery</span>
+                  <button class="doc-code-copy" type="button" data-copy-code>Copy</button>
+                </div>
+                <pre><code>pnpm cli queue-once &lt;event-address&gt;
+pnpm cli queue-recover &lt;event-address&gt;
+pnpm cli gate-role &lt;event-address&gt; &lt;gate-wallet&gt; disable</code></pre>
+              </div>
+            </section>
+
+            <section class="doc-sub" id="doc-cancellation">
+              <h3>Cancellation funding &amp; CSV reconciliation</h3>
+              <p>Before check-in opens, the treasury approves the full outstanding ticket amount in <strong>Organizer</strong> and the organizer executes <strong>Cancel event</strong>. Sales and check-in freeze, funds lock in the contract, and current holders claim face value directly from <strong>My tickets</strong>. Export the CSV after the final check-in or refund to reconcile primary sales, resale payouts, and refunds separately.</p>
+            </section>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. Closing Callout -->
+    <section class="docs-close" aria-labelledby="docs-close-heading">
+      <span class="docs-close-mark" aria-hidden="true">S</span>
+      <h2 id="docs-close-heading">Start with the recorded 2 tUSD8 receipt, or open the ticket desk.</h2>
+      <div class="docs-close-actions">
+        <a class="button button-primary button-large" href="/app#discover">Open ticket desk <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-right"></use></svg></a>
+        <a class="button button-outline button-large" href="/app?demo=standby#receipts">Replay standby receipt <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-up-right"></use></svg></a>
+      </div>
+    </section>
+  </main>
+
+  <footer class="app-footer container">
+    <nav class="footer-nav" aria-label="More">
+      <a href="/">SeatRelist home</a>
+      <a href="/app#discover">Ticket desk</a>
+      <a href="/market">Marketplace</a>
+      <a href="https://explorer-test.qday.info/">Aevum Explorer <span aria-hidden="true">↗</span></a>
+    </nav>
+    <a class="text-label" href="https://qday.io/builder-challenge">Built for Aevum Builder Challenge #1</a>
+  </footer>
+</body>
+</html>

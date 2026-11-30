@@ -6,8 +6,9 @@ import { erc20Abi } from "viem";
 import { address, contract, publicClient, TUSD8 } from "../../dist/service/src/chain.js";
 import { accountFrom, transferUSD8 } from "../../dist/service/src/transactions.js";
 import { walletPage } from "./wallet-browser.mjs";
+import { navigateProduct } from "./product-nav.mjs";
 
-const origin = new URL(process.env.SEATRELIST_ORIGIN ?? "https://aevum-ticketing.vercel.app").origin;
+const origin = new URL(process.env.SEATRELIST_ORIGIN ?? "https://www.seatrelist.xyz").origin;
 const proofPath = process.env.SEATRELIST_BROWSER_PROOF ?? "data/public-standby.json";
 const catalog = await (await fetch(origin + "/events")).json();
 const event = catalog.events.find((item) => item.name === "SeatRelist Standby Showcase" && item.version === 3);
@@ -58,7 +59,7 @@ try {
       await queue.filter({ hasText: "Auto-buy is on" }).waitFor();
     }
     await buyerUI.context.close();
-    await sellerUI.page.getByRole("link", { name: "My tickets", exact: true }).click();
+    await navigateProduct(sellerUI.page, "My tickets");
     await sellerUI.page.getByRole("button", { name: "List for resale at 2.00 tUSD8" }).click({ timeout: 90_000 });
     await sellerUI.page.locator("#message").filter({ hasText: "Ticket #1 listed" }).waitFor({ timeout: 45_000 });
     await sellerUI.context.close();
@@ -81,7 +82,8 @@ try {
   assert.equal(payment.to, seller.address);
   assert.equal(payment.tUSD8, "2");
   assert.equal(address((await client.getTransaction({ hash })).from), catalog.workerAddress);
-  await writeFile(proofPath, JSON.stringify({ chainId: 44005, origin, event: event.address, eventName: event.name, categories: event.categories,
+  await writeFile(proofPath, JSON.stringify({ chainId: 44005, origin, event: event.address, eventName: event.name,
+    displayTitle: event.demoListing?.title ?? event.name, categories: event.categories,
     ticketId: "1", holder: buyer.address, operator: catalog.workerAddress, receipt }, null, 2) + "\n");
   console.log("Confirmed public standby purchase and seller payment:", hash);
 } catch (error) {

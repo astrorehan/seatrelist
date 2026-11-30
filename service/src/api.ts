@@ -9,6 +9,7 @@ import { Auth } from "./auth.js";
 import { officialListings } from "./calendar.js";
 import { MarketError } from "./market.js";
 import { isMarketPagePath, serveMarketPage } from "./market-pages.js";
+import { renderAppPage, renderDocsPage } from "./product-header.js";
 import { serveMcp } from "./mcp.js";
 import { AEVUM_CHAIN_ID, AEVUM_RPC, address, contract, eventDetails, eventState, json, sameAddress, uint, type ChainClient, type Deployment } from "./chain.js";
 import { seatRelistAbi } from "./generated/seatRelist.js";
@@ -54,6 +55,10 @@ const staticFiles = new Map<string, [string, string]>([
   ["/", ["index.html", html]],
   ["/app", ["app.html", html]],
   ["/app/", ["app.html", html]],
+  ["/docs", ["docs.html", html]],
+  ["/docs/", ["docs.html", html]],
+  ["/docs.css", ["docs.css", css]],
+  ["/docs.js", ["docs.js", script]],
   ["/market.js", ["market.js", script]],
   ["/market.css", ["market.css", css]],
   ["/styles.css", ["styles.css", css]],
@@ -72,6 +77,7 @@ const staticFiles = new Map<string, [string, string]>([
   ["/standby.js", ["../../dist/service/public/standby.js", script]],
   ["/assets/seatrelist.svg", ["assets/seatrelist.svg", svg]],
   ["/assets/seatrelist.png", ["assets/seatrelist.png", "image/png"]],
+  ["/assets/standby-checkout.mp4", ["assets/standby-checkout.mp4", "video/mp4"]],
   ["/assets/seatrelay.svg", ["assets/seatrelist.svg", svg]],
   ["/assets/seatrelay.png", ["assets/seatrelist.png", "image/png"]],
   ["/assets/icons.svg", ["assets/icons.svg", svg]],
@@ -295,10 +301,20 @@ async function prepare(client: ChainClient, event: Deployment, input: Record<str
   return { requests };
 }
 
-interface Services { worker?: Worker; relay?: Relay; push?: Push; confirmations?: number; marketTemplate?: string }
+interface Services {
+  worker?: Worker;
+  relay?: Relay;
+  push?: Push;
+  confirmations?: number;
+  marketTemplate?: string;
+  legacyOrigin?: URL;
+  wakeEvent?(event: Deployment): Promise<void>;
+}
 
 export function api(client: ChainClient, store: Store, deployments: Deployment[], origin: URL, services: Services = {}) {
-  const auth = new Auth(origin, deployments[0].chainId, store);
+  const primaryAuth = new Auth(origin, deployments[0].chainId, store);
+  const legacyOrigin = services.legacyOrigin;
+  const legacy = legacyOrigin && { origin: legacyOrigin, auth: new Auth(legacyOrigin, deployments[0].chainId, store) };
   const allowedOrganizers = (setting("SEATRELIST_ORGANIZERS") ?? "").split(",").filter(Boolean).map((wallet) => getBuyer(wallet.trim()));
   const cachedStates = new Map<Address, { until: number; value: ReturnType<typeof eventState> }>();
 
@@ -319,12 +335,6 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
     return { ...event.details, ...saved, sessionDate: saved.startsAt ? "" : saved.sessionDate ?? event.details?.sessionDate };
   }
 
-  function walletSession(request: IncomingMessage) {
-    const buyer = auth.bearer(request.headers.authorization);
-    if (!buyer) throw new HttpError(401, "Sign in with the active wallet");
-    return buyer;
-  }
-
   async function canCreate(wallet: Address) {
     if (allowedOrganizers.includes(wallet)) return true;
     for (const event of deployments) {
@@ -334,54 +344,96 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
     return false;
   }
 
-  async function standbyRequest(request: IncomingMessage, event: Deployment, tierId: bigint, buyer: Address) {
-    requireVersion(event, 3);
-    const input = await readBody(request);
-    const tier = String(tierId);
-    const state = await eventState(client, event);
+  async function joinWaitlist(event: Deployment, tierId: bigint, buyer: Address, afterEntryId?: unknown,
+    state?: Awaited<ReturnType<typeof eventState>>) {
+    state ??= await eventState(client, event);
     const closed = state.cancelled || state.time >= state.resaleClose;
-    const current = () => new Projection(store, event).status(tier, buyer, closed);
-    const entry = current();
-    if (!entry.entryId || entry.entryId !== input.entryId) throw new HttpError(409, "Refresh your waitlist entry");
-    if (request.method === "DELETE") {
-      if (!store.stopStandby(entry.entryId, getHash(input.orderRef))) {
-        throw new HttpError(409, "The worker has submitted this entry. Check its receipt before changing standby.");
-      }
-      return queueResponse(client, store, event, tierId, buyer, current(), state);
-    }
-    if (request.method !== "PUT" && request.method !== "POST") throw new HttpError(405, "Method not allowed");
+    const tier = String(tierId);
     if (closed) throw new HttpError(410, "The waitlist is closed");
+    const latest = new Projection(store, event);
+    const previous = latest.status(tier, buyer);
+    if (previous.state === "restricted") throw new HttpError(403, "This waitlist requires an organizer invitation");
+    const terminal = ["expired", "withdrawn", "purchased"].includes(previous.state);
+    if (previous.state === "absent" || (terminal && previous.entryId === afterEntryId)) {
+      if (!latest.cursor) throw new HttpError(503, "Waitlist is catching up to the chain");
+      const operator = await client.readContract({ ...contract(event), functionName: "queueOperator" });
+      if (services.worker?.availability(event, operator) !== "ready") {
+        throw new HttpError(503, "Automatic offers are paused for this event. Try again later.");
+      }
+      const freshEntry = new Projection(store, event).status(tier, buyer);
+      if (freshEntry.entryId !== previous.entryId || freshEntry.state !== previous.state) return freshEntry;
+      store.enqueue(event.address, tier, buyer, latest.cursor.block, previous.entryId ?? undefined);
+    }
+    return new Projection(store, event).status(tier, buyer);
+  }
+
+  async function prepareStandby(event: Deployment, tierId: bigint, buyer: Address, entryId: unknown, validBefore: bigint, existingRef?: `0x${string}`) {
+    requireVersion(event, 3);
+    const state = await eventState(client, event);
+    if (state.cancelled || state.time >= state.resaleClose) throw new HttpError(410, "The waitlist is closed");
+    const entry = new Projection(store, event).status(String(tierId), buyer);
+    if (!entry.entryId || entry.entryId !== entryId) throw new HttpError(409, "Refresh your waitlist entry");
     if (entry.state !== "waiting") throw new HttpError(409, "Standby requires a waiting entry");
-    const validBefore = getUint(input.validBefore);
     if (validBefore <= state.time || validBefore > state.resaleClose) {
       throw new HttpError(400, "Choose a future standby deadline at or before resale closes");
     }
-    const prepareOnly = request.method === "POST";
-    const orderRef = prepareOnly ? store.standbyReference(entry.entryId) : getHash(input.orderRef);
+    const orderRef = existingRef ?? store.standbyReference(entry.entryId);
     const target = { ...contract(event), blockNumber: state.block };
     const [nonce, amount, revoked] = await client.readContract({ ...target, functionName: "standbyAuthorization", args: [tierId, buyer, orderRef] });
     if (revoked) throw new HttpError(409, "This authorization was revoked. Turn off the old order before signing another.");
     const typed = await tokenAuthorization(client, event, buyer, amount, nonce, 0n, validBefore);
-    if (prepareOnly) return { ...typed, entryId: entry.entryId, orderRef };
-    const signature = getSignature(input.signature);
-    if (!await verifyTypedData({ ...typed, domain: { ...typed.domain, chainId: BigInt(event.chainId) },
-      address: buyer, signature }).catch(() => false)) {
-      throw new HttpError(400, "The standby signature does not match these terms or this wallet");
+    return { ...typed, entryId: entry.entryId, orderRef };
+  }
+
+  async function standbyRequest(request: IncomingMessage, event: Deployment, tierId: bigint, buyer: Address) {
+    requireVersion(event, 3);
+    const input = await readBody(request);
+    const current = () => new Projection(store, event).status(String(tierId), buyer);
+    if (request.method === "DELETE") {
+      const entry = current();
+      if (!entry.entryId || entry.entryId !== input.entryId) throw new HttpError(409, "Refresh your waitlist entry");
+      if (!store.stopStandby(entry.entryId, getHash(input.orderRef))) {
+        throw new HttpError(409, "The worker has submitted this entry. Check its receipt before changing standby.");
+      }
+    } else {
+      if (request.method !== "PUT" && request.method !== "POST") throw new HttpError(405, "Method not allowed");
+      const prepareOnly = request.method === "POST";
+      const validBefore = getUint(input.validBefore);
+      const draft = await prepareStandby(event, tierId, buyer, input.entryId, validBefore, prepareOnly ? undefined : getHash(input.orderRef));
+      if (prepareOnly) return draft;
+      const signature = getSignature(input.signature);
+      if (!await verifyTypedData({ ...draft, domain: { ...draft.domain, chainId: BigInt(event.chainId) },
+        address: buyer, signature }).catch(() => false)) {
+        throw new HttpError(400, "The standby signature does not match these terms or this wallet");
+      }
+      const latest = current();
+      if (latest.entryId !== draft.entryId || latest.state !== "waiting" ||
+          !store.armStandby(draft.entryId, { orderRef: draft.orderRef, nonce: draft.message.nonce, validBefore: String(validBefore), signature })) {
+        throw new HttpError(409, "This standby order changed. Refresh your waitlist entry.");
+      }
     }
-    const latest = current();
-    if (latest.entryId !== entry.entryId || latest.state !== "waiting" ||
-        !store.armStandby(entry.entryId, { orderRef, nonce, validBefore: String(validBefore), signature })) {
-      throw new HttpError(409, "This standby order changed. Refresh your waitlist entry.");
-    }
-    return queueResponse(client, store, event, tierId, buyer, latest, state);
+    const state = await eventState(client, event);
+    const status = new Projection(store, event).status(String(tierId), buyer, state.cancelled || state.time >= state.resaleClose);
+    return queueResponse(client, store, event, tierId, buyer, status, state);
   }
 
   return createServer(async (request, response) => {
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("X-Content-Type-Options", "nosniff");
-    const sameOrigin = request.headers.origin === origin.origin;
+    const requestOrigin = request.headers.origin;
+    const host = request.headers["x-forwarded-host"] ?? request.headers.host;
+    const useLegacy = legacy && (requestOrigin === legacy.origin.origin ||
+      (requestOrigin === undefined && (host === legacy.origin.host || request.headers.referer?.startsWith(legacy.origin.href))));
+    const auth = useLegacy ? legacy.auth : primaryAuth;
+    const authOrigin = useLegacy ? legacy.origin : origin;
+    function walletSession(request: IncomingMessage) {
+      const buyer = auth.bearer(request.headers.authorization);
+      if (!buyer) throw new HttpError(401, "Sign in with the active wallet");
+      return buyer;
+    }
+    const sameOrigin = requestOrigin === authOrigin.origin;
     if (sameOrigin) {
-      response.setHeader("Access-Control-Allow-Origin", origin.origin);
+      response.setHeader("Access-Control-Allow-Origin", authOrigin.origin);
       response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
       response.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
       response.setHeader("Vary", "Origin");
@@ -389,7 +441,11 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
     try {
       const url = new URL(request.url ?? "/", origin);
       const { pathname } = url;
-      if (pathname === "/mcp") return await serveMcp(request, response, store.market, origin);
+      if (pathname === "/mcp") return await serveMcp(request, response, store.market, authOrigin, {
+        client, deployments, joinWaitlist, prepareStandby, wakeEvent: services.wakeEvent,
+        buyer: () => request.headers.authorization ? walletSession(request) : null,
+        workerState: (event, operator) => services.worker?.availability(event, operator) ?? "disabled",
+      });
       if (request.method === "OPTIONS" && sameOrigin) { response.writeHead(204).end(); return; }
       if (isMarketPagePath(pathname) && (request.method === "GET" || request.method === "HEAD")) {
         return await serveMarketPage(request.method, response, url, origin, store.market, services.marketTemplate);
@@ -401,8 +457,30 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         if (pathname.startsWith("/assets/") || pathname.startsWith("/fonts/")) {
           response.setHeader("Cache-Control", "public, max-age=86400");
         }
-        const body = await readFile(new URL(file, new URL("../../../service/public/", import.meta.url)));
-        response.writeHead(200, { "Content-Type": type, "Content-Length": body.length });
+        const source = await readFile(new URL(file, new URL("../../../service/public/", import.meta.url)));
+        let body = file === "app.html"
+          ? Buffer.from(renderAppPage(source.toString("utf8")))
+          : file === "docs.html"
+            ? Buffer.from(renderDocsPage(source.toString("utf8")))
+            : source;
+        let status = 200;
+        if (type === "video/mp4") {
+          response.setHeader("Accept-Ranges", "bytes");
+          const size = body.length;
+          const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.range ?? "");
+          if (range && (range[1] || range[2])) {
+            const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+            const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+            if (start > end) {
+              response.writeHead(416, { "Content-Range": `bytes */${size}` }).end();
+              return;
+            }
+            response.setHeader("Content-Range", `bytes ${start}-${end}/${size}`);
+            body = body.subarray(start, end + 1);
+            status = 206;
+          }
+        }
+        response.writeHead(status, { "Content-Type": type, "Content-Length": body.length });
         response.end(request.method === "HEAD" ? undefined : body);
         return;
       }
@@ -665,22 +743,9 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       const status = view.status(tier, buyer, closed);
       if (request.method === "GET") return send(response, await queueResponse(client, store, event, tierId, buyer, status, state));
       if (request.method === "PUT") {
-        if (closed) throw new HttpError(410, "The waitlist is closed");
         const { afterEntryId } = await readBody(request);
-        const latest = new Projection(store, event);
-        const previous = latest.status(tier, buyer);
-        if (previous.state === "restricted") throw new HttpError(403, "This waitlist requires an organizer invitation");
-        const terminal = ["expired", "withdrawn", "purchased"].includes(previous.state);
-        if (previous.state === "absent" || (terminal && previous.entryId === afterEntryId)) {
-          if (!latest.cursor) throw new HttpError(503, "Waitlist is catching up to the chain");
-          const operator = await client.readContract({ ...target, functionName: "queueOperator" });
-          if (services.worker?.availability(event, operator) !== "ready") {
-            throw new HttpError(503, "Automatic offers are paused for this event. Try again later.");
-          }
-          const freshEntry = new Projection(store, event).status(tier, buyer);
-          if (freshEntry.entryId !== previous.entryId || freshEntry.state !== previous.state) return send(response, freshEntry);
-          store.enqueue(event.address, tier, buyer, latest.cursor.block, previous.entryId ?? undefined);
-        }
+        const joined = await joinWaitlist(event, tierId, buyer, afterEntryId, state);
+        return send(response, await queueResponse(client, store, event, tierId, buyer, joined, state));
       } else if (request.method === "DELETE") {
         const entry = view.entry(tier, buyer);
         if (entry && status.state !== "withdrawn" &&

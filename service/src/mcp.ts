@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
 import { marketPricePattern, type TicketMarket } from "./market.js";
+import { registerStandbyTools, type StandbyTools } from "./mcp-standby.js";
 
 const searchInput = z.strictObject({
   event: z.string().trim().min(1).max(120).describe("Part of the event name").optional(),
@@ -35,11 +36,11 @@ function reject(response: ServerResponse, status: number, message: string) {
   response.end(JSON.stringify({ jsonrpc: "2.0", id: null, error: { code: -32000, message } }));
 }
 
-export async function serveMcp(request: IncomingMessage, response: ServerResponse, market: TicketMarket, origin: URL) {
+export async function serveMcp(request: IncomingMessage, response: ServerResponse, market: TicketMarket, origin: URL, standby: StandbyTools) {
   const requestOrigin = request.headers.origin;
   if (requestOrigin !== undefined && requestOrigin !== origin.origin) return reject(response, 403, "Origin not allowed.");
   if (requestOrigin) {
-    response.setHeader("Access-Control-Allow-Headers", "Content-Type, MCP-Protocol-Version");
+    response.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, MCP-Protocol-Version");
     response.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
     if (request.method === "OPTIONS") { response.writeHead(204).end(); return; }
   }
@@ -49,6 +50,7 @@ export async function serveMcp(request: IncomingMessage, response: ServerRespons
   }
 
   const server = new McpServer({ name: "seatrelist", version: "0.1.0" });
+  registerStandbyTools(server, origin, standby);
   server.registerTool("search_tickets", {
     title: "Search SeatRelist tickets",
     description: "Find upcoming fan tickets currently listed on SeatRelist. Share the SeatRelist links so the user can review the tickets. " +

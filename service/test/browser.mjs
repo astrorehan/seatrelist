@@ -1,4 +1,7 @@
 import { walletPage } from "./wallet-browser.mjs";
+import { navigateProduct } from "./product-nav.mjs";
+import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { setting } from "../../dist/service/src/config.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -55,6 +58,7 @@ async function watchText(page, selector, value, timeout = 20_000) {
 
 async function verifyPageLayout(browser, origin) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
+  await page.clock.setFixedTime(new Date("2026-11-30T12:00:00Z"));
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -120,14 +124,14 @@ async function verifyPageLayout(browser, origin) {
     assert.equal(await walletAnswer.isVisible(), false);
 
     await page.getByRole("button", { name: "Switch to dark theme" }).click();
-    const hero = page.locator(".hero-actions");
-    await hero.getByRole("link", { name: "Sell your ticket", exact: true }).click();
+    const product = page.getByRole("navigation", { name: "Product" });
+    await product.getByRole("link", { name: "Sell your ticket", exact: true }).click();
     await page.getByRole("heading", { name: "Sell your ticket", exact: true }).waitFor();
     await page.getByLabel("Event name", { exact: true }).waitFor();
     await page.goBack();
     const official = page.getByRole("region", { name: "Official event listings" });
-    const demos = page.getByRole("region", { name: "SeatRelist testnet demos" });
-    await page.getByRole("navigation", { name: "Product" }).getByRole("link", { name: "Browse testnet tickets" }).click();
+    const demos = page.getByRole("region", { name: "Upcoming testnet events" });
+    await page.getByRole("navigation", { name: "Product" }).getByRole("link", { name: "Browse testnet events" }).click();
     await demos.waitFor();
     assert.equal(new URL(page.url()).searchParams.get("listing"), "demo");
     assert.equal(await official.count(), 0);
@@ -148,27 +152,35 @@ async function verifyPageLayout(browser, origin) {
     await page.getByRole("button", { name: "Clear search" }).click();
     assert.equal(await search.inputValue(), "");
     assert.equal(await search.evaluate((input) => document.activeElement === input), true);
-    const demoFilter = page.getByRole("radio", { name: "Testnet demos" });
+    const demoFilter = page.getByRole("radio", { name: "Testnet events" });
     await demoFilter.press("Space");
     await demos.waitFor();
     assert.equal(await official.count(), 0);
     assert.equal(new URL(page.url()).searchParams.get("listing"), "demo");
     const demoLink = demos.locator(".event-result").first();
-    assert.match(await demoLink.innerText(), /Open testnet demo/);
+    assert.match(await demoLink.innerText(), /View tickets/);
+    const title = await demoLink.locator("strong").innerText();
     await demoLink.click();
-    await page.getByRole("heading", { name: "Demo tickets", exact: true }).waitFor();
+    await page.getByRole("heading", { name: title, exact: true, level: 1 }).waitFor();
+    assert.equal(await page.title(), `${title} · SeatRelist`);
     await watchText(page, "#test-ticket-note", "Testnet checkout uses sample seats and test tokens");
     await page.goBack();
-    await page.getByRole("region", { name: "SeatRelist testnet demos" }).waitFor();
+    await demos.waitFor();
+    await page.goto(origin + "/app#tickets");
+    await page.getByRole("heading", { name: "Find events", level: 1 }).waitFor();
+    assert.equal(new URL(page.url()).hash, "#discover");
+    await page.clock.setFixedTime(new Date("2027-01-03T12:00:00Z"));
+    await search.fill("Harbor Cup");
+    await watchText(page, "#event-count", "No matching events");
 
-    const nav = page.getByRole("navigation", { name: "Ticket desk" });
-    for (const name of ["Find events", "Demo tickets", "Gate", "My tickets", "Receipts", "Organizer"]) {
-      const tab = nav.getByRole("link", { name, exact: true });
-      await tab.click();
-      assert.equal(await tab.getAttribute("aria-current"), "page");
+    for (const name of ["Find events", "Gate", "My tickets", "Receipts", "Organizer"]) {
+      await navigateProduct(page, name);
+      const current = await page.locator('.app-nav [aria-current="page"]').allTextContents();
+      assert.deepEqual([...new Set(current)], [name]);
+      assert.equal(await page.locator("#product-menu").isVisible(), false);
       await assertViewportFits();
     }
-    await nav.getByRole("link", { name: "Gate", exact: true }).click();
+    await navigateProduct(page, "Gate");
     await page.getByRole("button", { name: "Create a holder QR" }).click();
     assert.equal(await page.locator("#gate-holder").evaluate((form) => document.activeElement === form), true);
     assert.equal(await page.getByRole("button", { name: "Complete check-in" }).isDisabled(), true);
@@ -197,7 +209,7 @@ async function verifyRecordedReceipts(browser, origin) {
       const catalog = await (await route.fetch()).json();
       await route.fulfill({ json: {
         ...catalog, chain: { ...catalog.chain, id: proof.deployment.chainId, explorer }, events: [proof.deployment, {
-          ...proof.deployment, address: standby.event, name: standby.eventName, categories: standby.categories,
+          ...proof.deployment, address: standby.event, name: standby.eventName, demoListing: { title: standby.displayTitle }, categories: standby.categories,
         }],
       } });
     });
@@ -208,7 +220,7 @@ async function verifyRecordedReceipts(browser, origin) {
         ? route.fulfill({ json: evidence })
         : route.fulfill({ status: 503, json: { error: "Live receipt unavailable" } });
     });
-    await page.route(`${origin}/events/${standby.event}/receipts/${standby.receipt.hash}`, (route) => route.fulfill({ json: standby.receipt }));
+    await page.route(`${origin}/events/${standby.event}/receipts/${standby.receipt.hash}`, (route) => useSavedReceipt ? route.fulfill({ status: 503, json: { error: "Receipt unavailable" } }) : route.fulfill({ json: standby.receipt }));
     await page.route(`${origin}/events/${standby.event}/tickets/1`, (route) => route.fulfill({ json: {
       ticketId: "1", ticket: { tierId: "1", holder: standby.holder, ownershipVersion: "2" }, checkInOpen: "1795945800", checkInClose: "1795946000",
     } }));
@@ -230,7 +242,10 @@ async function verifyRecordedReceipts(browser, origin) {
         const receipt = document.getElementById("receipt-result");
         const heading = document.getElementById("receipt-block").getBoundingClientRect();
         const header = document.querySelector(".app-header").getBoundingClientRect();
-        return document.activeElement === receipt && heading.top >= header.bottom && heading.bottom <= innerHeight;
+        const controls = document.querySelector("#receipts .receipt-form").getBoundingClientRect();
+        const examples = document.querySelector("#receipts .demo-links").getBoundingClientRect();
+        return receipt.getBoundingClientRect().top >= Math.max(controls.bottom, examples.bottom) &&
+          document.activeElement === receipt && heading.top >= header.bottom && heading.bottom <= innerHeight;
       });
     };
 
@@ -243,6 +258,53 @@ async function verifyRecordedReceipts(browser, origin) {
     }
     await page.goBack();
 
+    let releaseModule;
+    const moduleGate = new Promise(resolve => { releaseModule = resolve; });
+    await page.route(`${origin}/app.js`, async route => {
+      await moduleGate;
+      await route.continue();
+    });
+    await page.goto(`${origin}/app?demo=primary#receipts`, { waitUntil: "commit" });
+    try {
+      await page.locator("#receipts").waitFor({ state: "attached" });
+      assert.equal(await page.locator("#discover").isVisible(), false);
+      assert.equal(await page.getByRole("heading", { name: "Find events" }).isVisible(), false);
+    } finally {
+      releaseModule();
+    }
+    await verifyReceipt(proof.transactions.primary, "Primary purchase");
+    await page.unroute(`${origin}/app.js`);
+
+    const documentRequests = [];
+    page.on("request", request => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documentRequests.push(request.url());
+    });
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(`${origin}/app#receipts`);
+      await page.getByLabel("Receipt event").selectOption(proof.deployment.address);
+      documentRequests.length = 0;
+      await page.getByLabel("Transaction hash").fill(proof.transactions.primary);
+      await page.getByRole("button", { name: "Verify receipt" }).click();
+      await verifyReceipt(proof.transactions.primary, "Primary purchase");
+      await page.locator("#receipts").getByRole("link", { name: "Resale to the next buyer" }).click();
+      await verifyReceipt(proof.transactions.resale, "Resale payout");
+      await page.goBack();
+      await verifyReceipt(proof.transactions.primary, "Primary purchase");
+      await page.goForward();
+      await verifyReceipt(proof.transactions.resale, "Resale payout");
+      await page.goBack();
+      await verifyReceipt(proof.transactions.primary, "Primary purchase");
+      assert.deepEqual(documentRequests, [], "Receipt verification and history must reuse the open document");
+      await page.reload();
+      await verifyReceipt(proof.transactions.primary, "Primary purchase");
+      await page.getByLabel("Transaction hash").fill("0x" + "f".repeat(64));
+      await page.getByRole("button", { name: "Verify receipt" }).click();
+      await watchText(page, "#receipt-feedback", "Live receipt unavailable");
+      assert.equal(await page.locator("#receipt-result").isVisible(), false);
+      assert.equal(await page.evaluate(() => document.activeElement.id), "receipt-feedback");
+    }
+    await page.goto(origin);
     const steps = [
       [/^Original purchase/, proof.transactions.primary, "Primary purchase"],
       [/^Resale to the next buyer/, proof.transactions.resale, "Resale payout"],
@@ -257,26 +319,26 @@ async function verifyRecordedReceipts(browser, origin) {
       await page.goBack();
     }
 
-    const phone = page.getByRole("link", { name: "View recorded resale", exact: true });
+    const phone = page.getByRole("link", { name: "Inspect the standby purchase", exact: true });
     await page.evaluate(() => document.fonts.ready);
     await phone.evaluate((link) => link.scrollIntoView({ block: "center" }));
     const scrollBefore = await page.evaluate(() => scrollY);
     useSavedReceipt = true;
     await phone.click();
-    await verifyReceipt(proof.transactions.resale, "Resale payout");
+    await watchText(page, "#receipt-entries", "Purchase completed");
     assert.equal(await page.locator("#receipt-recorded-note").isVisible(), true);
     await page.goBack();
     await page.waitForFunction((expected) => Math.abs(scrollY - expected) <= 2, scrollBefore);
 
     await page.getByRole("link", { name: "View standby receipt" }).click();
-    await watchText(page, "#receipt-event-name", standby.eventName);
+    await watchText(page, "#receipt-event-name", standby.displayTitle);
     await watchText(page, "#receipt-entries", "Purchase completed");
 
     await page.goto(`${origin}/app`);
     const flagship = page.getByRole("link", { name: "See an automatic standby purchase" });
     assert.ok((await flagship.boundingBox()).y < 844);
     await flagship.click();
-    await watchText(page, "#receipt-event-name", standby.eventName);
+    await watchText(page, "#receipt-event-name", standby.displayTitle);
     for (const label of ["Buyer authorized one ticket", "A holder listed the ticket", "Purchase completed", "Buyer paid", "Seller received", "Ticket now held by", "Network fee paid by"]) {
       await watchText(page, "#receipt-entries", label);
     }
@@ -293,18 +355,17 @@ async function verifyRecordedReceipts(browser, origin) {
     await page.getByText("Supporter", { exact: true }).click();
     await watchText(page, "#tier-price", "3.00");
     assert.equal(new URL(page.url()).searchParams.get("tier"), "2");
-    const nav = page.getByRole("navigation", { name: "Ticket desk" });
-    await nav.getByRole("link", { name: "Gate", exact: true }).click();
-    await nav.getByRole("link", { name: "Demo tickets", exact: true }).click();
+    await navigateProduct(page, "Gate");
+    await page.goBack();
     await flagship.click();
-    await watchText(page, "#receipt-event-name", standby.eventName);
+    await watchText(page, "#receipt-event-name", standby.displayTitle);
     assert.equal(await page.locator("#receipt-event").inputValue(), standby.event);
     assert.equal(await page.locator("#event").inputValue(), proof.deployment.address);
-    await nav.getByRole("link", { name: "Demo tickets", exact: true }).click();
+    await page.goBack();
     await page.reload();
     await watchText(page, "#tier-price", "3.00");
-    await page.goBack();
-    await watchText(page, "#receipt-event-name", standby.eventName);
+    await page.goForward();
+    await watchText(page, "#receipt-event-name", standby.displayTitle);
     await page.goBack();
     await watchText(page, "#tier-price", "3.00");
 
@@ -376,18 +437,62 @@ async function scanCamera(page, png) {
   await page.locator("#gate-video").waitFor({ state: "hidden" });
 }
 
-async function fromPage(origin, user, path, method, body) {
-  async function request(path, method, body, token) {
-    return fetch(origin + path, {
-      method, headers: { "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  }
-  const challenge = await (await request("/auth/nonce", "POST", { address: user.address })).json();
-  const session = await (await request("/auth/verify", "POST", {
+async function walletSession(origin, user) {
+  const post = (path, body) => fetch(origin + path, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  }).then(response => response.json());
+  const challenge = await post("/auth/nonce", { address: user.address });
+  return post("/auth/verify", {
     nonce: challenge.nonce, signature: await user.signMessage({ message: challenge.message }),
-  })).json();
-  return request(path, method, body, session.token);
+  });
+}
+
+async function fromPage(origin, user, path, method, body) {
+  const session = await walletSession(origin, user);
+  return fetch(origin + path, {
+    method, headers: { "Content-Type": "application/json", Authorization: "Bearer " + session.token },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+
+async function agentStandby(origin, buyer, event) {
+  const agent = new McpClient({ name: "standby-rehearsal", version: "1" });
+  const guest = new McpClient({ name: "standby-guest", version: "1" });
+  const { token } = await walletSession(origin, buyer);
+  const call = (name, args) => agent.callTool({ name, arguments: args });
+  try {
+    await agent.connect(new StreamableHTTPClientTransport(new URL("/mcp", origin), {
+      requestInit: { headers: { Authorization: "Bearer " + token } },
+    }));
+    const search = await call("search_testnet_events", { event: event.name, maxPrice: "2" });
+    const [category] = search.structuredContent.categories;
+    assert.equal(category.eventAddress, event.address);
+    assert.equal(category.availability, "waitlist_open");
+    const args = { eventAddress: category.eventAddress, tierId: category.tierId, maxPrice: "2" };
+    const validBefore = Math.min(category.resaleClose, category.chainTime + 110);
+    await guest.connect(new StreamableHTTPClientTransport(new URL("/mcp", origin)));
+    const handoff = await guest.callTool({ name: "prepare_standby_authorization", arguments: { ...args, validBefore } });
+    assert.equal(handoff.structuredContent.state, "wallet_required");
+    assert.equal(handoff.structuredContent.typedData, undefined);
+    const review = new URL(handoff.structuredContent.reviewUrl);
+    assert.equal(review.origin, origin);
+    assert.equal(review.searchParams.get("standbyUntil"), String(validBefore));
+    const guestJoin = await guest.callTool({ name: "join_waitlist", arguments: args });
+    assert.equal(guestJoin.structuredContent.state, "wallet_required");
+    assert.equal((await call("join_waitlist", { ...args, maxPrice: "0.999999" })).isError, true);
+    const joined = await call("join_waitlist", args);
+    assert.equal(joined.structuredContent.state, "waiting");
+    const request = { ...args, entryId: joined.structuredContent.entryId, validBefore };
+    for (const change of [{ maxPrice: "0.999999" }, { validBefore: category.chainTime }, { entryId: request.entryId + 1 }, { to: buyer.address }]) {
+      assert.equal((await call("prepare_standby_authorization", { ...request, ...change })).isError, true);
+    }
+    const result = await call("prepare_standby_authorization", request);
+    assert.equal(result.structuredContent.state, "awaiting_signature");
+    assert.equal(result.structuredContent.typedData.message.value, "1000000");
+    assert.equal(result.structuredContent.typedData.message.from, buyer.address);
+    assert.equal(result.structuredContent.typedData.message.to, event.address);
+    return result.structuredContent;
+  } finally { await Promise.all([agent.close(), guest.close()]); }
 }
 
 test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { timeout: live ? 360_000 : 130_000 }, async () => {
@@ -442,7 +547,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     ];
     if (!live) {
       const listings = await loadDeployments("deployments/aevum.json");
-      const match = listings.find((event) => event.demoListing?.title === "FIFA World Cup 2026");
+      const match = listings.find((event) => event.demoListing?.title === "Harbor Cup");
       Object.assign(anchor[0], { demoListing: match.demoListing, details: match.details });
     }
     const events = [...anchor];
@@ -486,6 +591,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     pages.push(...clients.map(({ page }) => page));
     const app = (event, tab = "tickets") => `${origin}/app?event=${event.address}#${tab}`;
 
+    const workshopDate = new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10);
     async function createEvent(name, resaleSeconds, treasury = organizer.address) {
       const { page } = admin;
       await page.goto(app(events[0], "organizer"));
@@ -497,7 +603,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await page.locator("#new-operator").fill(operator.address);
       await page.locator("#new-gates").fill(gate.address + "\n" + gateTwo.address);
       await page.locator("#new-categories").fill("General,1,1 | Main floor | General entry\nSupporter,1,2");
-      await page.locator("#new-start").fill("2026-11-28");
+      await page.locator("#new-start").fill(workshopDate);
       await page.locator("#new-program-input").fill("Ticketing workshop");
       await page.locator("#new-sale").fill(String(resaleSeconds - 30));
       await page.locator("#new-resale").fill(String(resaleSeconds));
@@ -528,7 +634,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     await admin.page.getByRole("button", { name: "Open organizer tools" }).click();
     const general = admin.page.locator("#event-admission-editor").getByRole("group", { name: "General", exact: true });
     assert.equal(await general.getByLabel("Seating").inputValue(), "Main floor");
-    assert.equal(await admin.page.locator("#event-start").inputValue(), "2026-11-28");
+    assert.equal(await admin.page.locator("#event-start").inputValue(), workshopDate);
     await general.getByLabel("Access").fill("Workshop entry for one");
     await admin.page.getByRole("button", { name: "Save event details" }).click();
     await msg(admin.page, "Event details saved");
@@ -610,6 +716,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     if (!live) await msg(sellerUI.page, "Purchase submitted. Reconnect to check confirmation using Resume.");
     await resume.waitFor();
     await sellerUI.page.reload();
+    await navigateProduct(sellerUI.page, "Gate");
     await sellerUI.page.locator("#event").selectOption(anchor[0].address);
     delayed = false;
     await resume.click();
@@ -639,7 +746,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       assert.equal(await sellerUI.page.locator("#checkout-tickets").isVisible(), false);
       await sellerUI.switchAccount(seller);
       await sellerUI.page.goto(origin);
-      await sellerUI.page.locator(".hero-actions").getByRole("link", { name: "Sell your ticket", exact: true }).click();
+      await sellerUI.page.getByRole("navigation", { name: "Product" }).getByRole("link", { name: "Sell your ticket", exact: true }).click();
       await sellerUI.page.getByRole("link", { name: "Manage a SeatRelist testnet ticket" }).click();
       await sellerUI.page.getByLabel("Event", { exact: true }).selectOption(event.address);
       await watchText(sellerUI.page, "#owned-tickets", "Held in this wallet");
@@ -685,7 +792,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     assert.equal(await client.readContract({ address: token, abi: erc20Abi, functionName: "allowance", args: [buyer.address, event.address] }), 0n);
     const target = contract(event);
     assert.equal((await client.readContract({ ...target, functionName: "getTicket", args: [1n] })).holder, buyer.address);
-    await sellerUI.page.getByRole("link", { name: "My tickets", exact: true }).click();
+    await navigateProduct(sellerUI.page, "My tickets");
     await watchText(sellerUI.page, "#ticket-activity", "Sold · 1.00 tUSD8 received");
     await sellerUI.page.getByRole("button", { name: /View payment receipt/ }).click();
     await watchText(sellerUI.page, "#receipt-entries", "Gas-sponsored resale payout");
@@ -701,7 +808,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     await gateUI.page.getByRole("button", { name: "Complete check-in" }).click();
     await watchText(gateUI.page, "#gate-progress", /Hold entry\..*current holder/);
 
-    await buyerUI.page.getByRole("link", { name: "My tickets", exact: true }).click();
+    await navigateProduct(buyerUI.page, "My tickets");
     await buyerUI.page.getByRole("button", { name: "Prepare check-in QR" }).click();
     await buyerUI.page.getByLabel("Gate wallet address").fill(gate.address);
     await buyerUI.page.getByRole("button", { name: "Sign holder permit" }).click();
@@ -744,7 +851,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await input.fill(JSON.stringify({ ...JSON.parse(oldPermit), deadline: "1" }));
       await watchText(admitted.page, "#gate-progress", "Hold entry. This permit expired.");
       await input.fill(JSON.stringify({ ...JSON.parse(oldPermit), event: anchor[0].address }));
-      await watchText(admitted.page, "#gate-progress", "Hold entry. This QR is for FIFA World Cup 2026.");
+      await watchText(admitted.page, "#gate-progress", "Hold entry. This QR is for Harbor Cup.");
       await admitted.context.setOffline(true);
       await watchText(admitted.page, "#gate-progress", "Hold entry. Offline.");
       assert.equal(await admitted.page.getByRole("button", { name: "Complete check-in" }).isDisabled(), true);
@@ -789,7 +896,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     await admin.page.getByRole("button", { name: "Cancel event", exact: true }).click();
     await msg(admin.page, "Event cancelled.");
     await watchText(admin.page, "#refund-status", "1.00 tUSD8 remains claimable");
-    await sellerUI.page.getByRole("link", { name: "My tickets", exact: true }).click();
+    await navigateProduct(sellerUI.page, "My tickets");
     await sellerUI.page.getByRole("button", { name: "Claim refund" }).click();
     await msg(sellerUI.page, "Refund for ticket #1 confirmed.");
     await until(() => store.events(cancelled.address).some(({ name }) => name === "TicketRefunded"), "Refund did not index");
@@ -799,9 +906,10 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     const csv = await fromPage(origin, organizer, `/events/${cancelled.address}/admin/report?format=csv`, "GET");
     assert.match(await csv.text(), /refund,.*1,1/);
     if (control) {
-      const standbyEvent = await createEvent("Synchronize Fest 2026", 240);
+      const standbyEvent = await createEvent("Night Garden Sessions", 240);
       const visitor = await browser.newPage();
-      await visitor.goto(origin + "/app");
+      await visitor.clock.setFixedTime(new Date("2026-11-30T12:00:00Z"));
+      await visitor.goto(origin + "/app?listing=official");
       const search = visitor.getByRole("searchbox", { name: "Search events" });
       const match = visitor.locator("#event-results .event-result");
       await search.fill("2027");
@@ -814,28 +922,28 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await search.fill("women's maracana");
       await watchText(visitor, "#event-results", "Brazil’s opening group match");
       assert.equal(await match.count(), 1);
-      await search.fill("  CUP   fifa   2026 ");
-      await match.filter({ hasText: "FIFA World Cup 2026" }).waitFor();
+      await visitor.getByRole("radio", { name: "All events" }).press("Space");
+      await search.fill("  CUP   harbor  ");
+      await match.filter({ hasText: "Harbor Cup" }).waitFor();
       assert.equal(await match.count(), 1);
-      await search.fill("germany sideline");
-      await watchText(visitor, "#event-results", /Ecuador vs Germany/);
-      await watchText(visitor, "#event-results", /Jun 25, 2026/);
-      const stadium = match.getByRole("img", { name: /Ecuador and Germany/ });
-      await stadium.evaluate(async (image) => { await image.decode(); });
+      await search.fill("river sideline");
+      await watchText(visitor, "#event-results", /Harbor City vs River United/);
+      await watchText(visitor, "#event-results", /Jan 2, 2027/);
+      assert.equal(await match.locator(".event-visual-fallback").count(), 1);
       await match.click();
-      await watchText(visitor, "#selected-event", "FIFA World Cup 2026");
-      assert.equal(await visitor.locator("#selected-event").innerText(), "FIFA World Cup 2026");
+      await watchText(visitor, "#selected-event", "Harbor Cup");
+      assert.equal(await visitor.locator("#selected-event").innerText(), "Harbor Cup");
       await watchText(visitor, "#checkout-terms", "One match entry");
       await visitor.locator(".category-card").filter({ hasText: "Supporter" }).click();
       await watchText(visitor, "#checkout-terms", "Behind the goal");
       await watchText(visitor, "#checkout-terms", "No assigned row or seat");
       assert.equal(new URL(visitor.url()).searchParams.get("event"), anchor[0].address);
       await visitor.goBack();
-      await match.filter({ hasText: "FIFA World Cup 2026" }).waitFor();
+      await match.filter({ hasText: "Harbor Cup" }).waitFor();
       await search.fill("event that does not exist");
       await watchText(visitor, "#event-count", "No matching events");
       assert.equal(await match.count(), 0);
-      await search.fill("synchronize");
+      await search.fill("night garden");
       await match.click();
       await watchText(visitor, "#selected-event", standbyEvent.name);
       assert.equal(new URL(visitor.url()).searchParams.get("event"), standbyEvent.address);
@@ -849,7 +957,16 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await watchText(firstUI.page, "#waitlist-availability", "Waitlist temporarily unavailable.");
       await firstUI.page.unroute(tierRead);
       await firstUI.page.getByRole("button", { name: "Check again" }).click();
-      await firstUI.page.getByRole("button", { name: "Join waitlist" }).click();
+      const draft = await agentStandby(origin, first, standbyEvent);
+      assert.equal(store.standbyOrder(draft.entryId), undefined);
+      const belowPrice = new URL(draft.reviewUrl);
+      belowPrice.searchParams.set("maxTUSD8", "0.999999");
+      await firstUI.page.goto(belowPrice.href);
+      await firstUI.page.getByRole("button", { name: "Check status" }).click();
+      await watchText(firstUI.page, "#agent-standby-review", "price exceeds");
+      assert.ok(await firstUI.page.getByRole("button", { name: "Allow auto-buy for one ticket" }).isDisabled());
+      await firstUI.page.goto(draft.reviewUrl);
+      await firstUI.page.getByRole("button", { name: "Check status" }).click();
       await watchText(firstUI.page, "#standby-terms", /one General ticket at 1\.00 tUSD8 until .* (GMT|UTC)/);
       const enable = firstUI.page.getByRole("button", { name: "Allow auto-buy for one ticket" });
       await enable.click();
@@ -875,12 +992,18 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await firstUI.page.getByRole("button", { name: "Turn off auto-buy and keep my place" }).click();
       await msg(firstUI.page, "Auto-buy is off. Your place in line is unchanged.");
       await control.setBalance({ address: first.address, value: 0n });
+      const replacement = await agentStandby(origin, first, standbyEvent);
+      assert.notEqual(replacement.orderRef, draft.orderRef);
+      await firstUI.page.goto(replacement.reviewUrl);
+      await firstUI.page.getByRole("button", { name: "Check status" }).click();
       await enable.click();
       await msg(firstUI.page, "Standby enabled");
       const queuePath = `/events/${standbyEvent.address}/tiers/1/queue/me`;
       const armed = await (await fromPage(origin, first, queuePath, "GET")).json();
       assert.equal(armed.position, 1);
       assert.equal(armed.standby.active, true);
+      assert.equal(armed.standby.orderRef, replacement.orderRef);
+      assert.equal(Number(armed.standby.validBefore), replacement.validBefore);
       assert.equal(armed.standby.signature, undefined);
       await firstUI.context.setOffline(true);
       await sellerUI.page.getByRole("link", { name: "Open My tickets", exact: true }).click();
@@ -899,7 +1022,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       assert.equal(address((await client.getTransaction({ hash: confirmed.purchase.hash })).from), operator.address);
       assert.equal(await client.getBalance({ address: first.address }), 0n);
       await firstUI.context.setOffline(false);
-      await firstUI.page.getByRole("link", { name: "My tickets", exact: true }).click();
+      await navigateProduct(firstUI.page, "My tickets");
       await watchText(firstUI.page, "#owned-tickets", "Ticket #1");
       console.log("Verified offline standby purchase for 1 tUSD8, with the queue operator paying gas.");
     }

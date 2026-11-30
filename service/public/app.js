@@ -14,7 +14,7 @@ const receiptInput = field("receipt");
 const message = field("message");
 const panels = [...document.querySelectorAll("[data-panel]")];
 const viewLinks = [...document.querySelectorAll("[data-view]")];
-const views = { discover: "Find events", tickets: "Demo tickets", gate: "Ticket & check-in", "my-tickets": "My tickets", receipts: "Transaction receipts", organizer: "Organizer" };
+const views = { discover: "Find events", tickets: "Event tickets", gate: "Ticket & check-in", "my-tickets": "My tickets", receipts: "Transaction receipts", organizer: "Organizer" };
 const listingFilter = field("listing-filter");
 const eventSearch = field("event-search");
 const actionElements = [...document.querySelectorAll("[data-action]")];
@@ -63,6 +63,12 @@ let balanceRevision = 0;
 let balance;
 let checkoutFee;
 let standbyConsent;
+const reviewParams = new URLSearchParams(location.search);
+const agentReview = reviewParams.has("standbyScope") || reviewParams.has("maxTUSD8") || reviewParams.has("standbyUntil") ? {
+  scope: reviewParams.get("standbyScope"), maxPrice: reviewParams.get("maxTUSD8") ?? "",
+  until: Number(reviewParams.get("standbyUntil")), buyer: reviewParams.get("standbyBuyer"),
+  entry: reviewParams.get("standbyEntry"), orderRef: reviewParams.get("standbyRef"),
+} : null;
 let revocation;
 let receiptRevision = 0;
 
@@ -277,11 +283,34 @@ function showWaitlistGuidance({ primary, resale, offersReady, soldOut }) {
   field("waitlist-recovery").hidden = !failed;
 }
 
+function reviewIssue(entry = queueEntry) {
+  if (!agentReview) return "";
+  const { scope, maxPrice, until, buyer, entry: expectedEntry } = agentReview;
+  if (!tier || !catalog) return "Loading the contract price for your agent request…";
+  if (scope !== [catalog.chain.id, eventSelect.value, tierChoice()?.value].join("/")) return "Select the event and category from the agent request.";
+  if (!/^(?:0|[1-9]\d{0,17})(?:\.\d{1,6})?$/.test(maxPrice)) return "The agent request has an invalid price limit.";
+  const [whole, fraction = ""] = maxPrice.split(".");
+  if (BigInt(tier.price) > BigInt(whole + fraction.padEnd(6, "0"))) return "The ticket price exceeds the agent request's limit.";
+  if (!Number.isSafeInteger(until) || until <= chainTime() || until > Number(tier.resaleClose)) return "The requested deadline is expired or outside this resale window.";
+  if (buyer && account && !sameAddress(account, buyer)) return "Connect the wallet that requested this authorization.";
+  if (expectedEntry && entry && String(entry.entryId) !== expectedEntry) return "The waitlist entry has changed. Request a fresh authorization.";
+  return "";
+}
+
 function showStandbyTerms(available) {
   let copy = "";
-  if (available) {
+  const issue = reviewIssue();
+  if (agentReview) {
+    showHint("agent-standby-review", issue || `Agent request: one ${categoryName(selectedEvent(), tierChoice().value)} ticket, maximum ${agentReview.maxPrice} tUSD8, until ${deadline(agentReview.until)}. Check your waitlist status to review the payment.`);
+    if (issue) {
+      controls.join.disabled = true;
+      if (!queueEntry?.standby) controls.standby.disabled = true;
+      standbyConsent = undefined;
+    }
+  }
+  if (available && !issue) {
     if (standbyConsent?.entryId !== queueEntry.entryId || standbyConsent?.validBefore <= chainTime()) {
-      standbyConsent = { entryId: queueEntry.entryId, validBefore: Math.min(chainTime() + 3600, Number(tier.resaleClose)) };
+      standbyConsent = { entryId: queueEntry.entryId, validBefore: agentReview?.until ?? Math.min(chainTime() + 3600, Number(tier.resaleClose)) };
     }
     copy = `Allow auto-buy for one ${categoryName(selectedEvent(), tierChoice().value)} ticket at ${formatPrice(tier.price)} tUSD8 until ${deadline(standbyConsent.validBefore)}. Your wallet pays only if a ticket is bought. You can close this app.`;
   } else if (queueEntry?.standby?.active && !revocation) {
@@ -292,6 +321,12 @@ function showStandbyTerms(available) {
 
 function viewFromHash() {
   const name = location.hash.slice(1);
+  if (name === "tickets" && !new URLSearchParams(location.search).get("event")) {
+    const url = new URL(location.href);
+    url.hash = "discover";
+    history.replaceState(null, "", url);
+    return "discover";
+  }
   return Object.hasOwn(views, name) ? name : undefined;
 }
 
@@ -299,6 +334,7 @@ function defaultView() {
   const params = new URLSearchParams(location.search);
   const demo = params.get("demo");
   if (demo) return demo === "ticket" ? "gate" : "receipts";
+  if (params.has("receipt")) return "receipts";
   return params.has("event") ? "tickets" : "discover";
 }
 
@@ -400,12 +436,20 @@ function updateDirectory() {
   renderDirectory();
 }
 
+function sessionStart(event) {
+  if (event.details?.startsAt) return event.details.startsAt * 1000;
+  if (event.details?.sessionDate) return new Date(event.details.sessionDate + "T00:00:00").getTime();
+  return Infinity;
+}
+
 function renderDirectory() {
   if (!catalog) return;
   const terms = searchText(eventSearch.value).trim().split(/\s+/).filter(Boolean);
   const listing = directoryListing();
-  const deskEvents = [...catalog.events].sort((a, b) =>
-    Number(Boolean(b.demoListing)) - Number(Boolean(a.demoListing)) || eventTitle(a).localeCompare(eventTitle(b)));
+  const now = Date.now();
+  const today = new Date(now).setHours(0, 0, 0, 0);
+  const deskEvents = catalog.events.filter(event => sessionStart(event) >= (event.details?.startsAt ? now : today))
+    .sort((a, b) => sessionStart(a) - sessionStart(b) || eventTitle(a).localeCompare(eventTitle(b)));
   function matches(event) {
     const text = searchText([eventTitle(event), event.name, event.category ?? event.demoListing?.category, event.details?.venue,
       event.details?.program, event.details?.description, sessionDate(event.details), event.details?.sessionDate, event.details?.endDate,
@@ -444,7 +488,7 @@ function renderEventCard(event, index) {
   title.textContent = eventTitle(event);
   const destination = document.createElement("span");
   destination.className = "event-destination text-link";
-  destination.textContent = event.officialUrl ? event.officialLinkLabel ?? "Visit organizer website" : "Open testnet demo";
+  destination.textContent = event.officialUrl ? event.officialLinkLabel ?? "Visit organizer website" : "View tickets";
   destination.append(icon(event.officialUrl ? "arrow-up-right" : "arrow-right"));
   copy.append(title, destination);
   if (event.details?.program) {
@@ -491,17 +535,18 @@ function renderEventCard(event, index) {
 }
 
 function showView(name) {
+  field("product-menu").hidePopover?.();
   if (name !== "my-tickets") {
     clearTimeout(ticketsRetry);
     ticketsRevision++;
   }
   if (view === "gate" && name !== "gate") interruptGateAttempt();
   view = name;
-  document.title = `${views[name]} · SeatRelist`;
+  document.title = `${name === "tickets" && selectedEvent() ? eventTitle(selectedEvent()) : views[name]} · SeatRelist`;
   field("desk-heading").textContent = views[name];
+  field("desk-intro").hidden = name === "tickets";
   field("event-switcher").hidden = name === "discover" || name === "receipts";
   field("wallet").hidden = name === "discover" || name === "receipts";
-  field("test-ticket-note").hidden = name !== "tickets";
   field("offline-status").textContent = "Offline. Reconnect to load current event details or send a transaction.";
   if (name === "gate" && !navigator.onLine && !gatePermit) showGateProgress("Hold entry. Offline. Reconnect to verify check-in.", "pending");
   if (name === "discover") {
@@ -512,6 +557,7 @@ function showView(name) {
   for (const panel of panels) panel.hidden = panel.id !== name;
   for (const link of viewLinks) {
     if (link.classList.contains("app-tab") && link.dataset.view === name) link.setAttribute("aria-current", "page");
+    else if (link.classList.contains("app-tab") && link.dataset.view === "discover" && name === "tickets") link.setAttribute("aria-current", "location");
     else link.removeAttribute("aria-current");
   }
 }
@@ -823,7 +869,7 @@ async function showTier() {
     badge.hidden = false;
     const availability = onSale ? `${remaining} remaining` : `${tier.sold} of ${tier.capacity} sold`;
     const resale = resaleOpen() ? `Resale closes ${date(tier.resaleClose)}` : "Resale closed";
-    field("tier-status").textContent = `${availability} · ${resale}`;
+    field("tier-status").textContent = [availability, onSale && `Sales close ${date(tier.saleClose)}`, resale].filter(Boolean).join(" · ");
     if (firstRead && view === "tickets") void refreshBalance();
   } catch (error) {
     if (revision !== tierRevision) return;
@@ -870,6 +916,7 @@ function pickEvent(tierId) {
   });
   field("tier-options").replaceChildren(...choices);
   field("selected-event").textContent = eventTitle(selected);
+  if (view === "tickets") document.title = `${eventTitle(selected)} · SeatRelist`;
   field("selected-event").closest(".event-cover").removeAttribute("data-loading");
   showEventDetails(selected);
   const network = field("network");
@@ -912,6 +959,7 @@ function setReceiptHash(hash, event) {
   receiptInput.value = hash;
   if (event && eventByAddress(event)) field("receipt-event").value = eventByAddress(event).address;
   field("receipt-result").hidden = true;
+  field("receipt-feedback").hidden = true;
 }
 
 function newPurchaseId() {
@@ -1335,6 +1383,8 @@ function showReceipt(receipt, event, { recorded = false, operator, explorerBase 
   field("receipt-entries").replaceChildren(...entries);
   field("receipt-status").textContent = JSON.stringify(receipt, null, 2);
   field("receipt-result").hidden = false;
+  field("receipt-feedback").hidden = true;
+  if (view === "receipts") focusPanel("receipt-result");
 }
 
 const activityStates = {
@@ -1669,6 +1719,7 @@ function goTo(name, params = {}) {
   if (name !== view || Object.keys(params).length) {
     if (view === "receipts" && name !== "receipts") {
       receiptRevision++;
+      field("receipt-feedback").hidden = true;
       if (url.searchParams.has("demo")) setReceiptHash("");
     }
     for (const key of ["demo", "receipt", "receipt-event", "ticket", "gate-task"]) url.searchParams.delete(key);
@@ -1679,7 +1730,7 @@ function goTo(name, params = {}) {
   if (url.href !== location.href) history.pushState(null, "", url);
   if (!busy) writeMessage();
   navigate(name);
-  field("desk-heading").focus({ preventScroll: true });
+  field(name === "tickets" ? "selected-event" : "desk-heading").focus({ preventScroll: true });
   window.scrollTo(0, 0);
 }
 
@@ -1800,13 +1851,32 @@ async function muteOffers() {
   return "Offer notifications turned off.";
 }
 
+function showReceiptPending() {
+  field("receipt-result").hidden = true;
+  const feedback = field("receipt-feedback");
+  feedback.dataset.state = "pending";
+  feedback.textContent = "Verifying receipt…";
+  feedback.hidden = false;
+}
+
 async function inspectReceipt(saveRoute = false) {
   const event = eventByAddress(field("receipt-event").value);
   const hash = receiptInput.value.trim();
   if (!txHash.test(hash)) throw new Error("Enter a 32-byte transaction hash.");
   if (!event) throw new Error("Select the event for this receipt.");
   const revision = ++receiptRevision;
-  const receipt = await request(`/events/${event.address}/receipts/${hash}`);
+  showReceiptPending();
+  let receipt;
+  try {
+    receipt = await request(`/events/${event.address}/receipts/${hash}`);
+  } catch (error) {
+    if (revision !== receiptRevision || view !== "receipts") return;
+    const feedback = field("receipt-feedback");
+    feedback.dataset.state = "error";
+    feedback.textContent = error.message;
+    focusPanel("receipt-feedback");
+    return;
+  }
   if (revision !== receiptRevision || view !== "receipts") return;
   showReceipt(receipt, event);
   if (saveRoute) {
@@ -1833,6 +1903,7 @@ function recordedReceipt(proof, key) {
 
 async function replayReceipt(recorded, event, operator) {
   setReceiptHash(recorded.hash, event.address);
+  showReceiptPending();
   const revision = receiptRevision;
   const explorerBase = catalog?.chain.id === 44005 ? undefined : "https://explorer-test.qday.info";
   let receipt;
@@ -1842,18 +1913,29 @@ async function replayReceipt(recorded, event, operator) {
   } catch { /* Use the recorded chain evidence when live verification is unavailable. */ }
   if (revision !== receiptRevision || view !== "receipts") return;
   showReceipt(receipt ?? recorded, event, { recorded: !receipt, operator, explorerBase });
-  focusPanel("receipt-result");
 }
 
 async function openRouteEvidence(params) {
   const key = params.get("demo");
   const href = location.href;
+  if (key && view === "receipts") {
+    setReceiptHash("");
+    showReceiptPending();
+  }
+  const revision = receiptRevision;
   if (key && (view === "receipts" || (key === "ticket" && view === "gate"))) {
     const standby = key === "standby";
-    const proof = await request(standby ? "/standby-proof.json" : "/demo-proof.json");
-    if (href !== location.href) return;
+    let proof;
+    try {
+      proof = await request(standby ? "/standby-proof.json" : "/demo-proof.json");
+    } catch (error) {
+      if (href !== location.href || revision !== receiptRevision) return;
+      field("receipt-feedback").hidden = true;
+      throw error;
+    }
+    if (href !== location.href || revision !== receiptRevision) return;
     const address = standby ? proof.event : proof.deployment.address;
-    const event = eventByAddress(address) ?? (standby ? { address, name: proof.eventName ?? "SeatRelist Standby Showcase", categories: proof.categories } : proof.deployment);
+    const event = eventByAddress(address) ?? (standby ? { address, name: proof.displayTitle ?? proof.eventName, categories: proof.categories } : proof.deployment);
     if (key === "ticket") {
       if (!eventByAddress(address)) throw new Error("This ticket is outside this ticket desk.");
       selectDesk(event, "1");
@@ -1865,7 +1947,6 @@ async function openRouteEvidence(params) {
     if (params.has("receipt-event") && !eventByAddress(params.get("receipt-event"))) throw new Error("This receipt event is outside this ticket desk.");
     setReceiptHash(params.get("receipt"), params.get("receipt-event"));
     await inspectReceipt();
-    if (href === location.href) focusPanel("receipt-result");
   } else if (view === "gate" && /^\d{1,78}$/.test(params.get("ticket"))) {
     setTicket(params.get("ticket"));
     if (params.get("gate-task") === "holder") focusPanel("gate-holder");
@@ -1910,7 +1991,8 @@ async function initialize() {
   updateRecordedLinks();
   if (view === "tickets" && navigator.onLine && initial) await showTier().catch(() => {});
   if (view === "gate" && navigator.onLine && initial) void loadGates().catch(() => {});
-  await openRouteEvidence(params);
+  if (params.toString() === new URLSearchParams(location.search).toString()) await openRouteEvidence(params);
+  if (agentReview && view === "tickets") focusPanel("waitlist-heading");
 }
 
 function clearOrganizer() {
@@ -2029,6 +2111,8 @@ const actions = {
   queue: () => queue().then(() => undefined),
   async join() {
     const current = await queue();
+    const issue = reviewIssue(current);
+    if (issue) throw new Error(issue);
     await queue("PUT", true, { afterEntryId: current.entryId });
   },
   async leave() { await queue("DELETE"); },
@@ -2048,12 +2132,15 @@ const actions = {
       return "Auto-buy is off. Your place in line is unchanged.";
     }
     if (current.standby) return "This entry already has a standby authorization.";
+    const issue = reviewIssue(current);
+    if (issue) throw new Error(issue);
     if (current.state !== "waiting" || consent?.entryId !== entryId || consent.validBefore <= chainTime()) {
       throw new Error("The auto-buy terms changed. Review them and try again.");
     }
     const { validBefore } = consent;
     const { domain, types, primaryType, message, orderRef } = await request(path, "POST", { entryId, validBefore }, token);
-    if (primaryType !== "ReceiveWithAuthorization" || domain.chainId !== catalog.chain.id ||
+    if ((agentReview?.orderRef && agentReview.orderRef !== orderRef) ||
+        primaryType !== "ReceiveWithAuthorization" || domain.chainId !== catalog.chain.id ||
         domain.verifyingContract.toLowerCase() !== selectedEvent().token.toLowerCase() ||
         message.from.toLowerCase() !== signer.toLowerCase() || message.to.toLowerCase() !== eventSelect.value.toLowerCase() ||
         BigInt(message.value) !== BigInt(tier.price) || Number(message.validBefore) !== validBefore || BigInt(message.validAfter) !== 0n) {
@@ -2232,6 +2319,19 @@ for (const link of viewLinks) {
 for (const button of document.querySelectorAll("[data-gate-target]")) {
   button.addEventListener("click", () => focusPanel(button.dataset.gateTarget));
 }
+for (const link of document.querySelectorAll("[data-recorded]")) {
+  link.addEventListener("click", (event) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const url = new URL(link.href);
+    if (url.href !== location.href) history.pushState(null, "", url);
+    if (view !== "receipts") navigate("receipts");
+    writeMessage();
+    void openRouteEvidence(url.searchParams).catch(error => {
+      if (url.href === location.href) writeMessage(error.message, "error");
+    });
+  });
+}
 window.addEventListener("popstate", () => {
   const name = viewFromHash();
   if (!name && location.hash) return;
@@ -2240,8 +2340,9 @@ window.addEventListener("popstate", () => {
   if (event) selectDesk(event, params.get("tier") || "1", false);
   receiptRevision++;
   navigate(name ?? defaultView());
+  if (view === "receipts" && !params.has("demo") && !params.has("receipt")) setReceiptHash("");
   updateRecordedLinks();
-  if (catalog) {
+  if (catalog || (view === "receipts" && params.has("demo"))) {
     const href = location.href;
     void openRouteEvidence(params).catch((error) => {
       if (location.href === href) writeMessage(error.message, "error");
@@ -2273,6 +2374,10 @@ ticketInput.addEventListener("input", () => {
 for (const id of ["receipt", "receipt-event"]) field(id).addEventListener("input", () => {
   receiptRevision++;
   field("receipt-result").hidden = true;
+  field("receipt-feedback").hidden = true;
+  const url = new URL(location.href);
+  for (const key of ["demo", "receipt", "receipt-event"]) url.searchParams.delete(key);
+  history.replaceState(null, "", url);
 });
 field("gate-choice").addEventListener("change", (event) => {
   field("gate-wallet").value = event.target.value;

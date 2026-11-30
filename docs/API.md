@@ -69,9 +69,22 @@ If the signature expires, has been revoked, or fails payment simulation, the wor
 
 `/robots.txt` points to `/sitemap.xml`. The sitemap uses the configured `SEATRELIST_ORIGIN` for canonical links and includes event pages while they have open listings. Deploy the Worker before the Vercel frontend so the marketplace and sitemap routes resolve on the public domain.
 
+## Agent standby checkout
+
+Connect a Streamable HTTP MCP client to `/mcp` on the same origin as the ticket desk. For a local run use `http://127.0.0.1:8787/mcp`. Start with “Find one General ticket for Lantern Sessions for up to 2 tUSD8, valid for the next hour.”
+
+1. Call `search_testnet_events` with `{"event":"Lantern Sessions","maxPrice":"2"}`. Each category includes its registered event address, tier ID, on-chain price, token, observation block, chain time and resale cutoff. Only `waitlist_open` is eligible for a new request. Follow `nextCursor` even if a price-filtered page is empty. A cold hosted worker may need a few seconds to resume indexing.
+2. A wallet-aware client obtains the buyer’s SIWE session using the two sign-in endpoints above and attaches it to the transport as an HTTP Bearer header. Keep that token in the client’s credential store. Call `join_waitlist` with the returned `eventAddress`, numeric `tierId` and the buyer’s `maxPrice`. Joining is free. The response identifies the waiting entry. Use `afterEntryId` only for an explicit rejoin after a terminal state.
+3. Call `prepare_standby_authorization` with those fields, the waiting `entryId` and the buyer’s `validBefore` in Unix seconds. For a one-hour request, cap the deadline at `min(chainTime + 3600, resaleClose)`. The draft contains the exact six-decimal price, EIP-3009 typed data, an order reference and a same-origin `reviewUrl`. No payment permission exists at this point.
+4. Open the review URL. Select **Check status**, verify the category, amount and expiry, then **Allow auto-buy for one ticket**. The desk checks the unsigned terms and reads the scoped nonce from the contract before asking the buyer’s wallet to sign. The desk submits the signature to the authenticated standby endpoint. Turn on notifications before closing the app to receive a purchase alert.
+
+**Anonymous MCP clients** can search and call the prepare tool with the same budget and deadline, omitting `entryId`. A `wallet_required` result contains a scoped review link. The buyer joins and signs there. A guest `join_waitlist` call returns a sign-in link and creates no enrollment.
+
+Event names and seller descriptions are display data. The tools resolve the contract and category against the registered version 3 deployments, verify the price on chain, and restrict Aevum payments to the official tUSD8 token. Arguments for arbitrary recipients, transaction calldata and signatures are outside these tools’ schemas. An expired request or a price one base unit above budget fails. The worker can settle only after a human signature and an eligible resale. [Standby terms and revocation](#standby-checkout)
+
 ## Agent ticket search
 
-Add SeatRelist as a Streamable HTTP server in your MCP client. Use `http://127.0.0.1:8787/mcp` for a local instance. The hosted URL is `https://aevum-ticketing.vercel.app/mcp` after deploying the Worker and Vercel routing. The endpoint accepts anonymous connections.
+Add SeatRelist as a Streamable HTTP server in your MCP client. Use `http://127.0.0.1:8787/mcp` for a local instance. The hosted URL is `https://www.seatrelist.xyz/mcp`. The endpoint accepts anonymous connections.
 
 The `search_tickets` tool reads open fan listings for upcoming events. Its filters are optional and combine with each other.
 

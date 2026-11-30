@@ -30,20 +30,23 @@
     "compiler": "0.8.28",
     "evm": "shanghai",
     "optimizerRuns": 200,
-    "sourceRef": "b6ac9511c173ed72ffbee424d8ff5f2ebe949019"
+    "sourceRef": "b6ac9511c173ed72ffbee424d8ff5f2ebe949019",
+    "demoListing": {
+      "title": "Gate rehearsal",
+      "category": "Workshop"
+    }
   },
   {
     "name": "SeatRelist Showcase",
     "demoListing": {
-      "title": "FIFA World Cup 2026",
-      "category": "Sports",
-      "photo": "world-cup"
+      "title": "Harbor Cup",
+      "category": "Sports"
     },
     "details": {
-      "sessionDate": "2026-06-25",
-      "venue": "New York New Jersey Stadium · East Rutherford, NJ",
-      "program": "Ecuador vs Germany · Group E, Match 56",
-      "description": "Kickoff was 4:00 pm EDT.",
+      "sessionDate": "2027-01-02",
+      "venue": "Harbor Field · Testnet",
+      "program": "Harbor City vs River United",
+      "description": "Fictional match for the ticket and gate rehearsal.",
       "admission": [
         {
           "seating": "Sideline stand · open seating",
@@ -74,27 +77,26 @@
     "address": "0x645101C28F7a052aaA68286b02A86999C42f7045",
     "name": "SeatRelist Product Flow",
     "demoListing": {
-      "title": "Java Jazz Festival",
-      "category": "Music",
-      "photo": "java-jazz"
+      "title": "Lantern Jazz Night",
+      "category": "Music"
     },
     "categories": [
       "General",
       "Supporter"
     ],
     "details": {
-      "venue": "Nusantara International Convention Exhibition (NICE) · PIK 2",
+      "venue": "Lantern Hall · Testnet",
       "sessionDate": "2026-05-29",
-      "program": "Friday at Java Jazz · Jon Batiste special show",
-      "description": "The festival ran May 29–31. Friday passes cover the festival stages, with special-show access in the Supporter category.",
+      "program": "Friday jazz session",
+      "description": "Fictional concert with two admission categories.",
       "admission": [
         {
           "seating": "Festival floor · standing",
-          "access": "Friday festival stages only. The Jon Batiste special show is excluded."
+          "access": "Friday festival stages only. The late session is excluded."
         },
         {
           "seating": "Special-show section · open seating",
-          "access": "Friday festival stages and the Jon Batiste special show, with one gate check-in."
+          "access": "Friday festival stages and the late session, with one gate check-in."
         }
       ],
       "startsAt": null
@@ -135,14 +137,17 @@
     "evm": "shanghai",
     "optimizerRuns": 200,
     "creationBytecodeHash": "0x6004b4ebeec187579eae8f42839166d6ca0e33199cae3b279c601f90b2fb3371",
-    "sourceVerified": true
+    "sourceVerified": true,
+    "demoListing": {
+      "title": "Cancelled workshop",
+      "category": "Workshop"
+    }
   },
   {
     "name": "SeatRelist Product Showcase",
     "demoListing": {
-      "title": "Synchronize Fest 2026",
-      "category": "Music",
-      "photo": "synchronize"
+      "title": "Night Garden Sessions",
+      "category": "Music"
     },
     "address": "0x807827A9e6F9fFd52184862397c18B1190d35873",
     "chainId": 44005,
@@ -161,19 +166,19 @@
     "creationBytecodeHash": "0x6004b4ebeec187579eae8f42839166d6ca0e33199cae3b279c601f90b2fb3371",
     "sourceVerified": true,
     "details": {
-      "venue": "Gambir Expo Kemayoran · Jakarta",
-      "sessionDate": "2026-10-18",
-      "program": "Kangen Band · Sunday on the Dynamic Stage",
+      "venue": "Garden Stage · Testnet",
+      "sessionDate": "2027-01-02",
+      "program": "Saturday on the Garden Stage",
       "startsAt": null,
-      "description": "Kangen Band opened their Sunday set with “Terbang” and “Doi”.",
+      "description": "Fictional outdoor show for primary sale and standby checkout.",
       "admission": [
         {
           "seating": "Festival field · standing",
-          "access": "Sunday field entry for one. View the Dynamic Stage from the general audience area."
+          "access": "Saturday field entry for one. View the Garden Stage from the general audience area."
         },
         {
           "seating": "Front viewing area · standing",
-          "access": "Sunday field entry and the front viewing area for the Dynamic Stage set."
+          "access": "Saturday field entry and the front viewing area for the Garden Stage set."
         }
       ]
     }
@@ -197,9 +202,9 @@
     "sourceVerified": true,
     "sourceRef": "89b57c062b238704775210be8c71c98494f60618",
     "details": {
-      "venue": "QDay Aevum Testnet",
+      "venue": "Lantern Hall · Bandung",
       "description": "Join the General waitlist to try automatic checkout at face value. The worker pays gas when a holder lists the sold-out seat.",
-      "program": "Standby checkout at face value",
+      "program": "Sunday evening concert",
       "admission": [
         {
           "seating": "General admission",
@@ -209,7 +214,12 @@
           "seating": "Supporter section",
           "access": "One testnet ticket"
         }
-      ]
+      ],
+      "sessionDate": "2027-01-03"
+    },
+    "demoListing": {
+      "title": "Lantern Sessions",
+      "category": "Music"
     }
   }
 ]

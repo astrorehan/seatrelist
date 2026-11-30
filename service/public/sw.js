@@ -1,4 +1,4 @@
-const offlineCache = "seatrelist-app-v5";
+const offlineCache = "seatrelist-app-v6";
 const offlineRoutes = [
   "/app", "/events", "/app.js", "/checkout.js", "/organizer.js", "/qr.js", "/styles.css", "/product.css", "/theme.js",
   "/navigation.css", "/navigation.js",
@@ -13,7 +13,7 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(Promise.all(["seatrelay-app-v1", "seatrelist-app-v1", "seatrelist-app-v2", "seatrelist-app-v3", "seatrelist-app-v4"].map((key) => caches.delete(key)))
+  event.waitUntil(Promise.all(["seatrelay-app-v1", "seatrelist-app-v1", "seatrelist-app-v2", "seatrelist-app-v3", "seatrelist-app-v4", "seatrelist-app-v5"].map((key) => caches.delete(key)))
     .then(() => self.clients.claim()));
 });
 
