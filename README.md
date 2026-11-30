@@ -1,16 +1,18 @@
 # SeatRelist
 
-If you can’t attend a sold-out event, you can list your SeatRelist ticket at face value. On QDay Aevum Testnet, the same transaction that pays you in tUSD8 transfers the right to enter to the buyer. A waitlisted buyer who has authorized standby checkout can close the app before you list.
+A buyer on a sold-out waitlist can miss their offer while offline. With SeatRelist, they authorize one ticket in one category at its exact face value before a deadline. When their turn arrives, the queue worker pays gas and the contract pays the seller in tUSD8 and transfers the ticket in one transaction.
 
-**See the 2 tUSD8 standby receipt.** Open the replay without a wallet. Under **Seller received**, check the payout. Under **Ticket now held by**, check who received ticket #1. Both are recorded in block **4,420,007**. [Open the receipt](https://www.seatrelist.xyz/app?demo=standby#receipts) · [Verify the transaction in the explorer](https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63)
+**60-second replay** · [Inspect the 2 tUSD8 Aevum receipt](https://www.seatrelist.xyz/app?demo=standby#receipts). Check **Buyer paid**, **Seller received**, and **Ticket now held by** for ticket #1. [Verify block 4,420,007 in the explorer](https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63).
 
-The 2:39 captioned video shows a buyer on Anvil authorizing one ticket in one category at its exact price, with an expiry. The buyer leaves, a seller lists a seat, and the queue operator pays gas to complete the purchase. The video then opens the separate public Aevum receipt. [Watch the walkthrough](https://www.seatrelist.xyz/assets/standby-checkout.mp4)
+[Watch the 2:39 captioned screencast](service/public/assets/standby-checkout.mp4) · [Open the standby desk](https://www.seatrelist.xyz/app?event=0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9&tier=1#tickets)
 
-The testnet demo targets Web3 event organizers who already accept wallet payments. Organizers control event configuration and waitlist admission. Buyers can also join the queue and accept an offer themselves. The contract enforces one buyer per active offer, the original ticket price, and the holder who can authorize check-in.
+**Try the agent flow** · “Find one General ticket for Lantern Sessions for up to 2 tUSD8, valid for the next hour.” The MCP server checks the contract price and prepares a wallet review. The buyer signs the payment permission and can opt into a purchase notification. [MCP setup and wallet handoff](docs/API.md#agent-standby-checkout)
+
+The testnet demo targets Web3 event organizers who already accept wallet payments. Organizers control event configuration and waitlist admission. The contract enforces one buyer per active offer, the original ticket price, and the holder who can authorize check-in.
 
 ## Try the demo
 
-Use the public receipt above or run the same replay locally with Docker.
+Open the [hosted SeatRelist demo](https://www.seatrelist.xyz/) or run it locally with Docker. The [Vercel URL](https://aevum-ticketing.vercel.app/) also works while DNS activates.
 
 The original Aevum demo has two reservations, an expired first offer, one resale for **2 tUSD8**, and one check-in. The version 2 browser rehearsal covers sponsored resale, door recovery, and a separate cancellation and refund. **SeatRelist Product Showcase** is an open version 2 event for primary sales and resale. [Demo and receipts](docs/DEMO.md) · [Deployment manifest](deployments/aevum.json)
 
@@ -19,13 +21,13 @@ docker build -t seatrelist:demo .
 docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo
 ```
 
-Open `http://127.0.0.1:8787/app?demo=standby#receipts` and select **View ticket #1** to inspect the ticket. To try primary checkout on the **Synchronize Fest 2026** demo, use a wallet with testnet tQDAY and tUSD8. Run the worker in operator mode for automatic reservations.
+Open `http://127.0.0.1:8787` and choose **See the 2 tUSD8 receipt**. **Join the Lantern Sessions waitlist** opens the version 3 showcase. A new standby purchase needs a sold-out category with an open resale window, an available worker and a holder who lists a ticket. The recorded receipt remains available after the window closes.
 
-The public ticket desk serves static files from Vercel. API requests go to a Cloudflare Worker backed by a SQLite Durable Object. Its alarms process offers and authorized purchases after attendees close the app. Open **SeatRelist Standby Showcase** to try version 3 with test tokens. The Docker build runs the same ticket service with local SQLite. [Standby ticket desk](https://aevum-ticketing.vercel.app/app?event=0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9#tickets) · [Hosting and operations](docs/API.md#hosting-and-operations)
+The public ticket desk serves static files from Vercel. API requests go to a Cloudflare Worker backed by a SQLite Durable Object. Its alarms process offers and authorized purchases after attendees close the app. Open **Lantern Sessions** to try version 3 with test tokens. The Docker build runs the same ticket service with local SQLite. [Standby ticket desk](https://www.seatrelist.xyz/app?event=0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9#tickets) · [Hosting and operations](docs/API.md#hosting-and-operations)
 
 ### Run the ticket desk
 
-- **Find events** opens official listings. Check actual ticket availability with the organizer. **Testnet demos** opens SeatRelist practice listings with sample inventory and test tokens. You can search either group by year, artist, team, or venue.
+- **Find events** opens official listings. Check actual ticket availability with the organizer. **Testnet events** opens SeatRelist practice listings with sample inventory and test tokens. You can search either group by year, artist, team, or venue.
 - **Tickets** shows availability, wallet balances, waitlist progress, and reservation expiry. Enable offer notifications on the device that should receive them.
 - On a sold-out version 3 category with a running worker, join the waitlist and select **Allow auto-buy for one ticket**. The desk shows the amount and deadline before signing. If the authorization expires or the balance falls short, the worker offers the seat to that buyer for manual checkout.
 - **My tickets** shows confirmed ownership and activity for the connected wallet. Checkout stores its ID and transaction hashes on the device. Use **Resume** after a reload or connection loss.
@@ -98,9 +100,7 @@ flowchart LR
 
 ## Operate or integrate
 
-**Fan marketplace.** For a ticket bought from an external issuer, choose **Sell your ticket** or **Browse fan tickets**. Sellers manage requests in **My activity**. With a manual transfer, the seller sends the ticket first. After the buyer confirms receipt in their issuer account, they see the payment details and pay the seller directly. SeatRelist provides no payment protection for this flow. If the seller shares a Ticketmaster US resale listing, the buyer can use Ticketmaster’s checkout. [Open the fan marketplace](https://www.seatrelist.xyz/market)
-
-Agents can search published fan tickets through `search_tickets` on the SeatRelist MCP server. Connect with Streamable HTTP at `http://127.0.0.1:8787/mcp` when running locally. Search by event, venue or city, category, dates, and budget, then open a result in the marketplace. [Agent ticket search](docs/API.md#agent-ticket-search)
+Connect an agent using Streamable HTTP at `/mcp`. Use `search_testnet_events`, `join_waitlist`, and `prepare_standby_authorization` for standby checkout. The independent fan marketplace at `/market` handles external issuer transfers and bank payments. Its `search_tickets` tool reads seller-reported inventory. The Aevum contract guarantees apply to the testnet checkout. [Agent integration](docs/API.md#agent-standby-checkout)
 
 Set `SEATRELIST_ORIGIN` to the exact display origin used for SIWE and CORS. Run one worker per SQLite database and operator wallet. Use a persistent volume for `data/`, which stores the waitlist, registered events, and notification subscriptions. Pass the operator and relayer keys to the service at runtime. Participants, treasury, organizers, and gates sign from their own wallets.
 
@@ -112,11 +112,15 @@ Set `SEATRELIST_ORIGIN` to the exact display origin used for SIWE and CORS. Run 
 
 The ticket desk at `/app` exercises the ABI and API with a regular injected wallet. See the integration notes for building against the same backend. [Integration API](docs/API.md)
 
-## Project scope
+## Limitations and roadmap
 
-The waitlist is FIFO among eligible enrolled wallets. Organizers can choose a public list or require invitations. When supplying an attendee ID during import, use the same stable ID for each attendee so the service can prevent enrolling that ID under another wallet. The pilot checklist covers door connectivity, cancellation reserves, and validation with a real operator. [Pilot runbook](docs/PILOT.md)
-
-The test deployment uses chain ID **44005**, QDay's public RPC, and the official six-decimal tUSD8 token. [Deployment manifest](deployments/aevum.json)
+| Current limit | Next step toward a pilot |
+| --- | --- |
+| SQLite and the operator determine FIFO among eligible wallets. The contract checks the selected buyer and price, but an operator can reorder entries. | Give attendees signed queue acknowledgments and publish a sequence an organizer can independently audit. |
+| One active operator signs reservations. An outage delays new offers. | Rehearse restoring the journal and rotating the operator with one signer active at a time. Measure recovery time at a pilot event. |
+| A public waitlist allows one person to enroll multiple wallets. | Pilot the existing invitation list with organizer-issued attendee IDs and measure duplicate enrollment. |
+| Buyers use an EIP-3009–capable token and a signing wallet. The demo uses the official six-decimal tUSD8 on chain 44005. | Keep the one-ticket authorization for the pilot. Assess smart-account support only if organizer onboarding requires it. |
+| Recorded settlements establish technical feasibility. Organizer demand, integration cost and willingness to pay are still unmeasured. | Interview two or three local Web3 event organizers, price a small pilot, and rehearse refunds and door operations before accepting real funds. [Pilot guide](docs/PILOT.md) |
 
 ## Project documentation
 

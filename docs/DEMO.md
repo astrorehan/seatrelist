@@ -1,35 +1,29 @@
 # SeatRelist demo on QDay Aevum Testnet
 
-## Ticket discovery through web search
-
-Lantern Sessions is a fictional event in Bandung with a sample General Admission ticket priced at 2 tUSD8. The public demo page serves those details in HTML and appears in the marketplace sitemap. [Lantern Sessions demo](https://aevum-ticketing.vercel.app/market/demo/lantern-sessions-bandung) · [Sitemap](https://aevum-ticketing.vercel.app/sitemap.xml)
-
-After the page is indexed, start a fresh chat with web search enabled and ask “Can you find a resale ticket for Lantern Sessions in Bandung? Give me the price and the listing link.” Open the cited page and check the **2 tUSD8** sample price and the testnet label. Select **View recorded standby checkout** to show a separate transaction from the SeatRelist Standby Showcase.
-
-## Sessions in the event directory
-
-The 2027 listings link to the organizers. The historical sessions open SeatRelist ticket desks with sample seating and testnet admission.
-
-| Listing | Session |
-| --- | --- |
-| Rock am Ring 2027 | June 4–6 at the Nürburgring. Friday's program includes Simple Plan, Pendulum and Poppy. [Lineup](https://www.rock-am-ring.com/en) · [Pass types](https://www.rock-am-ring.com/en/tickets) |
-| Glastonbury Festival 2027 | June 23–27 at Worthy Farm. General admission includes five nights of camping. [Announced lineup](https://www.glastonburyfestivals.co.uk/news/glastonbury-2027-line-up-so-far/) · [Ticket information](https://www.glastonburyfestivals.co.uk/news/glastonbury-2027-ticket-information-confirmed/) |
-| FIFA Women’s World Cup 2027 | Brazil opens its campaign on June 24 at the Maracanã in Rio de Janeiro. [FIFA match announcement](https://inside.fifa.com/tournament-organisation/media-releases/one-month-procedures-final-draw-womens-world-cup-2027-brazil) |
-| FIFA World Cup 2026 | Ecuador vs Germany, Group E, Match 56, June 25 at 4 pm EDT in East Rutherford. [FIFA match report](https://fdp.fifa.org/assetspublic/ce281/r12475/pdf/FullTimeMatchReport-English.pdf) |
-| Java Jazz Festival | Jon Batiste's Friday special show, May 29 at NICE, PIK 2. [Festival lineup](https://www.javajazzfestival.com/page-lineup.php) |
-| Synchronize Fest 2026 | Kangen Band on the Dynamic Stage, October 18 at Gambir Expo Kemayoran. [ANTARA performance report](https://www.antaranews.com/berita/5795505/tampil-di-synchronize-2026-andika-harap-kangen-band-tak-bubar-lagi) |
-
 ## Standby checkout on Aevum
 
-The public version 3 showcase settled ticket **1** for **2 tUSD8** after the buyer closed the ticket desk and the seller listed the seat. The Cloudflare queue operator paid gas, the seller received the full price, and the returning buyer opened **My tickets** on the public Vercel app. Open **Receipts → Automatic standby purchase** to inspect the payment without a wallet. [Receipt in the app](https://aevum-ticketing.vercel.app/app?demo=standby#receipts) · [Explorer transaction](https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63) · [Recorded receipt](../deployments/standby-testnet.json)
+The public version 3 showcase settled ticket **1** for **2 tUSD8** after the buyer closed the ticket desk and the seller listed the seat. The Cloudflare queue operator paid gas, the seller received the full price, and the returning buyer opened **My tickets** on the public Vercel app. Open **Receipts → Automatic standby purchase** to inspect the payment without a wallet. [Receipt in the app](https://www.seatrelist.xyz/app?demo=standby#receipts) · [Explorer transaction](https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63) · [Recorded receipt](../deployments/standby-testnet.json)
 
 Microsoft Edge also received **Standby purchased your ticket** through Windows Push Notification Services with all SeatRelist tabs closed. The public notification check registers a temporary browser subscription, verifies wallet sign-in, reads the native notification and detaches the subscription. [Closed-tab check](../service/test/public-push.mjs)
 
+## Two-minute screencast
+
+The 2:39 screen recording follows a real MCP client, the SeatRelist desk, and a local Anvil signing wallet. The buyer leaves checkout before the seller lists the seat. The film then opens the separate public Aevum receipt. Captions carry the narration. [Watch the screencast](../service/public/assets/standby-checkout.mp4)
+
+| Time | Builder voiceover cue |
+| --- | --- |
+| 0:00–0:22 | “A ticket comes back on sale while the next fan is offline. They want one General ticket and have a two-token budget. How can they buy it without giving an agent unrestricted access to their wallet?” |
+| 0:22–0:50 | “The agent reads the category price from the contract and joins the waitlist for the signed-in buyer. It prepares a request. The review link takes the buyer to the same event, category, price limit and deadline.” |
+| 0:50–1:09 | “This test wallet shows exactly 2 tUSD8 for one ticket. I sign once. I can revoke this permission before it is used.” |
+| 1:09–1:46 | “I’m leaving the desk. A holder now lists the seat. The worker pays gas. Here is the local receipt showing the seller’s payout and the new holder.” |
+| 1:46–2:15 | “This is a separate purchase recorded on QDay Aevum Testnet. At block 4,420,007, the seller received 2 tUSD8 and ticket number one moved to the buyer in the same transaction.” |
+| 2:15–2:39 | “An earlier manual offer expired without a charge. And if I reduce the agent’s budget by a single base unit, the tool rejects the request before a wallet signature.” |
+
 ## Standby checkout on Anvil
 
-The local event appears as **Synchronize Fest 2026**. SeatRelist creates the example inventory and uses test tokens for the rehearsal. [Festival website](https://synchronizefestival.com/)
+The local event is **Night Garden Sessions**, a fictional rehearsal fixture.
 
-Run `pnpm test:browser` after the Foundry build and Playwright Chromium setup. The final local scenario creates a version 3 event and an attendee joins the General queue for **1 tUSD8**. The attendee revokes an initial authorization, enables a new one with zero native gas, and takes their browser offline. A seller then buys and lists the only seat. The worker pays the seller, the queue reports the purchase hash, and the attendee finds ticket **1** in **My tickets** after reconnecting. [Browser rehearsal](../service/test/browser.mjs)
+Run `pnpm test:browser` after the Foundry build and Playwright Chromium setup. The final local scenario creates a version 3 event and an MCP client joins the General queue on behalf of a signed-in attendee for **1 tUSD8**. The attendee revokes an initial authorization, enables a new one with zero native gas, and takes their browser offline. The existing holder then lists the only seat. The worker pays the seller, the queue reports the purchase hash, and the attendee finds ticket **1** in **My tickets** after reconnecting. [Browser rehearsal](../service/test/browser.mjs)
 
 Run `pnpm test` to see the worker give an unfunded buyer a manual offer and recover a later standby settlement after a restart. Run `forge test --fork-url aevum --match-test testOfficialTokenStandbyWithoutAllowance` to exercise a standby payment against the official tUSD8 contract on a local fork.
 
@@ -75,7 +69,11 @@ For the two ticket payments, the total moves are A **−2 + 2**, B **0**, C **�
 
 ## Replay
 
-Use the Docker command in the README and choose **Browse testnet tickets** on the landing page. Select **See an automatic standby purchase** and **View ticket #1** to verify the standby ticket’s holder. To review the original rehearsal, choose **Original purchase**, **Resale to the next buyer**, or **Gate check-in** under **Receipts**. The CLI reads the same public chain through `report` and exports CSV. The Showcase fixture gives a live surface for a funded testnet wallet. To rerun the entire timed scenario on a clean Aevum deployment, inject dedicated testnet role keys and use `pnpm cli demo data/new-proof.json` with a separate manifest. [Run instructions](../README.md#try-the-demo) · [Integration API](API.md)
+Use the Docker command in the README and choose **See the 2 tUSD8 receipt** on the landing page. Select **View ticket #1** to verify the standby ticket’s holder. To review the original rehearsal, choose **Original purchase**, **Resale to the next buyer**, or **Gate check-in** under **Receipts**. The CLI reads the same public chain through `report` and exports CSV. The Showcase fixture gives a live surface for a funded testnet wallet. To rerun the entire timed scenario on a clean Aevum deployment, inject dedicated testnet role keys and use `pnpm cli demo data/new-proof.json` with a separate manifest. [Run instructions](../README.md#try-the-demo) · [Integration API](API.md)
+
+## Other discovery examples
+
+The public directory links real events to their organizers’ sites. Harbor Cup, Lantern Jazz Night and Night Garden Sessions use fictional testnet inventory. A separate fan marketplace supports external issuer transfers. [Fan marketplace](https://www.seatrelist.xyz/market)
 
 ## Rebuild the walkthrough video
 

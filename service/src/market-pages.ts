@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { MarketEvent, MarketListing, TicketMarket } from "./market.js";
+import { productHeader } from "./product-header.js";
 
 type MarketPage = {
   view: "browse" | "event" | "detail" | "sell" | "activity";
@@ -72,10 +73,11 @@ function marketPage(url: URL, market: TicketMarket): MarketPage {
           <p class="muted">Sample resale price in Aevum testnet tokens</p>
         </article>
       </section>
-      <section aria-labelledby="checkout-replay">
+      <section class="signature-frame market-demo-replay" aria-labelledby="checkout-replay">
+        <span class="text-label">QDay Aevum · Block 4,420,007</span>
         <h2 id="checkout-replay">Testnet checkout replay</h2>
-        <p>See a recorded resale from the SeatRelist Standby Showcase, where the buyer paid 2 tUSD8 and received the ticket.</p>
-        <a class="button button-outline" href="/app?demo=standby#receipts">View recorded standby checkout</a>
+        <p>See a recorded resale from Lantern Sessions, where the buyer paid 2 tUSD8 and received the ticket.</p>
+        <a class="button button-primary" href="/app?demo=standby#receipts">View recorded standby checkout</a>
       </section>`,
     };
   }
@@ -171,6 +173,7 @@ export async function serveMarketPage(
   const page = marketPage(url, market);
   const fields: Record<string, string> = {
     view: page.view,
+    header: productHeader("market", page.view),
     title: escapeMarkup(page.title ?? `${page.heading} · SeatRelist`),
     description: escapeMarkup(page.description ?? "Find transferable fan resale tickets at their original price."),
     canonical: page.canonical ? `<link rel="canonical" href="${escapeMarkup(new URL(page.canonical, origin).href)}">` : "",

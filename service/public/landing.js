@@ -96,7 +96,6 @@
     const copy = {
       "primary-price": amount.format(primary.tUSD8) + " tUSD8",
       "resale-price": amount.format(resale.tUSD8) + " tUSD8",
-      "resale-amount": amount.format(resale.tUSD8),
       "primary-block": block.format(primary.block),
       "resale-block": block.format(resale.block),
       "check-in-block": block.format(checkIn.block),

@@ -2,6 +2,17 @@
 
 Choose one organizer that already takes stablecoin payments and has a waitlist. Rehearse with test tokens using a test event with the same gate staffing and expected arrival pattern. The organizer owns the association between attendee IDs and wallets.
 
+## Organizer interviews
+
+Interview two or three Indonesian Web3 meetup or conference organizers who recently ran paid registration. Ask about their last event before showing the demo.
+
+- “Terakhir ada peserta batal hadir saat tiket habis, siapa yang mencari pengganti, membayar penjual, dan memperbarui daftar di pintu? Berapa kali itu terjadi?”
+- “Alat registrasi apa yang dipakai sekarang? Di langkah mana staf perlu memasukkan data dua kali, dan berapa menit biasanya habis?”
+- After the receipt walkthrough, ask “Untuk acara berikutnya, berapa anggaran per acara yang bisa disetujui untuk alur ini, dalam rupiah? Siapa yang menyetujui, dan integrasi apa yang wajib tersedia?”
+- Ask for a specific next step such as a dry run with one category. Record a refusal, zero budget or a dependency as stated.
+
+For each conversation record the date, organizer role, event size, an attributable quote with permission, the quoted price per event, integration needed, and any pilot commitment. Keep the interviewee’s words separate from the builder’s interpretation. No organizer interviews or paid commitments are documented yet.
+
 ## Configure the event
 
 1. Use Organizer with the organizer wallet. Set the treasury, queue operator, gate wallets, category prices, and capacities. Check the sale, resale, and gate windows in the new event. Change venue details in Organizer.

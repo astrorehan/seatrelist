@@ -8,7 +8,8 @@
   "workers_dev": true,
   "preview_urls": false,
   "vars": {
-    "SEATRELIST_ORIGIN": "https://aevum-ticketing.vercel.app"
+    "SEATRELIST_ORIGIN": "https://www.seatrelist.xyz",
+    "SEATRELIST_LEGACY_ORIGIN": "https://aevum-ticketing.vercel.app"
   },
   "durable_objects": {
     "bindings": [{ "name": "QUEUE", "class_name": "TicketDesk" }]

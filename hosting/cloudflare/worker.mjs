@@ -35,6 +35,7 @@ export class TicketDesk extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
     const origin = new URL(env.SEATRELIST_ORIGIN);
+    const legacyOrigin = env.SEATRELIST_LEGACY_ORIGIN && new URL(env.SEATRELIST_LEGACY_ORIGIN);
     this.events = manifest.map(parseDeployment);
     this.chainId = this.events[0].chainId;
     this.store = new Store(connection(ctx.storage), this.chainId);
@@ -50,7 +51,8 @@ export class TicketDesk extends DurableObject {
     this.relay = sponsor && new Relay(this.client, this.store, sponsor, options.gasPriceCap, options.confirmations);
     this.push = new Push(this.store, origin);
     this.handler = httpServerHandler(api(this.client, this.store, this.events, origin, {
-      worker: this.worker, relay: this.relay, push: this.push, confirmations: options.confirmations, marketTemplate,
+      worker: this.worker, relay: this.relay, push: this.push, confirmations: options.confirmations, marketTemplate, legacyOrigin,
+      wakeEvent: async (event) => { this.warmEvent(event); await this.schedule(); },
     }));
     this.sql = ctx.storage.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS tick_schedule (event TEXT PRIMARY KEY, due INTEGER NOT NULL, warm_until INTEGER NOT NULL DEFAULT 0, resale_close INTEGER)");
@@ -65,15 +67,17 @@ export class TicketDesk extends DurableObject {
     if (current === null || when < current) await this.ctx.storage.setAlarm(when);
   }
 
+  warmEvent(event) {
+    const now = Date.now();
+    this.sql.exec("INSERT OR IGNORE INTO tick_schedule(event, due) VALUES (?, 0)", event.address);
+    this.sql.exec("UPDATE tick_schedule SET due = MIN(due, ?), warm_until = ? WHERE event = ? AND warm_until < ?",
+      now, now + 60_000, event.address, now + 30_000);
+  }
+
   async fetch(request) {
     const path = new URL(request.url).pathname.split("/");
     const event = path[1] === "events" && this.events.find((item) => item.address.toLowerCase() === path[2]?.toLowerCase());
-    const now = Date.now();
-    if (event) {
-      this.sql.exec("INSERT OR IGNORE INTO tick_schedule(event, due) VALUES (?, 0)", event.address);
-      this.sql.exec("UPDATE tick_schedule SET due = MIN(due, ?), warm_until = ? WHERE event = ? AND warm_until < ?",
-        now, now + 60_000, event.address, now + 30_000);
-    }
+    if (event) this.warmEvent(event);
     await this.schedule();
     return this.handler.fetch(request);
   }

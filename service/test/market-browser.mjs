@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { chromium } from "playwright";
+import { navigateProduct } from "./product-nav.mjs";
 import { api } from "../../dist/service/src/api.js";
 import { loadDeployments, publicClient } from "../../dist/service/src/chain.js";
 import { Store } from "../../dist/service/src/store.js";
@@ -37,21 +38,32 @@ test("a fan lists an uncatalogued ticket and transfers it to a buyer in a separa
     await seller.route("**/events", route => route.abort());
     for (const page of [seller, buyer]) {
       await page.goto(origin + "/app");
-      const sections = page.getByRole("navigation", { name: "SeatRelist sections" });
-      const marketplace = sections.getByRole("link", { name: "Marketplace", exact: true });
-      const desk = sections.getByRole("link", { name: "Event desk", exact: true });
-      assert.equal(await desk.getAttribute("aria-current"), "page");
-      await marketplace.click();
+      const bounds = async () => page.evaluate(() => {
+        const bar = document.querySelector(".app-bar").getBoundingClientRect();
+        const main = document.querySelector("main").getBoundingClientRect();
+        return { left: main.left, right: main.right, headerLeft: bar.left, headerRight: bar.right, height: bar.height };
+      });
+      const desk = await bounds();
+      assert.equal(desk.headerLeft, desk.left);
+      assert.equal(desk.headerRight, desk.right);
+      assert.ok(desk.height < 64, "Product header fits in one row");
+      await navigateProduct(page, "Marketplace");
       await page.waitForURL(origin + "/market");
-      assert.equal(await marketplace.getAttribute("aria-current"), "page");
+      assert.deepEqual(await bounds(), desk);
+      assert.equal(await page.locator('.app-nav [aria-current="page"]').first().textContent(), "Marketplace");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-      await desk.press("Enter");
-      await page.waitForURL(origin + "/app");
-      assert.equal(await desk.getAttribute("aria-current"), "page");
+      const menu = page.getByRole("navigation", { name: "Main" }).getByRole("button");
+      await menu.press("Enter");
+      await page.getByRole("link", { name: "Organizer", exact: true }).focus();
+      await page.keyboard.press("Escape");
+      assert.equal(await menu.evaluate(button => button === document.activeElement), true);
+      await navigateProduct(page, "Organizer");
+      await page.waitForURL(origin + "/app#organizer");
+      assert.equal(await page.locator('.app-nav [aria-current="page"]').textContent(), "Organizer");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     }
     await seller.goto(origin);
-    await seller.locator(".hero-actions").getByRole("link", { name: "Sell your ticket" }).click();
+    await seller.getByRole("navigation", { name: "Product" }).getByRole("link", { name: "Sell your ticket" }).click();
     await seller.getByLabel("Event name", { exact: true }).fill("Konser Kampung – 南");
     await seller.getByLabel("Venue or city").fill("Bandung");
     await seller.getByLabel("Event starts").fill("2090-11-30T19:00");
@@ -81,7 +93,7 @@ test("a fan lists an uncatalogued ticket and transfers it to a buyer in a separa
     await start(Number(new URL(origin).port));
 
     await buyer.goto(origin);
-    await buyer.locator(".hero-actions").getByRole("link", { name: "Browse fan tickets" }).click();
+    await buyer.getByRole("navigation", { name: "Product" }).getByRole("link", { name: "Browse fan tickets" }).click();
     await buyer.getByRole("searchbox").fill("kampung");
     await buyer.getByRole("button", { name: "Search", exact: true }).click();
     await buyer.getByRole("link", { name: "Konser Kampung – 南" }).click();

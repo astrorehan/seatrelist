@@ -7,7 +7,7 @@ import { chromium } from "playwright";
 import { accountFrom } from "../../dist/service/src/transactions.js";
 
 // Run after the public standby rehearsal, within the one-day purchase notification window.
-const origin = new URL(process.env.SEATRELIST_ORIGIN ?? "https://aevum-ticketing.vercel.app").origin;
+const origin = new URL(process.env.SEATRELIST_ORIGIN ?? "https://www.seatrelist.xyz").origin;
 const buyer = accountFrom("SEATRELIST_BUYER_KEY");
 const catalog = await (await fetch(origin + "/events")).json();
 const event = catalog.events.find((item) => item.name === "SeatRelist Standby Showcase" && item.version === 3);
