@@ -15,19 +15,8 @@
   loader.setAttribute("aria-hidden", "true");
   loader.hidden = true;
   loader.innerHTML = `
-    <div class="navigation-frame"></div>
-    <div class="navigation-scene">
-      <div class="navigation-stage">
-        <div class="navigation-ticket">
-          <span class="navigation-ticket-brand">
-            <img src="/assets/seatrelist.svg?v=2" width="32" height="32" alt="">
-            SeatRelist
-          </span>
-          <span class="navigation-ticket-stub"></span>
-        </div>
-        <div class="navigation-scan"></div>
-      </div>
-      <p class="navigation-label"></p>
+    <div class="navigation-content">
+      <img class="navigation-icon" src="/assets/seatrelist.svg?v=2" width="56" height="56" alt="">
       <div class="navigation-track"></div>
     </div>`;
 
@@ -36,14 +25,11 @@
   status.setAttribute("role", "status");
   document.body.append(loader, status);
 
-  const label = loader.querySelector(".navigation-label");
-  const scan = loader.querySelector(".navigation-scan");
   let recovery;
 
-  function show(phase, message) {
+  function show(phase, message = "") {
     loader.dataset.phase = phase;
-    label.textContent = message;
-    status.textContent = phase === "tab" ? "" : message;
+    status.textContent = message;
     loader.hidden = false;
   }
 
@@ -54,9 +40,15 @@
     status.textContent = "";
   }
 
-  function animationFinished(element) {
-    const animations = element.getAnimations?.() ?? [];
+  function animationFinished() {
+    const animations = loader.getAnimations?.() ?? [];
     return Promise.allSettled(animations.map((animation) => animation.finished));
+  }
+
+  async function reveal() {
+    loader.dataset.phase = "reveal";
+    await animationFinished();
+    if (loader.dataset.phase === "reveal") reset();
   }
 
   function takeHandoff() {
@@ -75,7 +67,7 @@
   async function leave(url, destination) {
     if (loader.dataset.phase === "cover") return;
     show("cover", openingLabel(destination));
-    await animationFinished(loader);
+    await animationFinished();
     if (loader.dataset.phase !== "cover") return;
 
     try {
@@ -83,7 +75,7 @@
     } catch {
       // The outgoing animation still works when browser storage is unavailable.
     }
-    recovery = setTimeout(reset, 4_000);
+    recovery = setTimeout(reveal, 4_000);
     location.assign(url.href);
   }
 
@@ -100,11 +92,8 @@
       }
       document.addEventListener(readyEvent, finish);
     });
-    await Promise.all([ready, animationFinished(scan)]);
-    if (loader.dataset.phase !== "arrive") return;
-    loader.dataset.phase = "reveal";
-    await animationFinished(loader);
-    if (loader.dataset.phase === "reveal") reset();
+    await ready;
+    if (loader.dataset.phase === "arrive") await reveal();
   }
 
   document.addEventListener("click", (event) => {
@@ -119,12 +108,10 @@
     void leave(url, destination);
   });
 
-  document.addEventListener("seatrelist:view-change", async (event) => {
-    if (reducedMotion.matches || (loader.dataset.phase && loader.dataset.phase !== "tab")) return;
-    const alreadyShowing = loader.dataset.phase === "tab";
-    show("tab", `Opening ${event.detail}…`);
-    if (alreadyShowing) return;
-    await animationFinished(loader);
+  document.addEventListener("seatrelist:view-change", async () => {
+    if (reducedMotion.matches || loader.dataset.phase) return;
+    show("tab");
+    await animationFinished();
     if (loader.dataset.phase === "tab") reset();
   });
 
