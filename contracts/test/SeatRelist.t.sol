@@ -74,6 +74,108 @@ contract SeatRelistTest is Test {
         relay.acceptOffer(ticket, 2);
     }
 
+    function testImportSharesCapacityAndSupportsResaleAndCheckIn() public {
+        SeatRelist.ImportedTicket[] memory rows = new SeatRelist.ImportedTicket[](2);
+        rows[0] = SeatRelist.ImportedTicket(alice, 1);
+        rows[1] = SeatRelist.ImportedTicket(bob, 2);
+        vm.prank(organizer);
+        relay.importTickets(rows);
+        assertEq(relay.getTier(1).sold, 1);
+        assertEq(relay.getTier(2).sold, 1);
+        assertEq(relay.getTicket(2).holder, bob);
+        assertEq(token.balanceOf(treasury), 0);
+        assertEq(relay.refundableAmount(), 5_000_000);
+
+        vm.prank(organizer);
+        vm.expectRevert(SeatRelist.ImportAlreadyIssued.selector);
+        relay.importTickets(rows);
+        vm.prank(carol);
+        vm.expectRevert(SeatRelist.SoldOut.selector);
+        relay.buyPrimary(1, keccak256("sold out"));
+
+        vm.prank(alice);
+        relay.listForResale(1);
+        _reserve(1, 1, 0, carol, START + 15);
+        vm.startPrank(carol);
+        token.approve(address(relay), PRICE);
+        relay.acceptOffer(1, 1);
+        vm.stopPrank();
+
+        vm.warp(GATE_OPEN);
+        uint64 deadline = GATE_OPEN + 10;
+        bytes memory signature = _permit(relay, 1, 2, carol, gate, 1, deadline, carolKey);
+        vm.prank(gate);
+        relay.checkIn(1, 2, carol, 1, deadline, signature);
+        assertTrue(relay.getTicket(1).checkedIn);
+    }
+
+    function testImportFailsAtomicallyWhenPaidSalesFillCategory() public {
+        _buy(alice, 1, keccak256("paid"));
+        SeatRelist.ImportedTicket[] memory rows = new SeatRelist.ImportedTicket[](2);
+        rows[0] = SeatRelist.ImportedTicket(bob, 2);
+        rows[1] = SeatRelist.ImportedTicket(carol, 1);
+        vm.prank(organizer);
+        vm.expectRevert(SeatRelist.SoldOut.selector);
+        relay.importTickets(rows);
+        assertEq(relay.getTier(2).sold, 0);
+        assertEq(relay.refundableAmount(), PRICE);
+        assertEq(relay.nextTicketId(), 2);
+        assertFalse(relay.importIssued(keccak256(abi.encode(rows))));
+    }
+
+    function testImportRequiresOrganizerAndValidRowsWhileSalesAreOpen() public {
+        SeatRelist.ImportedTicket[] memory rows = new SeatRelist.ImportedTicket[](1);
+        rows[0] = SeatRelist.ImportedTicket(alice, 1);
+        vm.prank(queue);
+        vm.expectRevert(SeatRelist.Unauthorized.selector);
+        relay.importTickets(rows);
+        vm.startPrank(organizer);
+        vm.expectRevert(SeatRelist.InvalidImportSize.selector);
+        relay.importTickets(new SeatRelist.ImportedTicket[](0));
+        vm.expectRevert(SeatRelist.InvalidImportSize.selector);
+        relay.importTickets(new SeatRelist.ImportedTicket[](51));
+        rows[0].holder = address(0);
+        vm.expectRevert(SeatRelist.InvalidAddress.selector);
+        relay.importTickets(rows);
+        rows[0].holder = treasury;
+        vm.expectRevert(SeatRelist.InvalidAddress.selector);
+        relay.importTickets(rows);
+        rows[0] = SeatRelist.ImportedTicket(alice, 3);
+        vm.expectRevert(SeatRelist.InvalidTier.selector);
+        relay.importTickets(rows);
+        rows[0].tierId = 1;
+        vm.warp(SALE_CLOSE);
+        vm.expectRevert(SeatRelist.PrimarySaleClosed.selector);
+        relay.importTickets(rows);
+        vm.stopPrank();
+    }
+
+    function testCancellationFundsImportedFaceValueForCurrentHolder() public {
+        SeatRelist.ImportedTicket[] memory rows = new SeatRelist.ImportedTicket[](1);
+        rows[0] = SeatRelist.ImportedTicket(alice, 1);
+        vm.prank(organizer);
+        relay.importTickets(rows);
+        vm.prank(organizer);
+        vm.expectRevert();
+        relay.cancelEvent();
+        assertFalse(relay.cancelled());
+        token.mint(treasury, PRICE);
+        vm.prank(treasury);
+        token.approve(address(relay), PRICE);
+        vm.startPrank(organizer);
+        relay.cancelEvent();
+        vm.expectRevert(SeatRelist.EventIsCancelled.selector);
+        relay.importTickets(rows);
+        vm.stopPrank();
+        vm.startPrank(alice);
+        relay.claimRefund(1);
+        vm.expectRevert(SeatRelist.RefundUnavailable.selector);
+        relay.claimRefund(1);
+        vm.stopPrank();
+        assertEq(token.balanceOf(alice), 100e6 + PRICE);
+        assertEq(relay.refundableAmount(), 0);
+    }
+
     function testRevertedFundingLeavesOwnershipAndOfferIntact() public {
         uint256 ticket = _listedGeneral();
         _reserve(ticket, 1, 0, carol, START + 15);

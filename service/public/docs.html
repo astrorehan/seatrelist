@@ -23,9 +23,9 @@
     <!-- 1. Hero & Interactive Settlement Flow Explorer -->
     <section class="docs-hero" aria-labelledby="docs-title">
       <p class="docs-kicker">/ SeatRelist · the docs</p>
-      <h1 class="docs-display" id="docs-title" tabindex="-1">Face-value resale, settled on chain.</h1>
+      <h1 class="docs-display" id="docs-title" tabindex="-1">Ticketing with fair resale built in.</h1>
       <div class="docs-hero-bar">
-        <p class="docs-lead">Pick a buyer flow and ticket state. The diagram traces who signs, who pays gas, which contract call runs, and what happens if an offer expires.</p>
+        <p class="docs-lead">Issue tickets for your event, route face-value resale through your waitlist, and verify the current holder at the gate. Pick a flow below to see who signs, who pays gas, and what the contract checks.</p>
         <a class="docs-quicklink" href="/app?demo=standby#receipts">New here? Replay the 2 tUSD8 receipt <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-right"></use></svg></a>
       </div>
 
@@ -128,8 +128,7 @@
           <div class="contents-links">
             <a href="#doc-quickstart">Quickstart</a><span class="contents-sep">·</span>
             <a href="#doc-desk-views">Desk screens</a><span class="contents-sep">·</span>
-            <a href="#doc-standby">Standby auto-buy</a><span class="contents-sep">·</span>
-            <a href="#doc-fan-market">Fan marketplace</a>
+            <a href="#doc-standby">Standby auto-buy</a>
           </div>
         </li>
         <li class="contents-part">
@@ -186,6 +185,7 @@
           </a>
           <div class="contents-links">
             <a href="#doc-pilot-setup">Configure event</a><span class="contents-sep">·</span>
+            <a href="#doc-ticket-migration">Replace sold tickets</a><span class="contents-sep">·</span>
             <a href="#doc-door-ops">At the door</a><span class="contents-sep">·</span>
             <a href="#doc-worker-cli">Worker recovery</a><span class="contents-sep">·</span>
             <a href="#doc-cancellation">Cancellation &amp; CSV</a>
@@ -500,7 +500,6 @@
               <a class="reader-link" href="#doc-quickstart">Quickstart</a>
               <a class="reader-link" href="#doc-desk-views">Ticket desk screens</a>
               <a class="reader-link" href="#doc-standby">Standby auto-buy</a>
-              <a class="reader-link" href="#doc-fan-market">Fan marketplace</a>
             </div>
             <div class="reader-group">
               <span class="reader-group-label">02 · Architecture</span>
@@ -529,6 +528,7 @@
             <div class="reader-group">
               <span class="reader-group-label">05 · Pilot Ops</span>
               <a class="reader-link" href="#doc-pilot-setup">Configure event</a>
+              <a class="reader-link" href="#doc-ticket-migration">Replace sold tickets</a>
               <a class="reader-link" href="#doc-door-ops">At the door</a>
               <a class="reader-link" href="#doc-worker-cli">Worker recovery</a>
               <a class="reader-link" href="#doc-cancellation">Cancellation &amp; CSV</a>
@@ -570,27 +570,22 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
             <section class="doc-sub" id="doc-desk-views">
               <h3>Ticket desk screens</h3>
               <ul>
-                <li><strong>Find events</strong> — Searches official organizer links and Aevum testnet practice events by year, artist, team, or venue.</li>
+                <li><strong>Find events</strong> — Searches SeatRelist events by date, artist, team, or venue. Each listing opens the testnet ticket desk.</li>
                 <li><strong>Tickets</strong> — Displays category capacity, wallet balances, waitlist progress, countdown timers, and optional browser push opt-in.</li>
                 <li><strong>My tickets</strong> — Shows confirmed ownership and history for the active wallet. Checkout stores its purchase ID and tx hashes locally so <strong>Resume</strong> recovers reloads or dropped networks.</li>
                 <li><strong>Gate</strong> — Lets a current holder sign an EIP-712 QR permit for a specific enabled gate; staff can scan via camera, upload a QR image, or paste the signed JSON.</li>
                 <li><strong>Receipts</strong> — Independently verifies tUSD8 transfers, payouts, reservations, and check-ins directly against on-chain logs.</li>
-                <li><strong>Organizer</strong> — Deploys and registers version 3 events, updates metadata and gate epochs, imports invited wallets, inspects worker health, funds cancellations, and exports CSV reconciliation.</li>
+                <li><strong>Organizer</strong> — Deploys and registers version 4 events, updates metadata and gate epochs, imports invited wallets, inspects worker health, funds cancellations, and exports CSV reconciliation.</li>
               </ul>
             </section>
 
             <section class="doc-sub" id="doc-standby">
               <h3>One-ticket standby auto-buy (Version 3)</h3>
-              <p>On a sold-out version 3 category with an active worker, join the waitlist and select <strong>Allow auto-buy for one ticket</strong>. Your wallet signs a single EIP-3009 authorization bound to the exact face value and deadline.</p>
+              <p>On a sold-out version 3 or later category with an active worker, join the waitlist and select <strong>Allow auto-buy for one ticket</strong>. Your wallet signs a single EIP-3009 authorization bound to the exact face value and deadline.</p>
               <div class="doc-callout">
                 <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#shield"></use></svg>
                 <span>If the authorization expires, is revoked, or lacks balance when your turn arrives, the worker falls back to an ordinary manual reservation for your wallet instead of charging anything.</span>
               </div>
-            </section>
-
-            <section class="doc-sub" id="doc-fan-market">
-              <h3>Independent fan marketplace</h3>
-              <p>The <a href="/market">Fan Marketplace</a> at <code>/market</code> handles external issuer ticket transfers (such as Ticketmaster US resale links or direct issuer account transfers with redacted purchase receipts). Sellers and buyers coordinate confirmations directly via private local access codes without on-chain escrow.</p>
             </section>
           </article>
 
@@ -658,6 +653,7 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
                     <tr><td><code>acceptOffer(ticketId, offerId)</code></td><td>Reserved buyer pays exact face price directly to seller, increments ownership version, emits <code>TicketResold</code>. Failed transfer reverts both.</td></tr>
                     <tr><td><code>acceptOfferWithAuthorization</code></td><td>Version 2 gas-sponsored resale using an EIP-3009 nonce bound to chain, event, ticket, listing, offer, buyer, seller, and amount.</td></tr>
                     <tr><td><code>reserveStandbyOffer</code></td><td>Version 3 atomic standby fill. Worker attaches the buyer’s scoped EIP-3009 authorization, pays seller, and transfers the ticket in one tx.</td></tr>
+                    <tr><td><code>importTickets</code></td><td>Version 4 organizer issuance before primary sales close. Replacements count toward capacity and cancellation refunds. The organizer must void the original tickets with their issuer.</td></tr>
                     <tr><td><code>checkIn(...)</code></td><td>Enabled gate submits holder’s EIP-712 permit during admission window. Checks holder, version, gate epoch, deadline, and single use.</td></tr>
                     <tr><td><code>cancelEvent() / claimRefund()</code></td><td>Version 2+ pre-check-in cancellation. Treasury funds 100% of outstanding tickets upfront; current holders claim original face value once.</td></tr>
                   </tbody>
@@ -699,7 +695,7 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
                     <tr><th>Route</th><th>Purpose</th></tr>
                   </thead>
                   <tbody>
-                    <tr><td><span class="http-method">GET</span><code>/events</code></td><td>Chain config, event registry, contract versions, official listings, relayer availability, and VAPID push key.</td></tr>
+                    <tr><td><span class="http-method">GET</span><code>/events</code></td><td>Chain config, event registry, contract versions, relayer availability, and VAPID push key.</td></tr>
                     <tr><td><span class="http-method">GET</span><code>/health</code></td><td>Worker mode, indexed block cursor, last sync timestamp, pending reservation hash, and latest diagnostic issue.</td></tr>
                     <tr><td><span class="http-method">GET</span><code>/transactions/{hash}</code></td><td>Pending, successful, or reverted transaction state and confirmation count.</td></tr>
                     <tr><td><span class="http-method">GET</span><code>/events/{addr}/tiers/{id}</code></td><td>Price in base units, sold, capacity, sale/resale/gate windows, chain time, and worker readiness.</td></tr>
@@ -738,7 +734,6 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
                     <tr><td><code>search_testnet_events</code></td><td>Finds registered v3 categories with live on-chain price, token, observation block, and <code>waitlist_open</code> status.</td></tr>
                     <tr><td><code>join_waitlist</code></td><td>Enrolls a SIWE-authenticated buyer for free within <code>maxPrice</code>; anonymous clients receive a sign-in review link.</td></tr>
                     <tr><td><code>prepare_standby_authorization</code></td><td>Builds an unsigned EIP-3009 standby draft capped at <code>min(chainTime + 3600, resaleClose)</code> plus a same-origin <code>reviewUrl</code> for human wallet signing.</td></tr>
-                    <tr><td><code>search_tickets</code></td><td>Anonymous search over open fan marketplace listings by event, venue, category, currency, <code>maxPrice</code>, and ISO date bounds.</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -875,6 +870,13 @@ pnpm cli receipt 0x8f21B4E677Ed0d48d086750117e21930964bca04 0x71e1eca6dec4201239
               </ol>
             </section>
 
+            <section class="doc-sub" id="doc-ticket-migration">
+              <h3>Replace tickets sold elsewhere</h3>
+              <p>Create a version 4 event with the matching categories, face values, and capacity. Verify the holders’ wallets. Before issuing replacements, void the original tickets with Loket, Ticketmaster, or the original issuer. SeatRelist cannot verify or void external tickets. Use the SeatRelist ticket list at the gate.</p>
+              <p>Before primary sales close, open <strong>Organizer → Replace previously sold tickets</strong> and paste up to 50 <code>wallet,category</code> rows at a time. Use a category name or number such as <code>#1</code>. Confirm each batch. Holders open <strong>My tickets</strong> to see their replacements and use standard resale and check-in.</p>
+              <p>Each replacement consumes one category seat without collecting payment. The treasury must cover its category face value if the event is cancelled.</p>
+            </section>
+
             <section class="doc-sub" id="doc-door-ops">
               <h3>At the door</h3>
               <ul>
@@ -922,7 +924,6 @@ pnpm cli gate-role &lt;event-address&gt; &lt;gate-wallet&gt; disable</code></pre
     <nav class="footer-nav" aria-label="More">
       <a href="/">SeatRelist home</a>
       <a href="/app#discover">Ticket desk</a>
-      <a href="/market">Marketplace</a>
       <a href="https://explorer-test.qday.info/">Aevum Explorer <span aria-hidden="true">↗</span></a>
     </nav>
     <a class="text-label" href="https://qday.io/builder-challenge">Built for Aevum Builder Challenge #1</a>

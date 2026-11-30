@@ -124,41 +124,22 @@ async function verifyPageLayout(browser, origin) {
     assert.equal(await walletAnswer.isVisible(), false);
 
     await page.getByRole("button", { name: "Switch to dark theme" }).click();
-    const product = page.getByRole("navigation", { name: "Product" });
-    await product.getByRole("link", { name: "Sell your ticket", exact: true }).click();
-    await page.getByRole("heading", { name: "Sell your ticket", exact: true }).waitFor();
-    await page.getByLabel("Event name", { exact: true }).waitFor();
-    await page.goBack();
-    const official = page.getByRole("region", { name: "Official event listings" });
     const demos = page.getByRole("region", { name: "Upcoming testnet events" });
     await page.getByRole("navigation", { name: "Product" }).getByRole("link", { name: "Browse testnet events" }).click();
     await demos.waitFor();
-    assert.equal(new URL(page.url()).searchParams.get("listing"), "demo");
-    assert.equal(await official.count(), 0);
-    await page.goBack();
-    await page.getByRole("link", { name: /^Visit organizer ticket sites/ }).click();
     assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
-    assert.equal(new URL(page.url()).searchParams.get("listing"), "official");
-    await official.waitFor();
-    assert.equal(await demos.count(), 0);
     assert.equal(await page.locator("#wallet").isVisible(), false);
-    const rock = official.getByRole("link", { name: /Rock am Ring.*Open official ticket page/ });
-    assert.equal(await rock.getAttribute("href"), "https://www.rock-am-ring.com/en/tickets");
-    assert.match(await official.getByRole("link", { name: /FIFA Women.*View official event information/ }).getAttribute("href"), /^https:\/\/inside\.fifa\.com\//);
-
     const search = page.getByRole("searchbox", { name: "Search events" });
     await search.fill("missing event");
     await watchText(page, "#event-count", "No matching events");
     await page.getByRole("button", { name: "Clear search" }).click();
     assert.equal(await search.inputValue(), "");
     assert.equal(await search.evaluate((input) => document.activeElement === input), true);
-    const demoFilter = page.getByRole("radio", { name: "Testnet events" });
-    await demoFilter.press("Space");
-    await demos.waitFor();
-    assert.equal(await official.count(), 0);
-    assert.equal(new URL(page.url()).searchParams.get("listing"), "demo");
     const demoLink = demos.locator(".event-result").first();
     assert.match(await demoLink.innerText(), /View tickets/);
+    for (const link of await demos.locator(".event-result").all()) {
+      assert.match(await link.getAttribute("href"), /^\/app\?event=0x[0-9a-fA-F]{40}#tickets$/);
+    }
     const title = await demoLink.locator("strong").innerText();
     await demoLink.click();
     await page.getByRole("heading", { name: title, exact: true, level: 1 }).waitFor();
@@ -613,7 +594,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await msg(page, `${name} is registered.`);
       const newEvent = events.at(-1);
       assert.equal(newEvent.name, name);
-      assert.equal(newEvent.version, 3);
+      assert.equal(newEvent.version, 4);
       assert.equal(store.registeredEvents().at(-1).address, newEvent.address);
       await until(async () => store.cursor(newEvent.address), "Event did not index");
       return newEvent;
@@ -721,6 +702,15 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     delayed = false;
     await resume.click();
     await msg(sellerUI.page, "Ticket #1 purchased.");
+    await admin.page.getByLabel("Ticket holders", { exact: true }).fill(`wallet,category\n${first.address},Supporter`);
+    await admin.page.getByLabel("I have voided the original tickets with their issuer.").check();
+    await admin.page.getByRole("button", { name: "Issue replacement tickets" }).click();
+    await msg(admin.page, "Replacement tickets confirmed.");
+    await firstUI.page.goto(app(event, "my-tickets"));
+    const connectHolder = firstUI.page.getByRole("button", { name: "Connect wallet", exact: true });
+    if (await connectHolder.isVisible()) await connectHolder.click();
+    await watchText(firstUI.page, "#owned-tickets", "Ticket #2");
+    await firstUI.page.goto(app(event));
     assert.equal(await sellerUI.page.locator("#event").inputValue(), event.address);
     assert.equal(new URL(sellerUI.page.url()).searchParams.get("event"), event.address);
     assert.equal(new URL(sellerUI.page.url()).searchParams.get("tier"), "1");
@@ -745,13 +735,10 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       assert.equal(await sellerUI.page.locator("#checkout-progress").textContent(), "");
       assert.equal(await sellerUI.page.locator("#checkout-tickets").isVisible(), false);
       await sellerUI.switchAccount(seller);
-      await sellerUI.page.goto(origin);
-      await sellerUI.page.getByRole("navigation", { name: "Product" }).getByRole("link", { name: "Sell your ticket", exact: true }).click();
-      await sellerUI.page.getByRole("link", { name: "Manage a SeatRelist testnet ticket" }).click();
-      await sellerUI.page.getByLabel("Event", { exact: true }).selectOption(event.address);
+      await navigateProduct(sellerUI.page, "My tickets");
       await watchText(sellerUI.page, "#owned-tickets", "Held in this wallet");
     }
-    await watchText(sellerUI.page, "#owned-tickets", "Your ticket stays in this wallet until someone buys it.");
+    await watchText(sellerUI.page, "#owned-tickets", "Your ticket stays in this wallet until a buyer on the waitlist purchases it.");
     await sellerUI.page.getByRole("button", { name: "List for resale at 1.00 tUSD8" }).click();
     await msg(sellerUI.page, "Ticket #1 listed");
     await watchText(sellerUI.page, "#owned-tickets", "Listed · Waiting for a buyer");
@@ -909,20 +896,9 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       const standbyEvent = await createEvent("Night Garden Sessions", 240);
       const visitor = await browser.newPage();
       await visitor.clock.setFixedTime(new Date("2026-11-30T12:00:00Z"));
-      await visitor.goto(origin + "/app?listing=official");
+      await visitor.goto(origin + "/app#discover");
       const search = visitor.getByRole("searchbox", { name: "Search events" });
       const match = visitor.locator("#event-results .event-result");
-      await search.fill("2027");
-      await match.filter({ hasText: "Rock am Ring" }).waitFor();
-      assert.equal(await match.count(), 3);
-      for (const listing of await match.all()) {
-        assert.match(await listing.getAttribute("href"), /^https:\/\//);
-        await listing.getByRole("img").evaluate((image) => image.decode());
-      }
-      await search.fill("women's maracana");
-      await watchText(visitor, "#event-results", "Brazil’s opening group match");
-      assert.equal(await match.count(), 1);
-      await visitor.getByRole("radio", { name: "All events" }).press("Space");
       await search.fill("  CUP   harbor  ");
       await match.filter({ hasText: "Harbor Cup" }).waitFor();
       assert.equal(await match.count(), 1);

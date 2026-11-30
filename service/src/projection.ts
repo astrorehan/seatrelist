@@ -58,13 +58,13 @@ export class Projection {
     const args = log.args;
     if (!("ticketId" in args)) return;
     const ticketId = uint(args.ticketId).toString();
-    if (log.name === "PrimaryPurchased") {
+    if (log.name === "PrimaryPurchased" || log.name === "TicketImported") {
       this.tiers.set(ticketId, uint(args.tierId).toString());
       return;
     }
 
     const tier = this.tiers.get(ticketId);
-    if (!tier) throw new Error(`Missing primary purchase for ticket ${ticketId}`);
+    if (!tier) throw new Error(`Missing issuance for ticket ${ticketId}`);
     if (log.name === "TicketListed") {
       this.listings.set(ticketId, { ticketId, tier, holder: address(args.holder), listingId: uint(args.listingId).toString() });
     } else if (log.name === "OfferReserved") {

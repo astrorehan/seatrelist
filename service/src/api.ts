@@ -6,14 +6,11 @@ import {
   encodeFunctionData, erc20Abi, formatEther, isHash, isHex, verifyTypedData, zeroAddress, type Address,
 } from "viem";
 import { Auth } from "./auth.js";
-import { officialListings } from "./calendar.js";
-import { MarketError } from "./market.js";
-import { isMarketPagePath, serveMarketPage } from "./market-pages.js";
 import { renderAppPage, renderDocsPage } from "./product-header.js";
 import { serveMcp } from "./mcp.js";
 import { AEVUM_CHAIN_ID, AEVUM_RPC, address, contract, eventDetails, eventState, json, sameAddress, uint, type ChainClient, type Deployment } from "./chain.js";
 import { seatRelistAbi } from "./generated/seatRelist.js";
-import { eventRoles, gatesFor, importRows, verifiedEvent } from "./organizer.js";
+import { eventRoles, gatesFor, importRows, ticketImportRows, verifiedEvent } from "./organizer.js";
 import { Projection, type QueueStatus } from "./projection.js";
 import { pushSubscription, type Push } from "./push.js";
 import { tokenAuthorization, type Relay } from "./relay.js";
@@ -37,8 +34,10 @@ const contractErrors: Record<string, string> = {
   ActiveOfferExists: "This listing has an active offer",
   OfferUnavailable: "The offer is expired or already used",
   Unauthorized: "The connected wallet cannot perform this action",
-  SoldOut: "This ticket category is sold out",
+  SoldOut: "A ticket category has insufficient remaining capacity",
   PrimarySaleClosed: "Primary sale is closed",
+  InvalidImportSize: "Provide 1 to 50 tickets per batch",
+  ImportAlreadyIssued: "This batch of replacement tickets has already been issued",
   ResaleClosed: "Resale is closed",
   EventIsCancelled: "This event was cancelled",
   CancellationClosed: "Cancellation closed when check-in opened",
@@ -59,8 +58,6 @@ const staticFiles = new Map<string, [string, string]>([
   ["/docs/", ["docs.html", html]],
   ["/docs.css", ["docs.css", css]],
   ["/docs.js", ["docs.js", script]],
-  ["/market.js", ["market.js", script]],
-  ["/market.css", ["market.css", css]],
   ["/styles.css", ["styles.css", css]],
   ["/landing.css", ["landing.css", css]],
   ["/landing.js", ["landing.js", script]],
@@ -86,12 +83,6 @@ const staticFiles = new Map<string, [string, string]>([
   ["/assets/agent-field.webp", ["assets/agent-field.webp", "image/webp"]],
   ["/assets/agent-icons.svg", ["assets/agent-icons.svg", svg]],
   ["/assets/hermes-agent.png", ["assets/hermes-agent.png", "image/png"]],
-  ["/assets/world-cup.webp", ["assets/world-cup.webp", "image/webp"]],
-  ["/assets/rock-am-ring.webp", ["assets/rock-am-ring.webp", "image/webp"]],
-  ["/assets/glastonbury.webp", ["assets/glastonbury.webp", "image/webp"]],
-  ["/assets/maracana.webp", ["assets/maracana.webp", "image/webp"]],
-  ["/assets/java-jazz.webp", ["assets/java-jazz.webp", "image/webp"]],
-  ["/assets/synchronize.webp", ["assets/synchronize.webp", "image/webp"]],
   ["/assets/flow-field.webp", ["assets/flow-field.webp", "image/webp"]],
   ["/assets/gate-rays.webp", ["assets/gate-rays.webp", "image/webp"]],
   ["/assets/qday.svg", ["assets/qday.svg", svg]],
@@ -149,7 +140,7 @@ async function queueResponse(
   client: ChainClient, store: Store, event: Deployment, tierId: bigint, buyer: Address,
   status: QueueStatus, state: Awaited<ReturnType<typeof eventState>>,
 ) {
-  if (event.version !== 3 || !status.entryId || !["waiting", "assigning", "reserved", "restricted"].includes(status.state)) return status;
+  if ((event.version ?? 1) < 3 || !status.entryId || !["waiting", "assigning", "reserved", "restricted"].includes(status.state)) return status;
   const order = store.standbyOrder(status.entryId);
   if (!order) return status;
   const { signature: _, ...terms } = order;
@@ -268,6 +259,20 @@ async function prepare(client: ChainClient, event: Deployment, input: Record<str
     const args = [getUint(input.ticketId)] as const;
     await client.simulateContract({ ...target, account: buyer, functionName: "claimRefund", args });
     requests.push({ to: event.address, label: "Claim refund", data: encodeFunctionData({ abi: seatRelistAbi, functionName: "claimRefund", args }) });
+  } else if (input.action === "import-tickets") {
+    requireVersion(event, 4);
+    const rows = validated(() => ticketImportRows(input.csv, event.categories));
+    const { organizer, treasury } = await eventRoles(client, event);
+    if (!sameAddress(buyer, organizer)) throw new HttpError(403, "Connect the organizer wallet");
+    if (rows.some(({ holder }) => sameAddress(holder, treasury))) {
+      throw new HttpError(400, "The treasury wallet cannot receive a replacement ticket");
+    }
+    const args = [rows] as const;
+    await client.simulateContract({ ...target, account: buyer, functionName: "importTickets", args });
+    requests.push({
+      to: event.address, label: "Issue replacement tickets",
+      data: encodeFunctionData({ abi: seatRelistAbi, functionName: "importTickets", args }),
+    });
   } else if (input.action === "gate-role" || input.action === "queue-operator") {
     let data: `0x${string}`;
     const wallet = getBuyer(input.roleWallet);
@@ -306,7 +311,6 @@ interface Services {
   relay?: Relay;
   push?: Push;
   confirmations?: number;
-  marketTemplate?: string;
   legacyOrigin?: URL;
   wakeEvent?(event: Deployment): Promise<void>;
 }
@@ -441,15 +445,12 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
     try {
       const url = new URL(request.url ?? "/", origin);
       const { pathname } = url;
-      if (pathname === "/mcp") return await serveMcp(request, response, store.market, authOrigin, {
+      if (pathname === "/mcp") return await serveMcp(request, response, authOrigin, {
         client, deployments, joinWaitlist, prepareStandby, wakeEvent: services.wakeEvent,
         buyer: () => request.headers.authorization ? walletSession(request) : null,
         workerState: (event, operator) => services.worker?.availability(event, operator) ?? "disabled",
       });
       if (request.method === "OPTIONS" && sameOrigin) { response.writeHead(204).end(); return; }
-      if (isMarketPagePath(pathname) && (request.method === "GET" || request.method === "HEAD")) {
-        return await serveMarketPage(request.method, response, url, origin, store.market, services.marketTemplate);
-      }
       const asset = staticFiles.get(pathname);
       if (asset && (request.method === "GET" || request.method === "HEAD")) {
         const [file, type] = asset;
@@ -484,13 +485,6 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         response.end(request.method === "HEAD" ? undefined : body);
         return;
       }
-      if (pathname.startsWith("/market-api/")) {
-        if (request.method === "POST" && request.headers["content-type"]?.split(";")[0] !== "application/json") {
-          throw new HttpError(415, "Send the listing as JSON.");
-        }
-        const input = request.method === "POST" ? await readBody(request, pathname === "/market-api/listings" ? 540_000 : 8192) : {};
-        return send(response, store.market.handle(request.method ?? "", url, request.headers.authorization, input));
-      }
       if (request.method === "GET" && pathname === "/events") {
         const chain = client.chain;
         return send(response, {
@@ -502,7 +496,6 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
             ...event, details: publicDetails(event),
             relay: Boolean(services.relay && (event.version ?? 1) >= 2),
           })),
-          officialListings,
           confirmations: services.confirmations ?? 2, pushKey: services.push?.publicKey,
           workerAddress: services.worker?.signer,
         });
@@ -699,7 +692,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         return send(response, await inspectReceipt(client, event, id));
       }
       if (request.method === "POST" && section === "prepare" && !id) {
-        return send(response, await prepare(client, event, await readBody(request)));
+        return send(response, await prepare(client, event, await readBody(request, 16_384)));
       }
       if (request.method === "POST" && section === "check-in-permit" && !id) {
         const input = await readBody(request);
@@ -756,7 +749,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       return send(response, await queueResponse(client, store, event, tierId, buyer,
         new Projection(store, event).status(tier, buyer, closed), state));
     } catch (error) {
-      if (error instanceof HttpError || error instanceof MarketError) return send(response, { error: error.message }, error.status);
+      if (error instanceof HttpError) return send(response, { error: error.message }, error.status);
       if (error instanceof BaseError) {
         const revert = error.walk((cause) => cause instanceof ContractFunctionRevertedError);
         if (revert instanceof ContractFunctionRevertedError && revert.data?.errorName) {

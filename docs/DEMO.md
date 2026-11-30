@@ -23,7 +23,7 @@ The 2:39 screen recording follows a real MCP client, the SeatRelist desk, and a 
 
 The local event is **Night Garden Sessions**, a fictional rehearsal fixture.
 
-Run `pnpm test:browser` after the Foundry build and Playwright Chromium setup. The final local scenario creates a version 3 event and an MCP client joins the General queue on behalf of a signed-in attendee for **1 tUSD8**. The attendee revokes an initial authorization, enables a new one with zero native gas, and takes their browser offline. The existing holder then lists the only seat. The worker pays the seller, the queue reports the purchase hash, and the attendee finds ticket **1** in **My tickets** after reconnecting. [Browser rehearsal](../service/test/browser.mjs)
+Run `pnpm test:browser` after the Foundry build and Playwright Chromium setup. The final local scenario creates a version 4 event and an MCP client joins the General queue on behalf of a signed-in attendee for **1 tUSD8**. The attendee revokes an initial authorization, enables a new one with zero native gas, and takes their browser offline. The existing holder then lists the only seat. The worker pays the seller, the queue reports the purchase hash, and the attendee finds ticket **1** in **My tickets** after reconnecting. [Browser rehearsal](../service/test/browser.mjs)
 
 Run `pnpm test` to see the worker give an unfunded buyer a manual offer and recover a later standby settlement after a restart. Run `forge test --fork-url aevum --match-test testOfficialTokenStandbyWithoutAllowance` to exercise a standby payment against the official tUSD8 contract on a local fork.
 
@@ -73,7 +73,7 @@ Use the Docker command in the README and choose **See the 2 tUSD8 receipt** on t
 
 ## Other discovery examples
 
-The public directory links real events to their organizers’ sites. Harbor Cup, Lantern Jazz Night and Night Garden Sessions use fictional testnet inventory. A separate fan marketplace supports external issuer transfers. [Fan marketplace](https://www.seatrelist.xyz/market)
+Find events opens registered SeatRelist ticket desks. Harbor Cup, Lantern Jazz Night and Night Garden Sessions use fictional inventory and test tokens.
 
 ## Rebuild the walkthrough video
 

@@ -1,6 +1,5 @@
 const primaryLinks = [
   ["discover", "Find events", "#discover", "search"],
-  ["browse", "Marketplace", "/market", "ticket"],
   ["my-tickets", "My tickets", "#my-tickets", "wallet"],
   ["receipts", "Receipts", "#receipts", "receipt"],
   ["docs", "Docs", "/docs", "book"],
@@ -11,26 +10,18 @@ const eventLinks = [
   ["organizer", "Organizer", "#organizer", "sliders"],
 ] as const;
 
-const marketLinks = [
-  ["sell", "Sell your ticket", "/market?view=sell", "coins"],
-  ["activity", "My activity", "/market?view=activity", "clock"],
-] as const;
-
 function icon(name: string, extraClass = "") {
   const classes = extraClass ? `icon ${extraClass}` : "icon";
   return `<svg class="${classes}" aria-hidden="true"><use href="/assets/icons.svg?v=3#${name}"></use></svg>`;
 }
 
-export function productHeader(surface: "app" | "market" | "docs", view: string) {
-  const nestedListing = view === "detail" || view === "event";
+export function productHeader(surface: "app" | "docs", view: string) {
   function links(items: readonly (readonly [string, string, string, string])[]) {
     return items.map(([id, label, path, symbol]) => {
       const deskLink = path.startsWith("#");
       const href = deskLink && surface !== "app" ? "/app" + path : path;
       const route = deskLink && surface === "app" ? ` data-view="${id}"` : "";
-      let current = "";
-      if (id === view) current = ' aria-current="page"';
-      if (id === "browse" && nestedListing) current = ' aria-current="location"';
+      const current = id === view ? ' aria-current="page"' : "";
       return `<a class="app-tab" href="${href}"${route}${current}>${icon(symbol)}${label}</a>`;
     }).join("\n");
   }
@@ -50,8 +41,6 @@ export function productHeader(surface: "app" | "market" | "docs", view: string) 
           <div class="mobile-primary-links">${primary}</div>
           <p class="text-label">Event operations</p>
           ${links(eventLinks)}
-          <p class="text-label">Fan resale</p>
-          ${links(marketLinks)}
         </div>
       </nav>
       <div class="app-header-actions">

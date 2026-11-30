@@ -15,7 +15,6 @@ const message = field("message");
 const panels = [...document.querySelectorAll("[data-panel]")];
 const viewLinks = [...document.querySelectorAll("[data-view]")];
 const views = { discover: "Find events", tickets: "Event tickets", gate: "Ticket & check-in", "my-tickets": "My tickets", receipts: "Transaction receipts", organizer: "Organizer" };
-const listingFilter = field("listing-filter");
 const eventSearch = field("event-search");
 const actionElements = [...document.querySelectorAll("[data-action]")];
 const controls = Object.fromEntries(actionElements.map((element) => [
@@ -220,7 +219,7 @@ function updateControls() {
   showWaitlistGuidance({ primary, resale, offersReady, soldOut });
   controls.leave.hidden = !waiting && !(queueEntry?.entryId && ["restricted", "closed"].includes(queueEntry.state));
   const standby = queueEntry?.standby;
-  controls.standby.hidden = !catalog || selectedEvent()?.version !== 3 || !tier ||
+  controls.standby.hidden = !catalog || (selectedEvent()?.version ?? 1) < 3 || !tier ||
     !(waiting || (standby && ["restricted", "reserved"].includes(queueEntry.state)));
   controls.standby.disabled ||= Boolean(revocation) || (!standby && (!resale || !offersReady));
   controls.standby.textContent = standby ? "Turn off auto-buy and keep my place" : "Allow auto-buy for one ticket";
@@ -236,6 +235,14 @@ function updateControls() {
   controls["cancel-event"].disabled ||= admin?.refundFunding?.hasFunds === false ||
     (admin?.refundFunding?.authorized === false && !admin.canFund);
   controls["remove-wallet"].disabled ||= !field("invited-wallet").value;
+  const supportsImport = (selectedEvent()?.version ?? 1) >= 4;
+  const canImport = supportsImport && admin?.canManage && !admin.state.cancelled &&
+    Number(admin.state.time) < Number(admin.state.saleClose);
+  controls["import-tickets"].closest("form").hidden = !canImport;
+  controls["import-tickets"].disabled ||= !canImport;
+  field("ticket-import-status").textContent = !supportsImport ? "Available on version 4 events."
+    : canImport ? "Issue SeatRelist tickets to holders who paid through another issuer."
+      : "Ticket imports close when primary sales end or the event is cancelled.";
   field("offline-status").hidden = navigator.onLine || view === "gate";
   showActionContext();
 }
@@ -342,39 +349,6 @@ function searchText(value) {
   return value.normalize("NFKD").replace(/\p{M}/gu, "").replace(/['’]/g, "").toLowerCase();
 }
 
-const eventPhotos = new Map([
-  ["rock-am-ring", {
-    alt: "The festival grounds at Rock am Ring in 2017.",
-    credit: "Andreas Lawen, Fotandi · CC BY-SA 4.0",
-    source: "https://commons.wikimedia.org/wiki/File:Festivalgel%C3%A4nde_-_Rock_am_Ring_2017-AL3764.jpg",
-  }],
-  ["glastonbury", {
-    alt: "People gathered on the hill above Glastonbury Festival in 2016.",
-    credit: "Czampal · CC BY-SA 4.0",
-    source: "https://commons.wikimedia.org/wiki/File:Glastonbury_Tribute_(cropped_and_straightened).jpg",
-  }],
-  ["maracana", {
-    alt: "Maracanã stadium in Rio de Janeiro in 2022.",
-    credit: "Arne Müseler · CC BY-SA 3.0 DE",
-    source: "https://commons.wikimedia.org/wiki/File:Maracana_2022.jpg",
-  }],
-  ["world-cup", {
-    alt: "Ecuador and Germany flags on the pitch before their 2026 World Cup match.",
-    credit: "Jrinnyc · CC BY-SA 4.0",
-    source: "https://commons.wikimedia.org/wiki/File:Ecuador_vs_Germany_FIFA_World_Cup_2026_at_New_York-New_Jersey_Stadium.jpg",
-  }],
-  ["java-jazz", {
-    alt: "Hubert Laws playing flute at Java Jazz Festival in 2010.",
-    credit: "Azwari Nugraha · CC BY 2.0",
-    source: "https://commons.wikimedia.org/wiki/File:Hubert_Laws_at_the_Jakarta_International_Java_Jazz_Festival_2010.jpg",
-  }],
-  ["synchronize", {
-    alt: "Barasuara performing under blue stage lights at Synchronize Fest in 2025.",
-    credit: "David Wadie Fisher-Freberg · CC BY-SA 4.0",
-    source: "https://commons.wikimedia.org/wiki/File:Barasuara_at_Synchronize_Fest,_October_2025.jpg",
-  }],
-]);
-
 function sessionDate(details) {
   if (details?.startsAt) return new Intl.DateTimeFormat(undefined, {
     dateStyle: "medium", timeStyle: "long",
@@ -411,21 +385,13 @@ function showDirectoryStatus(text, state) {
   field("event-loading").hidden = state !== "loading";
   field("event-results").setAttribute("aria-busy", String(state === "loading"));
   field("clear-event-search").hidden = state !== "empty" || !eventSearch.value.trim();
-  field("show-all-events").hidden = state !== "empty" || directoryListing() === "all";
-  field("show-all-events").textContent = eventSearch.value.trim() ? "Search all listings" : "Show all listings";
-}
-
-function directoryListing() {
-  return listingFilter.querySelector("input:checked").value;
 }
 
 function writeDirectoryParams(params) {
   const query = eventSearch.value.trim();
-  const listing = directoryListing();
   if (query) params.set("q", query);
   else params.delete("q");
-  if (listing === "all") params.delete("listing");
-  else params.set("listing", listing);
+  params.delete("listing");
 }
 
 function updateDirectory() {
@@ -445,51 +411,45 @@ function sessionStart(event) {
 function renderDirectory() {
   if (!catalog) return;
   const terms = searchText(eventSearch.value).trim().split(/\s+/).filter(Boolean);
-  const listing = directoryListing();
   const now = Date.now();
   const today = new Date(now).setHours(0, 0, 0, 0);
   const deskEvents = catalog.events.filter(event => sessionStart(event) >= (event.details?.startsAt ? now : today))
     .sort((a, b) => sessionStart(a) - sessionStart(b) || eventTitle(a).localeCompare(eventTitle(b)));
   function matches(event) {
-    const text = searchText([eventTitle(event), event.name, event.category ?? event.demoListing?.category, event.details?.venue,
+    const text = searchText([eventTitle(event), event.name, event.demoListing?.category, event.details?.venue,
       event.details?.program, event.details?.description, sessionDate(event.details), event.details?.sessionDate, event.details?.endDate,
       ...(event.details?.admission ?? []).flatMap(({ seating, access }) => [seating, access]), ...(event.categories ?? [])].join(" "));
     return terms.every((term) => text.includes(term));
   }
 
-  const official = listing === "demo" ? [] : (catalog.officialListings ?? []).filter(matches);
-  const demos = listing === "official" ? [] : deskEvents.filter(matches);
-  for (const [id, events] of [["official-event-results", official], ["demo-event-results", demos]]) {
-    const list = field(id);
-    list.closest("section").hidden = !events.length;
-    list.replaceChildren(...events.map(renderEventCard));
-  }
-  const total = official.length + demos.length;
+  const events = deskEvents.filter(matches);
+  const list = field("demo-event-results");
+  list.closest("section").hidden = !events.length;
+  list.replaceChildren(...events.map(renderEventCard));
+  const total = events.length;
   if (total) showDirectoryStatus(`${total} ${total === 1 ? "result" : "results"}`, "results");
-  else showDirectoryStatus(terms.length ? "No matching events in this view." : "There are no listings in this view.", "empty");
+  else showDirectoryStatus(terms.length ? "No matching events." : "No upcoming events.", "empty");
 }
 
-function renderEventCard(event, index) {
+function renderEventCard(event) {
   const item = document.createElement("li");
   const link = document.createElement("a");
   link.className = "event-result";
-  if (event.officialUrl) link.href = event.officialUrl;
-  else {
-    const params = new URLSearchParams({ event: event.address });
-    writeDirectoryParams(params);
-    link.href = `/app?${params}#tickets`;
-  }
+  const params = new URLSearchParams({ event: event.address });
+  writeDirectoryParams(params);
+  link.href = `/app?${params}#tickets`;
 
   const visual = document.createElement("span");
-  visual.className = "event-visual";
+  visual.className = "event-visual event-visual-fallback";
+  visual.append(icon("ticket"));
   const copy = document.createElement("span");
   copy.className = "event-card-copy";
   const title = document.createElement("strong");
   title.textContent = eventTitle(event);
   const destination = document.createElement("span");
   destination.className = "event-destination text-link";
-  destination.textContent = event.officialUrl ? event.officialLinkLabel ?? "Visit organizer website" : "View tickets";
-  destination.append(icon(event.officialUrl ? "arrow-up-right" : "arrow-right"));
+  destination.textContent = "View tickets";
+  destination.append(icon("arrow-right"));
   copy.append(title, destination);
   if (event.details?.program) {
     const program = document.createElement("span");
@@ -511,26 +471,6 @@ function renderEventCard(event, index) {
   }
   link.append(visual, copy);
   item.append(link);
-  const photoKey = event.photo ?? event.demoListing?.photo;
-  const photo = eventPhotos.get(photoKey);
-  if (photo) {
-    const image = document.createElement("img");
-    image.className = "event-photo";
-    image.src = `/assets/${photoKey}.webp`;
-    image.alt = photo.alt;
-    image.decoding = "async";
-    image.loading = index < 3 ? "eager" : "lazy";
-    visual.append(image);
-    const credit = document.createElement("a");
-    credit.className = "photo-credit";
-    credit.href = photo.source;
-    credit.textContent = photo.credit;
-    credit.setAttribute("aria-label", `Photo credit for ${eventTitle(event)}: ${photo.credit}`);
-    item.append(credit);
-  } else {
-    visual.classList.add("event-visual-fallback");
-    visual.append(icon("ticket"));
-  }
   return item;
 }
 
@@ -742,7 +682,7 @@ function showQueue(value) {
     description = value.standby.active ? `Auto-buy is on for one ticket at ${formatPrice(value.standby.amount)} tUSD8 until ${deadline(value.standby.validBefore)}.`
       : value.standby.revoked ? "Signed permission revoked. You can still receive a regular offer."
         : "Your auto-buy permission expired. You can still receive a regular offer.";
-  } else if (value?.state === "waiting" && selectedEvent()?.version === 3 && !value.standby) {
+  } else if (value?.state === "waiting" && (selectedEvent()?.version ?? 1) >= 3 && !value.standby) {
     description = "Auto-buy is off. You can still receive a regular offer.";
   }
   const result = field("queue-status");
@@ -1333,6 +1273,10 @@ function showReceipt(receipt, event, { recorded = false, operator, explorerBase 
     ticketLink.textContent = `View ticket #${standby.ticketId}`;
   }
   const entries = [
+    ...(receipt.imports ?? []).map(({ ticketId, tierId, holder }) => receiptEntry(
+      `Replacement ticket #${ticketId} issued`, undefined,
+      [["Category", categoryName(event, tierId)], ["Holder", holder]], "green", "ticket",
+    )),
     ...receipt.payments.flatMap((payment) => {
       const [payer, recipient] = paymentRoles[payment.kind] ?? ["From", "To"];
       const amount = `${payment.tUSD8} tUSD8`;
@@ -1390,6 +1334,7 @@ function showReceipt(receipt, event, { recorded = false, operator, explorerBase 
 const activityStates = {
   purchase: ["Primary purchase", "green", "check"],
   "resale-in": ["Resale purchase", "green", "check"],
+  import: ["Replacement ticket issued", "green", "check"],
   "resale-out": ["Sold", "green", "coins"],
   listed: ["Listed for resale", "cobalt", "refresh"],
   withdrawn: ["Listing withdrawn", "ember", "alert"],
@@ -1520,7 +1465,7 @@ async function loadMyTickets(targetBlock) {
         if (!resale) {
           note.textContent = "Resale has closed for this event.";
         } else if (ticket.listed) {
-          note.textContent = `Your ticket stays in this wallet until someone buys it.${market ? ` You receive ${formatPrice(market.price)} tUSD8 when the sale completes.` : ""}`;
+          note.textContent = `Your ticket stays in this wallet until a buyer on the waitlist purchases it.${market ? ` You receive ${formatPrice(market.price)} tUSD8 when the sale completes.` : ""}`;
           actions.append(ticketButton("Withdraw listing", async () => {
             const { ticket: current, offer } = await request(`${event}/tickets/${ticket.ticketId}?fresh`);
             if (who !== account || event !== eventPath()) throw new Error("Return to the wallet and event for this listing.");
@@ -1529,7 +1474,7 @@ async function loadMyTickets(targetBlock) {
           }));
         } else if (market && Number(market.sold) >= Number(market.capacity)) {
           const amount = `${formatPrice(market.price)} tUSD8`;
-          note.textContent = `Your ticket stays in this wallet until someone buys it. You receive ${amount} when the sale completes.`;
+          note.textContent = `Your ticket stays in this wallet until a buyer on the waitlist purchases it. You receive ${amount} when the sale completes.`;
           actions.prepend(ticketButton(`List for resale at ${amount}`, async () => finishAction("list", await send("list", details)), "button-primary"));
         } else {
           note.textContent = market ? "Resale opens when this category sells out." : "Resale availability could not be loaded. Refresh tickets to try again.";
@@ -1773,6 +1718,15 @@ async function finishAction(action, result) {
       : action === "list" ? `${ticket} listed. Waiting for a buyer.` : `Listing for ${ticket.toLowerCase()} withdrawn.`, context: result.operation };
   }
   if (action === "create-event") return registerCreated(result.event);
+  if (action === "import-tickets") {
+    if (field("ticket-import-csv").value === result.operation.details.csv) {
+      field("ticket-import-csv").value = "";
+      field("confirm-ticket-import").checked = false;
+    }
+    void organizer.admin().catch(() => {});
+    return { message: "Replacement tickets confirmed. Holders can open My tickets once the transaction is indexed.",
+      context: result.operation };
+  }
   return { message: "Transaction confirmed.", context: result.operation };
 }
 
@@ -2002,6 +1956,8 @@ function clearOrganizer() {
   field("admin-health").replaceChildren();
   field("admin-metrics").replaceChildren();
   field("report-totals").replaceChildren();
+  field("ticket-import-csv").value = "";
+  field("confirm-ticket-import").checked = false;
   field("admin-status").textContent = "Connect and sign in with your organizer or treasury wallet.";
   delete field("admin-status").dataset.state;
 }
@@ -2055,7 +2011,7 @@ function updateRecordedLinks() {
 const organizer = organizerActions({
   refreshDetails() { showEventDetails(selectedEvent()); showCategoryTerms(); },
   field, request, signIn, eventPath, selectedEvent, getAccount: () => account, getWorker: () => catalog.workerAddress,
-  getAdmin: () => admin, date, formatPrice, renderFields, send, registerCreated, updateControls,
+  getAdmin: () => admin, date, formatPrice, renderFields, send, finishAction, registerCreated, updateControls,
   setState(value, create) {
     admin = value;
     canCreate = create;
@@ -2293,21 +2249,12 @@ function navigate(name) {
 
 const directoryParams = new URLSearchParams(location.search);
 eventSearch.value = (directoryParams.get("q") ?? "").slice(0, 200);
-const initialListing = [...listingFilter.querySelectorAll("input")].find(({ value }) => value === directoryParams.get("listing"));
-if (initialListing) initialListing.checked = true;
 showView(viewFromHash() ?? defaultView());
 eventSearch.addEventListener("input", updateDirectory);
-listingFilter.addEventListener("change", updateDirectory);
 field("clear-event-search").addEventListener("click", () => {
   eventSearch.value = "";
   updateDirectory();
   eventSearch.focus();
-});
-field("show-all-events").addEventListener("click", () => {
-  const all = listingFilter.querySelector('input[value="all"]');
-  all.checked = true;
-  updateDirectory();
-  all.focus();
 });
 for (const link of viewLinks) {
   link.addEventListener("click", (event) => {

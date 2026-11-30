@@ -35,6 +35,11 @@ contract SeatRelist is EIP712, ReentrancyGuard {
         uint32 capacity;
     }
 
+    struct ImportedTicket {
+        address holder;
+        uint256 tierId;
+    }
+
     struct Tier {
         uint256 price;
         uint32 capacity;
@@ -99,10 +104,13 @@ contract SeatRelist is EIP712, ReentrancyGuard {
     error CancellationClosed();
     error RefundUnavailable();
     error StandbyRevokedByBuyer();
+    error InvalidImportSize();
+    error ImportAlreadyIssued();
 
     event PrimaryPurchased(
         bytes32 indexed purchaseId, uint256 indexed ticketId, uint256 indexed tierId, address buyer, uint256 amount
     );
+    event TicketImported(uint256 indexed ticketId, uint256 indexed tierId, address indexed holder);
     event TicketListed(uint256 indexed ticketId, uint64 indexed listingId, address indexed holder);
     event ListingWithdrawn(uint256 indexed ticketId, uint64 indexed listingId);
     event OfferReserved(
@@ -137,7 +145,8 @@ contract SeatRelist is EIP712, ReentrancyGuard {
     uint64 public immutable checkInClose;
     uint64 public immutable maxOfferDuration;
     uint256 public immutable tierCount;
-    uint256 public constant productVersion = 3;
+    uint256 public constant productVersion = 4;
+    uint256 public constant MAX_IMPORT_SIZE = 50;
 
     address public queueOperator;
     uint256 public nextTicketId = 1;
@@ -146,6 +155,7 @@ contract SeatRelist is EIP712, ReentrancyGuard {
     mapping(uint256 ticketId => bool) public refundClaimed;
     mapping(address buyer => mapping(bytes32 purchaseId => uint256 ticketId)) public primaryPurchaseTicket;
     mapping(address gate => Gate) public gates;
+    mapping(bytes32 batch => bool) public importIssued;
 
     mapping(uint256 tierId => Tier) private tiers;
     mapping(uint256 ticketId => Ticket) private tickets;
@@ -229,17 +239,39 @@ contract SeatRelist is EIP712, ReentrancyGuard {
         uint256 previousTicket = primaryPurchaseTicket[msg.sender][purchaseId];
         if (previousTicket != 0) revert PurchaseAlreadySettled(previousTicket);
 
+        ticketId = _issueTicket(tierId, msg.sender);
+        primaryPurchaseTicket[msg.sender][purchaseId] = ticketId;
+
+        uint256 price = tiers[tierId].price;
+        paymentToken.safeTransferFrom(msg.sender, treasury, price);
+        emit PrimaryPurchased(purchaseId, ticketId, tierId, msg.sender, price);
+    }
+
+    /// @notice Replace tickets sold outside SeatRelist. The organizer must void the originals.
+    function importTickets(ImportedTicket[] calldata rows) external whenActive {
+        if (msg.sender != organizer) revert Unauthorized();
+        if (block.timestamp >= saleClose) revert PrimarySaleClosed();
+        if (rows.length == 0 || rows.length > MAX_IMPORT_SIZE) revert InvalidImportSize();
+        bytes32 batch = keccak256(abi.encode(rows));
+        if (importIssued[batch]) revert ImportAlreadyIssued();
+        importIssued[batch] = true;
+
+        for (uint256 i; i < rows.length; ++i) {
+            ImportedTicket calldata row = rows[i];
+            if (row.holder == address(0) || row.holder == treasury) revert InvalidAddress();
+            uint256 ticketId = _issueTicket(row.tierId, row.holder);
+            emit TicketImported(ticketId, row.tierId, row.holder);
+        }
+    }
+
+    function _issueTicket(uint256 tierId, address holder) private returns (uint256 ticketId) {
         Tier storage tier = _tier(tierId);
         if (tier.sold == tier.capacity) revert SoldOut();
         ++tier.sold;
         ticketId = nextTicketId++;
-        tickets[ticketId] = Ticket(msg.sender, 1, 0, 0, tierId, false, false);
-        primaryPurchaseTicket[msg.sender][purchaseId] = ticketId;
-        ++standbyEpoch[tierId][msg.sender];
+        tickets[ticketId] = Ticket(holder, 1, 0, 0, tierId, false, false);
+        ++standbyEpoch[tierId][holder];
         refundableAmount += tier.price;
-
-        paymentToken.safeTransferFrom(msg.sender, treasury, tier.price);
-        emit PrimaryPurchased(purchaseId, ticketId, tierId, msg.sender, tier.price);
     }
 
     function listForResale(uint256 ticketId) external whenActive {

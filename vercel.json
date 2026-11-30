@@ -8,16 +8,11 @@
     { "source": "/events", "destination": "https://seatrelist-queue.seatrelist-aevum.workers.dev/events" },
     { "source": "/health", "destination": "https://seatrelist-queue.seatrelist-aevum.workers.dev/health" },
     { "source": "/mcp", "destination": "https://seatrelist-queue.seatrelist-aevum.workers.dev/mcp" },
-    { "source": "/market", "destination": "https://seatrelist-queue.seatrelist-aevum.workers.dev/market" },
-    { "source": "/market/event", "destination": "https://seatrelist-queue.seatrelist-aevum.workers.dev/market/event" },
-    { "source": "/market/demo/lantern-sessions-bandung", "destination": "https://seatrelist-queue.seatrelist-aevum.workers.dev/market/demo/lantern-sessions-bandung" },
-    { "source": "/robots.txt", "destination": "https://seatrelist-queue.seatrelist-aevum.workers.dev/robots.txt" },
-    { "source": "/sitemap.xml", "destination": "https://seatrelist-queue.seatrelist-aevum.workers.dev/sitemap.xml" },
-    { "source": "/:api(events|auth|organizer|transactions|push|market-api)/:path+", "destination": "https://seatrelist-queue.seatrelist-aevum.workers.dev/:api/:path+" }
+    { "source": "/:api(events|auth|organizer|transactions|push)/:path+", "destination": "https://seatrelist-queue.seatrelist-aevum.workers.dev/:api/:path+" }
   ],
   "headers": [
     {
-      "source": "/((?!market(?:/|$)).*)",
+      "source": "/(.*)",
       "headers": [
         { "key": "Content-Security-Policy", "value": "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" },
         { "key": "X-Content-Type-Options", "value": "nosniff" }
