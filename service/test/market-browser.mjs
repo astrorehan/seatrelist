@@ -35,6 +35,21 @@ test("a fan lists an uncatalogued ticket and transfers it to a buyer in a separa
     const errors = [];
     for (const page of [seller, buyer]) page.on("pageerror", error => errors.push(error.message));
     await seller.route("**/events", route => route.abort());
+    for (const page of [seller, buyer]) {
+      await page.goto(origin + "/app");
+      const sections = page.getByRole("navigation", { name: "SeatRelist sections" });
+      const marketplace = sections.getByRole("link", { name: "Marketplace", exact: true });
+      const desk = sections.getByRole("link", { name: "Event desk", exact: true });
+      assert.equal(await desk.getAttribute("aria-current"), "page");
+      await marketplace.click();
+      await page.waitForURL(origin + "/market");
+      assert.equal(await marketplace.getAttribute("aria-current"), "page");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await desk.press("Enter");
+      await page.waitForURL(origin + "/app");
+      assert.equal(await desk.getAttribute("aria-current"), "page");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    }
     await seller.goto(origin);
     await seller.locator(".hero-actions").getByRole("link", { name: "Sell your ticket" }).click();
     await seller.getByLabel("Event name", { exact: true }).fill("Konser Kampung – 南");

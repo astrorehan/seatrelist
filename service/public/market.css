@@ -1,8 +1,5 @@
 .market { min-height: 100vh; }
-.market-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .6rem 1rem; padding-block: 1rem; border-bottom: 1px solid var(--border); }
-.market-bar nav { display: flex; gap: .25rem; flex-wrap: wrap; }
-.market-bar nav a { padding: .6rem .8rem; border-radius: .75rem; font-size: .94rem; }
-.market-bar nav a:is(:hover, [aria-current]) { background: var(--brand-surface); color: var(--accent-foreground); }
+.market-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .market-main { max-width: 49rem; padding: clamp(1.6rem, 5vw, 4rem) 0 5rem; }
 .market-main section, .market-card, .market-list, .market-card fieldset { display: grid; gap: 1rem; }
 .market-main section { margin-top: 1rem; }
@@ -30,5 +27,4 @@
 .market-proof { max-width: min(100%, 38rem); max-height: 70vh; object-fit: contain; }
 @media (max-width: 36rem) {
   .market-fields { grid-template-columns: 1fr; }
-  .market-bar nav a { padding: .5rem; }
 }

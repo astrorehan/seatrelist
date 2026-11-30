@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-default-theme="light" data-theme="light">
+<html lang="en" class="product-page" data-default-theme="light" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -16,13 +16,28 @@
 </head>
 <body class="market" data-view="{{view}}">
   <a class="skip-link" href="#main">Skip to content</a>
-  <header class="market-bar container">
-    <a class="brand" href="/" aria-label="SeatRelist home"><img class="brand-icon" src="/assets/seatrelist.svg" alt="" width="30" height="30"> SeatRelist</a>
-    <nav aria-label="Fan tickets">
-      <a href="/market" id="nav-browse">Browse tickets</a>
-      <a href="/market?view=sell" id="nav-sell">Sell your ticket</a>
-      <a href="/market?view=activity" id="nav-activity">My activity</a>
-    </nav>
+  <header class="app-header">
+    <div class="app-bar container">
+      <a class="brand" href="/" aria-label="SeatRelist home">
+        <img class="brand-icon" src="/assets/seatrelist.svg?v=2" alt="" width="30" height="30">
+        <span>SeatRelist</span>
+      </a>
+      <nav class="section-nav" aria-label="SeatRelist sections">
+        <a href="/market" aria-current="page">Marketplace</a>
+        <a href="/app">Event desk</a>
+      </nav>
+      <nav class="app-nav market-nav" aria-label="Fan tickets">
+        <a class="app-tab" href="/market" id="nav-browse">
+          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=2#search"></use></svg> Browse tickets
+        </a>
+        <a class="app-tab" href="/market?view=sell" id="nav-sell">
+          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg> Sell your ticket
+        </a>
+        <a class="app-tab" href="/market?view=activity" id="nav-activity">
+          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#receipt"></use></svg> My activity
+        </a>
+      </nav>
+    </div>
   </header>
   <main class="market-main container" id="main">
     <h1 class="text-title" id="heading">{{heading}}</h1>

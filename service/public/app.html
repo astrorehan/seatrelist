@@ -25,6 +25,21 @@
         <img class="brand-icon" src="/assets/seatrelist.svg?v=2" alt="" width="30" height="30">
         <span>SeatRelist</span>
       </a>
+      <nav class="section-nav" aria-label="SeatRelist sections">
+        <a href="/market">Marketplace</a>
+        <a href="/app" aria-current="page">Event desk</a>
+      </nav>
+      <div class="app-header-actions">
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch color theme">
+          <svg class="icon moon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg>
+          <svg class="icon sun" aria-hidden="true"><use href="/assets/icons.svg#sun"></use></svg>
+        </button>
+        <button class="button button-small button-primary wallet-button" id="wallet" type="button" data-action="connect" aria-label="Connect wallet" hidden disabled>
+          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#wallet"></use></svg>
+          <img id="wallet-logo" alt="" width="16" height="16" hidden>
+          <span id="wallet-label">Connect wallet</span>
+        </button>
+      </div>
       <nav class="app-nav" aria-label="Ticket desk">
         <a class="app-tab" href="#discover" data-view="discover" aria-current="page">
           <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=2#search"></use></svg> Find events
@@ -45,17 +60,6 @@
           <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=2#sliders"></use></svg> Organizer
         </a>
       </nav>
-      <div class="app-header-actions">
-        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch color theme">
-          <svg class="icon moon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg>
-          <svg class="icon sun" aria-hidden="true"><use href="/assets/icons.svg#sun"></use></svg>
-        </button>
-        <button class="button button-small button-primary wallet-button" id="wallet" type="button" data-action="connect" aria-label="Connect wallet" hidden disabled>
-          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#wallet"></use></svg>
-          <img id="wallet-logo" alt="" width="16" height="16" hidden>
-          <span id="wallet-label">Connect wallet</span>
-        </button>
-      </div>
     </div>
   </header>
 

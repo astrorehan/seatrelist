@@ -1,5 +1,5 @@
 .product-page {
-  --app-header-offset: 5.25rem;
+  --app-header-offset: 8.5rem;
   scroll-padding-top: var(--app-header-offset);
 }
 .product {
@@ -18,12 +18,12 @@
   --ring: rgb(165 184 255 / .85);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  grid-template-areas: "brand nav actions";
+  grid-template-areas: "brand sections actions" "nav nav nav";
   align-items: center;
-  gap: .5rem;
+  gap: .3rem .5rem;
   padding: .42rem .6rem;
   border: 1px solid rgb(255 255 255 / .1);
-  border-radius: 99rem;
+  border-radius: 1.65rem;
   background: var(--nav);
   color: var(--paper);
   box-shadow: var(--shadow-float);
@@ -35,6 +35,28 @@
   padding-inline: .15rem .4rem;
   font-size: 1.075rem;
 }
+.section-nav {
+  grid-area: sections;
+  display: flex;
+  gap: .15rem;
+  padding: .18rem;
+  border-radius: 99rem;
+  background: rgb(255 255 255 / .09);
+}
+.section-nav a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding-inline: .9rem;
+  border-radius: inherit;
+  color: var(--paper);
+  font-size: .92rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.section-nav a:hover { background: rgb(255 255 255 / .12); }
+.section-nav a[aria-current="page"] { background: var(--paper); color: var(--ink); }
 .app-nav {
   grid-area: nav;
   display: flex;
@@ -646,14 +668,6 @@ textarea.control { resize: vertical; min-height: 6rem; }
 .app-footer .footer-nav a { color: var(--muted-foreground); }
 
 @media (max-width: 62rem) {
-  .product-page { --app-header-offset: 7.75rem; }
-  .app-bar {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "brand actions" "nav nav";
-    gap: .3rem;
-    padding: .45rem .6rem;
-    border-radius: 1.65rem;
-  }
   .app-nav { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .app-tab { padding-inline: .28rem; }
 }
@@ -669,8 +683,13 @@ textarea.control { resize: vertical; min-height: 6rem; }
   .metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 39rem) {
-  .product-page { --app-header-offset: 8.25rem; }
+  .product-page { --app-header-offset: 12rem; }
   .app-header { padding-top: .55rem; }
+  .app-bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "brand actions" "sections sections" "nav nav";
+  }
+  .section-nav a { flex: 1; }
   .app-header .theme-toggle { width: 2.75rem; height: 2.75rem; }
   .wallet-button { min-height: 2.75rem; }
   .app-tab {
@@ -711,7 +730,7 @@ textarea.control { resize: vertical; min-height: 6rem; }
   .field-row .button { padding-inline: .62rem; }
 }
 @media (max-width: 23rem) {
-  .product-page { --app-header-offset: 10.25rem; }
+  .product-page { --app-header-offset: 14.5rem; }
   .app-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .app-tab { flex-direction: row; justify-content: center; min-height: 2.65rem; padding-block: .25rem; font-size: .8rem; }
   .app-bar > .brand { padding-inline-end: 0; }
@@ -719,5 +738,5 @@ textarea.control { resize: vertical; min-height: 6rem; }
   .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (forced-colors: active) {
-  .app-tab[aria-current="page"] { outline: 1px solid Highlight; outline-offset: -1px; }
+  .app-tab[aria-current="page"], .section-nav a[aria-current="page"] { outline: 1px solid Highlight; outline-offset: -1px; }
 }
