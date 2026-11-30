@@ -2,6 +2,83 @@ const byId = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const ticket = params.get("ticket");
 const view = document.body.dataset.view;
+
+function syncProductNav() {
+  const nav = document.querySelector(".app-nav");
+  if (!nav) return;
+  const primaryItems = [
+    ["discover", "Find events", "/app#discover", "search"],
+    ["browse", "Marketplace", "/market", "ticket"],
+    ["my-tickets", "My tickets", "/app#my-tickets", "wallet"],
+    ["receipts", "Receipts", "/app#receipts", "receipt"],
+    ["docs", "Docs", "/docs", "book"],
+  ];
+  const currentPrimary = [...nav.querySelectorAll(".primary-links > a")].map(a => a.getAttribute("href"));
+  if (currentPrimary.length === primaryItems.length && currentPrimary.every((href, i) => href === primaryItems[i][2])) return;
+
+  const eventItems = [
+    ["gate", "Gate", "/app#gate", "shield"],
+    ["organizer", "Organizer", "/app#organizer", "sliders"],
+  ];
+  const marketItems = [
+    ["sell", "Sell your ticket", "/market?view=sell", "coins"],
+    ["activity", "My activity", "/market?view=activity", "clock"],
+  ];
+  const nestedListing = view === "detail" || view === "event";
+  const svgIcon = name => {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "icon");
+    svg.setAttribute("aria-hidden", "true");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", `/assets/icons.svg?v=3#${name}`);
+    svg.append(use);
+    return svg;
+  };
+  const buildLinks = items => items.map(([id, label, href, symbol]) => {
+    const a = document.createElement("a");
+    a.className = "app-tab";
+    a.href = href;
+    if (id === view) a.setAttribute("aria-current", "page");
+    else if (id === "browse" && nestedListing) a.setAttribute("aria-current", "location");
+    a.append(svgIcon(symbol), label);
+    return a;
+  });
+
+  const primaryDesktop = document.createElement("div");
+  primaryDesktop.className = "primary-links";
+  primaryDesktop.append(...buildLinks(primaryItems));
+
+  const toggle = document.createElement("button");
+  toggle.className = "app-menu-toggle app-tab";
+  toggle.type = "button";
+  toggle.setAttribute("popovertarget", "product-menu");
+  const desktopLabel = document.createElement("span");
+  desktopLabel.className = "desktop-menu-label";
+  desktopLabel.textContent = "More";
+  const mobileLabel = document.createElement("span");
+  mobileLabel.className = "mobile-menu-label";
+  mobileLabel.textContent = "Menu";
+  toggle.append(desktopLabel, mobileLabel, svgIcon("chevron"));
+
+  const menu = document.createElement("div");
+  menu.id = "product-menu";
+  menu.className = "product-menu";
+  menu.setAttribute("popover", "");
+  const primaryMobile = document.createElement("div");
+  primaryMobile.className = "mobile-primary-links";
+  primaryMobile.append(...buildLinks(primaryItems));
+  const eventHeading = document.createElement("p");
+  eventHeading.className = "text-label";
+  eventHeading.textContent = "Event operations";
+  const marketHeading = document.createElement("p");
+  marketHeading.className = "text-label";
+  marketHeading.textContent = "Fan resale";
+  menu.append(primaryMobile, eventHeading, ...buildLinks(eventItems), marketHeading, ...buildLinks(marketItems));
+
+  nav.replaceChildren(primaryDesktop, toggle, menu);
+}
+syncProductNav();
+
 const statusNames = { open: "Available", reserved: "Reserved for transfer", sent: "Seller marked ticket sent", received: "Buyer confirmed receipt", "payment-sent": "Buyer marked payment sent", paid: "Seller confirmed payment", withdrawn: "Listing closed" };
 const keyName = "seatrelist:fan-access";
 const sellForm = byId("sell-form");

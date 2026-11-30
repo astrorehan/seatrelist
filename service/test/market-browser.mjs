@@ -62,6 +62,24 @@ test("a fan lists an uncatalogued ticket and transfers it to a buyer in a separa
       assert.equal(await page.locator('.app-nav [aria-current="page"]').textContent(), "Organizer");
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     }
+    // Verify market.js upgrades a stale Worker SSR header (e.g. during preview deploys before Worker redeploy).
+    const preview = await browser.newPage();
+    preview.on("pageerror", error => errors.push(error.message));
+    await preview.route(origin + "/market", async route => {
+      const response = await route.fetch();
+      const stale = (await response.text()).replace(
+        /<div class="primary-links">[\s\S]*?<\/div>/,
+        '<div class="primary-links"><a class="app-tab" href="/app#discover">Find events</a><a class="app-tab" href="/app#my-tickets">My tickets</a><a class="app-tab" href="/app#receipts">Receipts</a></div>',
+      );
+      await route.fulfill({ response, body: stale });
+    });
+    await preview.goto(origin + "/market");
+    assert.deepEqual(
+      await preview.locator(".app-nav .primary-links > a").allTextContents(),
+      ["Find events", "Marketplace", "My tickets", "Receipts", "Docs"],
+    );
+    assert.equal(await preview.locator('.app-nav [aria-current="page"]').first().textContent(), "Marketplace");
+    await preview.close();
     await seller.goto(origin);
     await seller.getByRole("navigation", { name: "Product" }).getByRole("link", { name: "Sell your ticket" }).click();
     await seller.getByLabel("Event name", { exact: true }).fill("Konser Kampung – 南");
