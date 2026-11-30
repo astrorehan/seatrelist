@@ -17,7 +17,6 @@
   isolation: isolate;
   margin-top: -4.125rem;
   padding: 4.125rem 0 1.5rem;
-  overflow: clip;
 }
 .hero-sky {
   position: absolute;
@@ -91,7 +90,7 @@
   position: relative;
   isolation: isolate;
   justify-self: center;
-  width: min(100%, 19rem);
+  width: min(100%, 17.5rem);
 }
 .hero-stage::before {
   position: absolute;
@@ -117,8 +116,8 @@
 .hero-phone:focus-visible { outline-color: var(--accent-foreground); }
 .phone-screen {
   display: grid;
-  gap: .65rem;
-  padding: .9rem;
+  gap: .875rem;
+  padding: 1.125rem;
   border-radius: 1.65rem;
   background: var(--card);
   color: var(--foreground);
@@ -130,25 +129,25 @@
   justify-content: space-between;
   gap: .5rem;
 }
-.ps-bar { padding-inline: .1rem; font-size: .9rem; }
+.ps-bar { padding-inline: .1rem; font-size: .95rem; }
 .ps-status, .ps-token, .ps-accepted { display: inline-flex; align-items: center; gap: .3rem; }
 .ps-status { font-size: .72rem; color: var(--muted-foreground); }
 .ps-cover {
   display: grid;
-  gap: .1rem;
-  padding: .75rem .85rem;
+  gap: .2rem;
+  padding: 1.25rem .95rem;
   border-radius: .85rem;
   background:
     repeating-radial-gradient(ellipse at 96% 24%, transparent 0 14px, rgb(216 226 255 / .12) 15px 16px, transparent 17px 26px),
     radial-gradient(ellipse 95% 160% at 96% -8%, #4161f0, #233a92 48%, #15214c 88%);
   color: #fff;
 }
-.ps-cover strong { font-size: 1.2rem; font-weight: 600; letter-spacing: -.025em; }
+.ps-cover strong { font-size: 1.35rem; font-weight: 600; letter-spacing: -.025em; }
 .ps-cover > span { font-size: .75rem; }
 .ps-price-box {
   display: grid;
-  gap: .35rem;
-  padding: .75rem .85rem;
+  gap: .45rem;
+  padding: 1.05rem .95rem;
   border-radius: .85rem;
   background: var(--muted);
   font-size: .75rem;
@@ -159,7 +158,7 @@
   letter-spacing: .045em;
   text-transform: uppercase;
 }
-.ps-amount { font-size: 1.85rem; line-height: 1; }
+.ps-amount { font-size: 2.15rem; line-height: 1; }
 .ps-token {
   padding: .28rem .47rem;
   border-radius: 99rem;
@@ -169,9 +168,9 @@
 .ps-offers { display: grid; gap: .14rem; padding-inline: .1rem; }
 .ps-offers > .ps-kicker { padding-block: .05rem .25rem; color: var(--muted-foreground); }
 .ps-offer {
-  padding-block: .3rem;
+  padding-block: .55rem;
   border-top: 1px solid var(--border);
-  font-size: .79rem;
+  font-size: .85rem;
 }
 .ps-accepted { color: var(--accent-foreground); font-weight: 600; }
 .ps-cta {
@@ -179,7 +178,7 @@
   align-items: center;
   justify-content: center;
   gap: .45rem;
-  min-height: 2.65rem;
+  min-height: 3rem;
   padding: .3rem .55rem;
   border-radius: .8rem;
   background: var(--secondary);

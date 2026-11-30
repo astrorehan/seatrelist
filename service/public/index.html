@@ -90,6 +90,51 @@
       </div>
     </section>
 
+    <section class="proof-section container" id="demo" aria-labelledby="demo-heading">
+      <h2 class="text-title" id="demo-heading" tabindex="-1">A testnet ticket, all the way to the gate.</h2>
+      <p class="proof-summary">The original buyer (<span class="text-mono" data-proof="seller">0x96d4…2812</span>) paid <span data-proof="primary-price">2.00 tUSD8</span> and received <span data-proof="resale-price">2.00 tUSD8</span> back as the seller. The next buyer (<span class="text-mono" data-proof="buyer">0x2682…ec39</span>) received ticket #1 and checked in once on QDay Aevum Testnet.</p>
+
+      <ol class="proof-grid">
+        <li>
+          <a class="proof-card proof-purchase candy-amber" href="/app?demo=primary#receipts">
+            <span class="proof-card-top">Original purchase <span class="proof-icon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg></span></span>
+            <span class="proof-card-body">
+              <strong class="proof-value text-amount" data-proof="primary-price">2.00 tUSD8</strong>
+              <span class="proof-caption">The original buyer paid the event treasury.</span>
+            </span>
+            <span class="proof-card-link">Purchase block <span class="text-mono" data-proof="primary-block">4,313,874</span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></span>
+          </a>
+        </li>
+        <li>
+          <a class="proof-card candy-cobalt" href="/app?demo=resale#receipts">
+            <span class="proof-card-top">Resale to the next buyer <span class="proof-icon"><img src="/assets/usd8.png" alt="" width="22" height="22" loading="lazy"></span></span>
+            <span class="proof-card-body">
+              <strong class="proof-value text-amount" data-proof="resale-price">2.00 tUSD8</strong>
+              <span class="proof-caption">Offer #2 paid the seller and moved ticket #1 to the next buyer.</span>
+            </span>
+            <span class="proof-card-link">Resale block <span class="text-mono" data-proof="resale-block">4,313,921</span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></span>
+          </a>
+        </li>
+        <li>
+          <a class="proof-card proof-check-in" href="/app?demo=check-in#receipts">
+            <span class="proof-card-top">Gate check-in <span class="proof-icon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"></use></svg></span></span>
+            <span class="proof-card-body">
+              <strong class="proof-value">One admission</strong>
+              <span class="proof-caption">The gate verified the new holder’s signature.</span>
+            </span>
+            <span class="proof-card-link">Check-in block <span class="text-mono" data-proof="check-in-block">4,314,017</span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></span>
+          </a>
+        </li>
+      </ol>
+
+      <p class="proof-note muted">Offer #1 expired without a charge.</p>
+      <ul class="proof-links">
+        <li><a class="text-link" href="/app?demo=first-offer#receipts">Offer #1 reservation <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a></li>
+        <li><a class="text-link" href="/app?demo=second-offer#receipts">Offer #2 reservation <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a></li>
+        <li><a class="text-link" href="/app?demo=ticket#gate">Inspect ticket #1 <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a></li>
+      </ul>
+    </section>
+
     <section class="agent-search container" id="agent-search" aria-labelledby="agent-search-heading">
       <header class="agent-search-header">
         <p class="text-label">Model Context Protocol</p>
@@ -161,51 +206,6 @@
         <p class="agent-connect-note" id="agent-connect-note" role="status">Add it to a client that supports Streamable HTTP MCP.</p>
         <input class="agent-url" type="text" aria-label="MCP server URL" readonly hidden>
       </div>
-    </section>
-
-    <section class="proof-section container" id="demo" aria-labelledby="demo-heading">
-      <h2 class="text-title" id="demo-heading" tabindex="-1">A testnet ticket, all the way to the gate.</h2>
-      <p class="proof-summary">The original buyer (<span class="text-mono" data-proof="seller">0x96d4…2812</span>) paid <span data-proof="primary-price">2.00 tUSD8</span> and received <span data-proof="resale-price">2.00 tUSD8</span> back as the seller. The next buyer (<span class="text-mono" data-proof="buyer">0x2682…ec39</span>) received ticket #1 and checked in once on QDay Aevum Testnet.</p>
-
-      <ol class="proof-grid">
-        <li>
-          <a class="proof-card proof-purchase candy-amber" href="/app?demo=primary#receipts">
-            <span class="proof-card-top">Original purchase <span class="proof-icon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg></span></span>
-            <span class="proof-card-body">
-              <strong class="proof-value text-amount" data-proof="primary-price">2.00 tUSD8</strong>
-              <span class="proof-caption">The original buyer paid the event treasury.</span>
-            </span>
-            <span class="proof-card-link">Purchase block <span class="text-mono" data-proof="primary-block">4,313,874</span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></span>
-          </a>
-        </li>
-        <li>
-          <a class="proof-card candy-cobalt" href="/app?demo=resale#receipts">
-            <span class="proof-card-top">Resale to the next buyer <span class="proof-icon"><img src="/assets/usd8.png" alt="" width="22" height="22" loading="lazy"></span></span>
-            <span class="proof-card-body">
-              <strong class="proof-value text-amount" data-proof="resale-price">2.00 tUSD8</strong>
-              <span class="proof-caption">Offer #2 paid the seller and moved ticket #1 to the next buyer.</span>
-            </span>
-            <span class="proof-card-link">Resale block <span class="text-mono" data-proof="resale-block">4,313,921</span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></span>
-          </a>
-        </li>
-        <li>
-          <a class="proof-card proof-check-in" href="/app?demo=check-in#receipts">
-            <span class="proof-card-top">Gate check-in <span class="proof-icon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"></use></svg></span></span>
-            <span class="proof-card-body">
-              <strong class="proof-value">One admission</strong>
-              <span class="proof-caption">The gate verified the new holder’s signature.</span>
-            </span>
-            <span class="proof-card-link">Check-in block <span class="text-mono" data-proof="check-in-block">4,314,017</span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></span>
-          </a>
-        </li>
-      </ol>
-
-      <p class="proof-note muted">Offer #1 expired without a charge.</p>
-      <ul class="proof-links">
-        <li><a class="text-link" href="/app?demo=first-offer#receipts">Offer #1 reservation <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a></li>
-        <li><a class="text-link" href="/app?demo=second-offer#receipts">Offer #2 reservation <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a></li>
-        <li><a class="text-link" href="/app?demo=ticket#gate">Inspect ticket #1 <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a></li>
-      </ul>
     </section>
 
     <section class="how-wrap container" id="how-it-works" aria-labelledby="how-heading">
