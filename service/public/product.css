@@ -95,6 +95,53 @@
   content: "";
 }
 
+.product-menu::-webkit-scrollbar,
+.pending-operations::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.product-menu::-webkit-scrollbar-track,
+.pending-operations::-webkit-scrollbar-track,
+.product-menu::-webkit-scrollbar-corner,
+.pending-operations::-webkit-scrollbar-corner {
+  background: transparent;
+}
+.product-menu::-webkit-scrollbar-button,
+.pending-operations::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.product-menu::-webkit-scrollbar-thumb,
+.pending-operations::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgb(18 17 17 / .18);
+  background-clip: padding-box;
+}
+:root[data-theme="dark"] .product-menu::-webkit-scrollbar-thumb,
+:root[data-theme="dark"] .pending-operations::-webkit-scrollbar-thumb {
+  background: rgb(255 255 255 / .16);
+  background-clip: padding-box;
+}
+.product-menu::-webkit-scrollbar-thumb:hover,
+.pending-operations::-webkit-scrollbar-thumb:hover {
+  background: var(--primary-hi);
+  background-clip: padding-box;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .product-menu,
+  .pending-operations {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(18 17 17 / .18) transparent;
+  }
+  :root[data-theme="dark"] .product-menu,
+  :root[data-theme="dark"] .pending-operations {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(255 255 255 / .16) transparent;
+  }
+}
+
 .product .ticket-seam::before,
 .product .ticket-seam::after {
   border: 0;
