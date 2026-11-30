@@ -1,4 +1,5 @@
 .navigation-loader {
+  --navigation-handoff-progress: .4;
   position: fixed;
   inset: 0;
   z-index: 70;
@@ -20,29 +21,36 @@
 }
 
 .navigation-track {
-  width: 7rem;
-  height: .25rem;
+  width: 10rem;
+  height: .375rem;
   overflow: hidden;
   border-radius: 1rem;
   background: var(--brand-border);
 }
 
-.navigation-track::before {
+.navigation-fill {
   display: block;
-  width: 40%;
+  width: 100%;
   height: 100%;
   border-radius: inherit;
   background: var(--primary);
-  animation: navigation-progress 640ms ease-in-out infinite alternate;
-  content: "";
+  transform: scaleX(var(--navigation-progress, 0));
+  transform-origin: left center;
+  transition: transform var(--navigation-progress-duration, 140ms) ease-out;
 }
 
-.navigation-loader[data-phase="cover"] { animation: navigation-fade-in 180ms ease-out both; }
-.navigation-loader[data-phase="reveal"] { animation: navigation-fade-out 180ms ease-in both; }
-.navigation-loader[data-phase="tab"] {
-  pointer-events: none;
-  animation: navigation-tab-fade 320ms ease-in-out both;
+.navigation-loader[data-phase="cover"] {
+  --navigation-progress: var(--navigation-handoff-progress);
+  animation: navigation-fade-in 180ms ease-out both;
 }
+
+.navigation-loader[data-phase="arrive"] {
+  --navigation-progress: .9;
+  --navigation-progress-duration: 1s;
+}
+
+.navigation-loader:is([data-phase="complete"], [data-phase="reveal"]) { --navigation-progress: 1; }
+.navigation-loader[data-phase="reveal"] { animation: navigation-fade-out 180ms ease-in both; }
 
 @keyframes navigation-fade-in {
   from { opacity: 0; }
@@ -54,17 +62,8 @@
   to { opacity: 0; }
 }
 
-@keyframes navigation-tab-fade {
-  from, to { opacity: 0; }
-  40%, 55% { opacity: 1; }
-}
-
 @keyframes navigation-pulse {
   50% { transform: scale(1.08); }
-}
-
-@keyframes navigation-progress {
-  to { transform: translateX(150%); }
 }
 
 @media (prefers-reduced-motion: reduce) {

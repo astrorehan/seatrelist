@@ -1356,10 +1356,10 @@ function showOwnedStatus(text, state) {
   field("owned-find-tickets").hidden = state !== "empty" || !account;
 }
 
-function ticketButton(label, action) {
+function ticketButton(label, action, style = "button-outline") {
   const button = document.createElement("button");
   button.type = "button";
-  button.className = "button button-small button-outline";
+  button.className = `button button-small ${style}`;
   button.textContent = label;
   button.dataset.ticketAction = "";
   button.disabled = busy || !navigator.onLine;
@@ -1381,7 +1381,7 @@ async function loadMyTickets(targetBlock) {
   list.replaceChildren();
   activity.replaceChildren(activityNote);
   if (!who) {
-    showOwnedStatus("Connect your wallet to find your tickets.", "empty");
+    showOwnedStatus("Choose your event and connect the wallet that holds your ticket.", "empty");
     return;
   }
   if (targetBlock === undefined) showOwnedStatus("Loading your tickets…", "loading");
@@ -1415,7 +1415,7 @@ async function loadMyTickets(targetBlock) {
     }
     if (revision !== ticketsRevision || who !== account || event !== eventPath()) return;
     if (owned.tickets.length) showOwnedStatus(`Indexed through block ${owned.asOfBlock}`, "results");
-    else showOwnedStatus("This wallet has no tickets for this event.", "empty");
+    else showOwnedStatus("This wallet has no tickets for the selected event. Check the event and wallet you used to buy your ticket.", "empty");
     list.replaceChildren(...owned.tickets.map((ticket) => {
       const card = document.createElement("article");
       card.className = "owned-ticket";
@@ -1463,11 +1463,13 @@ async function loadMyTickets(targetBlock) {
         renderFields(details, terms);
         body.append(details);
       }
-      if (active && resale) {
+      if (active) {
         const market = tiers.get(ticket.tierId);
         const note = document.createElement("p");
         note.className = "muted";
-        if (ticket.listed) {
+        if (!resale) {
+          note.textContent = "Resale has closed for this event.";
+        } else if (ticket.listed) {
           note.textContent = `Your ticket stays in this wallet until someone buys it.${market ? ` You receive ${formatPrice(market.price)} tUSD8 when the sale completes.` : ""}`;
           actions.append(ticketButton("Withdraw listing", async () => {
             const { ticket: current, offer } = await request(`${event}/tickets/${ticket.ticketId}?fresh`);
@@ -1478,7 +1480,7 @@ async function loadMyTickets(targetBlock) {
         } else if (market && Number(market.sold) >= Number(market.capacity)) {
           const amount = `${formatPrice(market.price)} tUSD8`;
           note.textContent = `Your ticket stays in this wallet until someone buys it. You receive ${amount} when the sale completes.`;
-          actions.append(ticketButton(`List for resale at ${amount}`, async () => finishAction("list", await send("list", details))));
+          actions.prepend(ticketButton(`List for resale at ${amount}`, async () => finishAction("list", await send("list", details)), "button-primary"));
         } else {
           note.textContent = market ? "Resale opens when this category sells out." : "Resale availability could not be loaded. Refresh tickets to try again.";
         }
@@ -2188,7 +2190,6 @@ async function run(action, surface = "message", revealResult = false) {
 }
 
 function navigate(name) {
-  if (name !== view) document.dispatchEvent(new CustomEvent("seatrelist:view-change", { detail: views[name] }));
   showView(name);
   updateControls();
   if (!catalog || !navigator.onLine || !selectedEvent()) return;

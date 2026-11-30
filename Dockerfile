@@ -15,6 +15,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json ./
 COPY service/public ./service/public
+COPY service/templates ./service/templates
 COPY deployments ./deployments
 RUN mkdir -p /app/data && chown node:node /app/data
 USER node

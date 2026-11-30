@@ -1,10 +1,12 @@
 # SeatRelist
 
-SeatRelist lets a sold-out event offer a ticket to its waitlist at the original price. On QDay Aevum Testnet, a single resale transaction pays the current holder in tUSD8 and makes the buyer the new holder. The gate admits that holder once.
+SeatRelist lets fans list a transferable ticket bought from an external issuer. Choose **Sell your ticket** on the home page, enter the event and face value, and publish it. Buyers can search **Browse fan tickets** and request a transfer. Sellers manage requests in **My activity**. For a manual transfer, the buyer confirms the ticket arrived in their issuer account before seeing the seller’s payment details. The seller confirms payment in their bank or payment app. Ticketmaster US resale links take buyers to the issuer’s checkout.
+
+The QDay Aevum Testnet demo lets a sold-out event offer a ticket to its waitlist at the original price. A single resale transaction pays the current holder in tUSD8 and makes the buyer the new holder. The gate admits that holder once.
 
 **Standby checkout** lets a buyer close the app and still get the next ticket when their turn comes. On a version 3 event, they authorize one ticket in one category for the exact face value. Their tUSD8 stays in their wallet until the queue worker can pay the seller and transfer the ticket together. The worker covers gas. A buyer who prefers to decide later can still join the same FIFO waitlist and accept an ordinary offer.
 
-The prototype targets Web3 event organizers who already accept wallet payments. Organizers control event configuration and waitlist admission. The contract enforces one buyer per active offer, the original ticket price, and the holder who can authorize check-in.
+The testnet demo targets Web3 event organizers who already accept wallet payments. Organizers control event configuration and waitlist admission. The contract enforces one buyer per active offer, the original ticket price, and the holder who can authorize check-in.
 
 ## Try the demo
 
@@ -17,7 +19,7 @@ docker build -t seatrelist:demo .
 docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo
 ```
 
-Open `http://127.0.0.1:8787` and choose **Browse testnet tickets**. Select **See an automatic standby purchase** to see the buyer, seller, and ticket transfer without connecting a wallet. Select **View ticket #1** to inspect the ticket. To try primary checkout on the **Synchronize Fest 2026** demo, use a wallet with testnet tQDAY and tUSD8. Run the worker in operator mode for automatic reservations.
+Open `http://127.0.0.1:8787` and choose **Sell your ticket** to list an external ticket, or **Browse fan tickets** to request one. For the blockchain demo, choose **Browse testnet tickets** under **Where to go next**. Select **See an automatic standby purchase** to see the buyer, seller, and ticket transfer without connecting a wallet. Select **View ticket #1** to inspect the ticket. To try primary checkout on the **Synchronize Fest 2026** demo, use a wallet with testnet tQDAY and tUSD8. Run the worker in operator mode for automatic reservations.
 
 The public ticket desk serves static files from Vercel. API requests go to a Cloudflare Worker backed by a SQLite Durable Object. Its alarms process offers and authorized purchases after attendees close the app. Open **SeatRelist Standby Showcase** to try version 3 with test tokens. The Docker build runs the same ticket service with local SQLite. [Standby ticket desk](https://aevum-ticketing.vercel.app/app?event=0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9#tickets) · [Hosting and operations](docs/API.md#hosting-and-operations)
 
@@ -95,6 +97,8 @@ flowchart LR
 - The receipt reader verifies tUSD8 transfers in the same receipt. It reports primary sales, resale payouts, refunds, and cancellation funding separately.
 
 ## Operate or integrate
+
+Agents can search published fan tickets through `search_tickets` on the SeatRelist MCP server. Connect with Streamable HTTP at `http://127.0.0.1:8787/mcp` when running locally. Search by event, venue or city, category, dates, and budget, then open a result in the marketplace. [Agent ticket search](docs/API.md#agent-ticket-search)
 
 Set `SEATRELIST_ORIGIN` to the exact display origin used for SIWE and CORS. Run one worker per SQLite database and operator wallet. Use a persistent volume for `data/`, which stores the waitlist, registered events, and notification subscriptions. Pass the operator and relayer keys to the service at runtime. Participants, treasury, organizers, and gates sign from their own wallets.
 

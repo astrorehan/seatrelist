@@ -7,6 +7,9 @@ import {
 } from "viem";
 import { Auth } from "./auth.js";
 import { officialListings } from "./calendar.js";
+import { MarketError } from "./market.js";
+import { isMarketPagePath, serveMarketPage } from "./market-pages.js";
+import { serveMcp } from "./mcp.js";
 import { AEVUM_CHAIN_ID, AEVUM_RPC, address, contract, eventDetails, eventState, json, sameAddress, uint, type ChainClient, type Deployment } from "./chain.js";
 import { seatRelistAbi } from "./generated/seatRelist.js";
 import { eventRoles, gatesFor, importRows, verifiedEvent } from "./organizer.js";
@@ -51,6 +54,8 @@ const staticFiles = new Map<string, [string, string]>([
   ["/", ["index.html", html]],
   ["/app", ["app.html", html]],
   ["/app/", ["app.html", html]],
+  ["/market.js", ["market.js", script]],
+  ["/market.css", ["market.css", css]],
   ["/styles.css", ["styles.css", css]],
   ["/landing.css", ["landing.css", css]],
   ["/landing.js", ["landing.js", script]],
@@ -72,6 +77,9 @@ const staticFiles = new Map<string, [string, string]>([
   ["/assets/icons.svg", ["assets/icons.svg", svg]],
   ["/assets/grain.svg", ["assets/grain.svg", svg]],
   ["/assets/hero-sky.webp", ["assets/hero-sky.webp", "image/webp"]],
+  ["/assets/agent-field.webp", ["assets/agent-field.webp", "image/webp"]],
+  ["/assets/agent-icons.svg", ["assets/agent-icons.svg", svg]],
+  ["/assets/hermes-agent.png", ["assets/hermes-agent.png", "image/png"]],
   ["/assets/world-cup.webp", ["assets/world-cup.webp", "image/webp"]],
   ["/assets/rock-am-ring.webp", ["assets/rock-am-ring.webp", "image/webp"]],
   ["/assets/glastonbury.webp", ["assets/glastonbury.webp", "image/webp"]],
@@ -91,13 +99,16 @@ const staticFiles = new Map<string, [string, string]>([
 ]);
 
 async function readBody(request: IncomingMessage, limit = 8_192): Promise<Record<string, unknown>> {
-  let body = "";
+  const parts: Buffer[] = [];
+  let size = 0;
   for await (const chunk of request) {
-    body += String(chunk);
-    if (Buffer.byteLength(body) > limit) throw new HttpError(413, "Request body too large");
+    const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    size += bytes.length;
+    if (size > limit) throw new HttpError(413, "Request body too large");
+    parts.push(bytes);
   }
   try {
-    const parsed: unknown = JSON.parse(body || "{}");
+    const parsed: unknown = JSON.parse(Buffer.concat(parts).toString("utf8") || "{}");
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error();
     return parsed as Record<string, unknown>;
   } catch {
@@ -284,7 +295,7 @@ async function prepare(client: ChainClient, event: Deployment, input: Record<str
   return { requests };
 }
 
-interface Services { worker?: Worker; relay?: Relay; push?: Push; confirmations?: number }
+interface Services { worker?: Worker; relay?: Relay; push?: Push; confirmations?: number; marketTemplate?: string }
 
 export function api(client: ChainClient, store: Store, deployments: Deployment[], origin: URL, services: Services = {}) {
   const auth = new Auth(origin, deployments[0].chainId, store);
@@ -376,9 +387,13 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       response.setHeader("Vary", "Origin");
     }
     try {
-      if (request.method === "OPTIONS" && sameOrigin) { response.writeHead(204).end(); return; }
       const url = new URL(request.url ?? "/", origin);
       const { pathname } = url;
+      if (pathname === "/mcp") return await serveMcp(request, response, store.market, origin);
+      if (request.method === "OPTIONS" && sameOrigin) { response.writeHead(204).end(); return; }
+      if (isMarketPagePath(pathname) && (request.method === "GET" || request.method === "HEAD")) {
+        return await serveMarketPage(request.method, response, url, origin, store.market, services.marketTemplate);
+      }
       const asset = staticFiles.get(pathname);
       if (asset && (request.method === "GET" || request.method === "HEAD")) {
         const [file, type] = asset;
@@ -390,6 +405,13 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         response.writeHead(200, { "Content-Type": type, "Content-Length": body.length });
         response.end(request.method === "HEAD" ? undefined : body);
         return;
+      }
+      if (pathname.startsWith("/market-api/")) {
+        if (request.method === "POST" && request.headers["content-type"]?.split(";")[0] !== "application/json") {
+          throw new HttpError(415, "Send the listing as JSON.");
+        }
+        const input = request.method === "POST" ? await readBody(request, pathname === "/market-api/listings" ? 540_000 : 8192) : {};
+        return send(response, store.market.handle(request.method ?? "", url, request.headers.authorization, input));
       }
       if (request.method === "GET" && pathname === "/events") {
         const chain = client.chain;
@@ -669,7 +691,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       return send(response, await queueResponse(client, store, event, tierId, buyer,
         new Projection(store, event).status(tier, buyer, closed), state));
     } catch (error) {
-      if (error instanceof HttpError) return send(response, { error: error.message }, error.status);
+      if (error instanceof HttpError || error instanceof MarketError) return send(response, { error: error.message }, error.status);
       if (error instanceof BaseError) {
         const revert = error.walk((cause) => cause instanceof ContractFunctionRevertedError);
         if (revert instanceof ContractFunctionRevertedError && revert.data?.errorName) {

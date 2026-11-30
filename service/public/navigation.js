@@ -17,7 +17,7 @@
   loader.innerHTML = `
     <div class="navigation-content">
       <img class="navigation-icon" src="/assets/seatrelist.svg?v=2" width="56" height="56" alt="">
-      <div class="navigation-track"></div>
+      <div class="navigation-track"><span class="navigation-fill"></span></div>
     </div>`;
 
   const status = document.createElement("div");
@@ -25,12 +25,17 @@
   status.setAttribute("role", "status");
   document.body.append(loader, status);
 
+  const fill = loader.querySelector(".navigation-fill");
   let recovery;
 
-  function show(phase, message = "") {
+  function show(phase, message, initialProgress) {
+    loader.style.setProperty("--navigation-progress", initialProgress);
     loader.dataset.phase = phase;
     status.textContent = message;
     loader.hidden = false;
+    // Establish the starting fill before applying the phase's progress.
+    void getComputedStyle(fill).transform;
+    loader.style.removeProperty("--navigation-progress");
   }
 
   function reset() {
@@ -40,12 +45,15 @@
     status.textContent = "";
   }
 
-  function animationFinished() {
-    const animations = loader.getAnimations?.() ?? [];
+  function animationFinished(element = loader) {
+    const animations = element.getAnimations?.() ?? [];
     return Promise.allSettled(animations.map((animation) => animation.finished));
   }
 
   async function reveal() {
+    loader.dataset.phase = "complete";
+    await animationFinished(fill);
+    if (loader.dataset.phase !== "complete") return;
     loader.dataset.phase = "reveal";
     await animationFinished();
     if (loader.dataset.phase === "reveal") reset();
@@ -66,7 +74,7 @@
 
   async function leave(url, destination) {
     if (loader.dataset.phase === "cover") return;
-    show("cover", openingLabel(destination));
+    show("cover", openingLabel(destination), "0");
     await animationFinished();
     if (loader.dataset.phase !== "cover") return;
 
@@ -80,7 +88,7 @@
   }
 
   async function arrive() {
-    show("arrive", openingLabel(currentPage));
+    show("arrive", openingLabel(currentPage), "var(--navigation-handoff-progress)");
     const readyEvent = currentPage === "app" ? "seatrelist:app-ready" : "DOMContentLoaded";
     const ready = new Promise((resolve) => {
       // Let the page's own loading or error state take over if startup runs long.
@@ -106,13 +114,6 @@
     if (url.origin !== location.origin || !currentPage || !destination || destination === currentPage) return;
     event.preventDefault();
     void leave(url, destination);
-  });
-
-  document.addEventListener("seatrelist:view-change", async () => {
-    if (reducedMotion.matches || loader.dataset.phase) return;
-    show("tab");
-    await animationFinished();
-    if (loader.dataset.phase === "tab") reset();
   });
 
   window.addEventListener("pageshow", (event) => {

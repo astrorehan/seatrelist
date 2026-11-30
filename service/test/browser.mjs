@@ -120,9 +120,14 @@ async function verifyPageLayout(browser, origin) {
     assert.equal(await walletAnswer.isVisible(), false);
 
     await page.getByRole("button", { name: "Switch to dark theme" }).click();
+    const hero = page.locator(".hero-actions");
+    await hero.getByRole("link", { name: "Sell your ticket", exact: true }).click();
+    await page.getByRole("heading", { name: "Sell your ticket", exact: true }).waitFor();
+    await page.getByLabel("Event name", { exact: true }).waitFor();
+    await page.goBack();
     const official = page.getByRole("region", { name: "Official event listings" });
     const demos = page.getByRole("region", { name: "SeatRelist testnet demos" });
-    await page.locator(".hero-actions").getByRole("link", { name: "Browse testnet tickets" }).click();
+    await page.getByRole("navigation", { name: "Product" }).getByRole("link", { name: "Browse testnet tickets" }).click();
     await demos.waitFor();
     assert.equal(new URL(page.url()).searchParams.get("listing"), "demo");
     assert.equal(await official.count(), 0);
@@ -230,7 +235,7 @@ async function verifyRecordedReceipts(browser, origin) {
     };
 
     await page.goto(origin);
-    await page.locator(".hero-actions").getByRole("link", { name: "View a completed resale" }).click();
+    await page.getByRole("navigation", { name: "Product" }).getByRole("link", { name: "View a completed resale" }).click();
     await verifyReceipt(proof.transactions.resale, "Resale payout");
     for (const [role, wallet] of [["Buyer", proof.roles.buyer], ["Seller", proof.roles.seller]]) {
       const address = page.locator(`#receipt-entries dt:text-is("${role}") + dd`);
@@ -279,7 +284,7 @@ async function verifyRecordedReceipts(browser, origin) {
     const entries = await page.locator("#receipt-entries").innerText();
     assert.doesNotMatch(entries, /Offer #1 reserved/);
     await page.getByRole("button", { name: "Switch to dark theme" }).click();
-    assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+    await page.locator('html[data-theme="dark"]').waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     await page.getByRole("link", { name: "View ticket #1" }).click();
     await watchText(page, "#ticket-details", standby.holder);
@@ -353,7 +358,7 @@ async function scanCamera(page, png) {
       context.drawImage(image, 90, 90, 540, 540);
     };
     draw();
-    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { value: async () => {
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", { writable: true, value: async () => {
       const stream = canvas.captureStream(12);
       const track = stream.getVideoTracks()[0];
       const timer = setInterval(() => {
@@ -566,7 +571,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await buyerUI.page.evaluate(() => { Object.defineProperty(window, "PushManager", { value: undefined, configurable: true }); });
       await check.click();
       await watchText(buyerUI.page, "#notification-status", "Unavailable. Use Check status for offers and expiry times.");
-      assert.equal(await check.isEnabled(), true);
+      await check.and(buyerUI.page.locator(":enabled")).waitFor();
       await buyerUI.page.goto(`${origin}/app?event=${event.address}&wallet=${first.address}#tickets`);
       await watchText(buyerUI.page, "#notification-wallet", `This alert was sent to wallet ${first.address.slice(0, 8)}…${first.address.slice(-4)}`);
     }
@@ -633,7 +638,10 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       assert.equal(await sellerUI.page.locator("#checkout-progress").textContent(), "");
       assert.equal(await sellerUI.page.locator("#checkout-tickets").isVisible(), false);
       await sellerUI.switchAccount(seller);
-      await sellerUI.page.getByRole("link", { name: "My tickets", exact: true }).click();
+      await sellerUI.page.goto(origin);
+      await sellerUI.page.locator(".hero-actions").getByRole("link", { name: "Sell your ticket", exact: true }).click();
+      await sellerUI.page.getByRole("link", { name: "Manage a SeatRelist testnet ticket" }).click();
+      await sellerUI.page.getByLabel("Event", { exact: true }).selectOption(event.address);
       await watchText(sellerUI.page, "#owned-tickets", "Held in this wallet");
     }
     await watchText(sellerUI.page, "#owned-tickets", "Your ticket stays in this wallet until someone buys it.");

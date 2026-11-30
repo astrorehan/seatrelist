@@ -90,6 +90,7 @@
     </div>
 
     <section class="event-directory" id="discover" data-panel aria-labelledby="desk-heading">
+      <p>Bought a ticket elsewhere? <a class="text-link" href="/market?view=sell">Sell your ticket</a> or <a class="text-link" href="/market">browse fan tickets</a>.</p>
       <aside class="standby-proof-callout" aria-label="Recorded standby purchase">
         <p><strong>Automatic standby at face value</strong><span class="muted">See who paid and who got the ticket. No wallet needed.</span></p>
         <a class="button button-outline" href="/app?demo=standby#receipts" data-recorded>See an automatic standby purchase <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
@@ -279,6 +280,7 @@
 
     <div class="tool-view" id="my-tickets" data-panel hidden>
       <section class="tool-panel">
+        <p>Bought your ticket from another issuer? <a class="text-link" href="/market?view=sell">List a fan ticket</a>.</p>
         <div class="panel-line">
           <h2>Tickets in your wallet</h2>
           <button class="text-link" type="button" data-action="my-tickets" disabled>Refresh tickets</button>
@@ -287,7 +289,7 @@
         <div class="owned-feedback" id="owned-feedback" data-state="empty">
           <span class="icon-tile" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg#wallet"></use></svg></span>
           <div>
-            <p id="owned-status" role="status">Connect your wallet to find your tickets.</p>
+            <p id="owned-status" role="status">Choose your event and connect the wallet that holds your ticket.</p>
             <button class="text-link" type="button" data-action="connect-tickets" disabled>Connect a testnet wallet</button>
             <a class="text-link" id="owned-find-tickets" href="#tickets" data-view="tickets" hidden>Browse demo tickets</a>
           </div>

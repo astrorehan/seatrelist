@@ -188,6 +188,138 @@
   font-weight: 600;
 }
 
+.agent-search {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  margin-top: clamp(2rem, 5vw, 4.5rem);
+  padding: clamp(2.25rem, 5vw, 3.75rem) clamp(.75rem, 4vw, 3rem) clamp(2rem, 4vw, 3rem);
+  border: 1px solid var(--border);
+  border-radius: clamp(1.5rem, 4vw, 2.75rem);
+  background: var(--muted);
+  box-shadow: var(--shadow-float);
+}
+.agent-search::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url("/assets/agent-field.webp") center / cover;
+  content: "";
+}
+:root[data-theme="dark"] .agent-search::before { opacity: .1; }
+.agent-search-header {
+  display: grid;
+  justify-items: center;
+  gap: .75rem;
+  text-align: center;
+}
+.agent-search-header h2 { max-width: 23ch; font-weight: 400; text-wrap: balance; }
+
+.agent-diagram {
+  --tile-size: clamp(2.125rem, 5vw, 3.5rem);
+  --tile-radius: clamp(.8rem, 1.8vw, 1.4rem);
+  --tile-gap: clamp(.4rem, 1vw, .75rem);
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  max-width: 48rem;
+  margin: clamp(1.75rem, 3.5vw, 2.5rem) auto 0;
+}
+.agent-connections {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  pointer-events: none;
+}
+.agent-track { stroke: color-mix(in srgb, var(--foreground) 13%, transparent); stroke-width: 1.5; }
+.agent-signal { display: none; }
+.agent-clients, .agent-outcomes {
+  display: grid;
+  gap: var(--tile-gap);
+  padding: 0;
+  list-style: none;
+}
+.agent-clients { grid-template-columns: repeat(2, var(--tile-size)); justify-self: start; }
+.agent-tile, .agent-hub-mark {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: var(--tile-radius);
+  background: var(--card);
+  box-shadow: var(--shadow-card);
+}
+.agent-tile { width: var(--tile-size); height: var(--tile-size); }
+.agent-clients .agent-tile { background: #fff; color: var(--ink); }
+.agent-logo { width: 54%; height: 54%; object-fit: contain; }
+.agent-hub { position: relative; margin-bottom: 1.125rem; }
+.agent-hub-mark {
+  width: clamp(2.875rem, 7.2vw, 4.25rem);
+  aspect-ratio: 1;
+  padding: clamp(.2rem, .65vw, .375rem);
+  border-radius: calc(var(--tile-radius) + .125rem);
+  box-shadow: var(--shadow-float);
+}
+.agent-hub-mark img { width: 100%; height: auto; }
+.agent-hub-label {
+  position: absolute;
+  top: calc(100% + .5rem);
+  left: 50%;
+  width: max-content;
+  transform: translateX(-50%);
+  font-size: clamp(.55rem, 1.1vw, .6875rem);
+}
+.agent-outcomes { justify-self: end; padding-inline-start: .375rem; }
+.agent-outcomes li {
+  display: grid;
+  grid-template-columns: var(--tile-size) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(.375rem, 1vw, .625rem);
+  font-size: clamp(.75rem, 1.5vw, .875rem);
+  font-weight: 500;
+  line-height: 1.2;
+}
+.agent-outcomes .agent-tile { color: var(--accent-foreground); font-size: clamp(.925rem, 2.2vw, 1.4rem); }
+.agent-outcomes li:nth-child(2) .agent-tile { color: var(--pending); }
+.agent-outcomes li:nth-child(3) .agent-tile { color: var(--success); }
+
+.agent-connect {
+  display: grid;
+  justify-items: center;
+  gap: .55rem;
+  margin-top: clamp(1.25rem, 3vw, 2rem);
+  text-align: center;
+}
+.agent-copy { border-radius: 99rem; }
+.agent-connect-note { color: var(--muted-foreground); font-size: .875rem; text-wrap: balance; }
+.agent-url {
+  width: min(100%, 25rem);
+  padding: .5rem .75rem;
+  border: 1px solid var(--input);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--foreground);
+  font: .8rem var(--font-mono);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .agent-signal {
+    display: block;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-dasharray: 11 110;
+    animation: agent-signal-travel 7s linear infinite;
+  }
+  @keyframes agent-signal-travel {
+    from { stroke-dashoffset: 11; }
+    65%, to { stroke-dashoffset: -100; }
+  }
+}
+
 .proof-section { margin-top: clamp(2.5rem, 5.5vw, 4.5rem); }
 .proof-summary {
   max-width: 50rem;
@@ -525,4 +657,6 @@
 @media (forced-colors: active) {
   .hero-phone, .proof-card, .demo-banner, .demo-banner .button { border: 1px solid ButtonText; }
   .proof-card:focus-visible { outline-color: Highlight; }
+  .agent-track { stroke: GrayText; }
+  .agent-signal { display: none; }
 }

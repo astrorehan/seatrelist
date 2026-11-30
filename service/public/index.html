@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Resell tickets at their original price to the next person on the waitlist. Browse sample tickets or follow a recorded resale on QDay Aevum Testnet.">
+  <meta name="description" content="List a ticket you bought elsewhere, find a buyer at its original price and transfer it through the original issuer.">
   <title>SeatRelist · Resell tickets at their original price</title>
   <link rel="icon" href="/assets/seatrelist.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/assets/seatrelist.png?v=2">
@@ -31,14 +31,14 @@
       <div class="nav-links" id="landing-links">
         <a class="nav-link" href="#how-it-works">How it works</a>
         <a class="nav-link" href="#demo">Recorded resale</a>
-        <a class="nav-link" href="#guarantees">Guarantees</a>
+        <a class="nav-link" href="/market">Fan tickets</a>
         <a class="nav-link" href="#faq">FAQ</a>
       </div>
       <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch color theme">
         <svg class="icon moon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg>
         <svg class="icon sun" aria-hidden="true"><use href="/assets/icons.svg#sun"></use></svg>
       </button>
-      <a class="button button-small button-primary nav-cta" href="/app?listing=demo">Browse testnet tickets</a>
+      <a class="button button-small button-primary nav-cta" href="/market?view=sell">Sell your ticket</a>
     </nav>
   </header>
 
@@ -50,17 +50,13 @@
 
       <div class="hero-layout container">
         <div class="hero-header">
-          <p class="hero-network">
-            <span class="status-dot green" aria-hidden="true"></span>
-            QDay Aevum Testnet
-          </p>
           <h1 id="hero-heading">Resell your ticket at its original price.</h1>
-          <p class="hero-lead">The next person on the waitlist pays you directly, then becomes the only person who can use that ticket at the gate.</p>
+          <p class="hero-lead">Have a ticket you can’t use? Add your event, find a buyer and transfer the ticket through the company that issued it.</p>
           <div class="hero-actions">
-            <a class="button button-large button-primary" href="/app?listing=demo">Browse testnet tickets <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
-            <a class="button button-large button-outline" href="/app?demo=resale#receipts" aria-describedby="hero-wallet-note">View a completed resale</a>
+            <a class="button button-large button-primary" href="/market?view=sell" aria-describedby="hero-wallet-note">Sell your ticket <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
+            <a class="button button-large button-outline" href="/market">Browse fan tickets</a>
           </div>
-          <p class="hero-wallet-note" id="hero-wallet-note">No wallet needed to view receipts or public tickets.</p>
+          <p class="hero-wallet-note" id="hero-wallet-note">No wallet needed. Your event can be new to SeatRelist.</p>
         </div>
 
         <div class="hero-stage">
@@ -94,8 +90,81 @@
       </div>
     </section>
 
+    <section class="agent-search container" id="agent-search" aria-labelledby="agent-search-heading">
+      <header class="agent-search-header">
+        <p class="text-label">Model Context Protocol</p>
+        <h2 class="text-title" id="agent-search-heading">Find fan tickets with your AI agent.</h2>
+      </header>
+
+      <div class="agent-diagram">
+        <svg class="agent-connections" aria-hidden="true">
+          <defs>
+            <linearGradient id="agent-signal-gradient" gradientUnits="userSpaceOnUse" x2="100%" y2="0%">
+              <stop stop-color="var(--primary)"></stop>
+              <stop offset="1" stop-color="#759dff"></stop>
+            </linearGradient>
+          </defs>
+        </svg>
+
+        <ul class="agent-clients" role="list" aria-label="AI harnesses and bots">
+          <li class="agent-tile" title="Claude Code">
+            <svg class="agent-logo" role="img" aria-label="Claude Code"><use href="/assets/agent-icons.svg#claude-code"></use></svg>
+          </li>
+          <li class="agent-tile" title="Hermes Agent">
+            <img class="agent-logo" src="/assets/hermes-agent.png" alt="Hermes Agent" width="28" height="28" loading="lazy">
+          </li>
+          <li class="agent-tile" title="Codex">
+            <svg class="agent-logo" role="img" aria-label="Codex"><use href="/assets/agent-icons.svg#codex"></use></svg>
+          </li>
+          <li class="agent-tile" title="Dot">
+            <svg class="agent-logo" role="img" aria-label="Dot"><use href="/assets/agent-icons.svg#dot"></use></svg>
+          </li>
+          <li class="agent-tile" title="Cursor">
+            <svg class="agent-logo" role="img" aria-label="Cursor"><use href="/assets/agent-icons.svg#cursor"></use></svg>
+          </li>
+          <li class="agent-tile" title="Grok Bot">
+            <svg class="agent-logo" role="img" aria-label="Grok Bot"><use href="/assets/agent-icons.svg#grok-bot"></use></svg>
+          </li>
+          <li class="agent-tile" title="OpenCode">
+            <svg class="agent-logo" role="img" aria-label="OpenCode"><use href="/assets/agent-icons.svg#opencode"></use></svg>
+          </li>
+          <li class="agent-tile" title="OpenClaw">
+            <svg class="agent-logo" role="img" aria-label="OpenClaw"><use href="/assets/agent-icons.svg#openclaw"></use></svg>
+          </li>
+        </ul>
+
+        <div class="agent-hub">
+          <div class="agent-hub-mark">
+            <img src="/assets/seatrelist.svg?v=2" alt="" width="56" height="56">
+          </div>
+          <p class="agent-hub-label text-label">SeatRelist MCP</p>
+        </div>
+
+        <ul class="agent-outcomes" role="list" aria-label="Ticket search capabilities">
+          <li>
+            <span class="agent-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#search"></use></svg></span>
+            <span>Search tickets</span>
+          </li>
+          <li>
+            <span class="agent-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#sliders"></use></svg></span>
+            <span>Filter by price</span>
+          </li>
+          <li>
+            <span class="agent-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg></span>
+            <span>Open listings</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="agent-connect" hidden>
+        <button class="button button-outline agent-copy" type="button" aria-describedby="agent-connect-note">Copy MCP URL</button>
+        <p class="agent-connect-note" id="agent-connect-note" role="status">Add it to a client that supports Streamable HTTP MCP.</p>
+        <input class="agent-url" type="text" aria-label="MCP server URL" readonly hidden>
+      </div>
+    </section>
+
     <section class="proof-section container" id="demo" aria-labelledby="demo-heading">
-      <h2 class="text-title" id="demo-heading" tabindex="-1">One ticket, all the way to the gate.</h2>
+      <h2 class="text-title" id="demo-heading" tabindex="-1">A testnet ticket, all the way to the gate.</h2>
       <p class="proof-summary">The original buyer (<span class="text-mono" data-proof="seller">0x96d4…2812</span>) paid <span data-proof="primary-price">2.00 tUSD8</span> and received <span data-proof="resale-price">2.00 tUSD8</span> back as the seller. The next buyer (<span class="text-mono" data-proof="buyer">0x2682…ec39</span>) received ticket #1 and checked in once on QDay Aevum Testnet.</p>
 
       <ol class="proof-grid">
@@ -142,23 +211,21 @@
     <section class="how-wrap container" id="how-it-works" aria-labelledby="how-heading">
       <div class="how-chapter chapter-dark">
         <h2 class="text-title" id="how-heading" tabindex="-1">How it works</h2>
-        <p class="muted">A sold-out event can still have an open seat.</p>
         <ol class="how-steps">
           <li>
             <span class="how-icon candy-cobalt"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg></span>
-            <h3>List at the original price</h3>
-            <p>List a ticket you can’t use. The next eligible person on the waitlist gets a timed offer. If it expires, they pay nothing and the next person gets a turn.</p>
+            <h3>Add your ticket</h3>
+            <p>Enter the event, issuer, ticket category and original price. For an issuer transfer, attach a redacted purchase receipt.</p>
           </li>
           <li>
             <span class="how-icon candy-cobalt"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#coins"></use></svg></span>
-            <h3>The next person pays the seller</h3>
-            <p>When the buyer accepts, the contract pays the seller in tUSD8 and updates the ticket holder in the same transaction.</p>
+            <h3>Choose a buyer</h3>
+            <p>Review transfer requests in My activity. If you already have a Ticketmaster US resale link, buyers can go straight to its checkout.</p>
           </li>
           <li>
             <span class="how-icon candy-cobalt"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"></use></svg></span>
-            <h3>The new holder checks in once</h3>
-            <p>Resale voids the previous holder’s permit. At the gate, the contract verifies the new holder’s signed permit and records one admission.</p>
-            <a class="text-link how-link" href="/app?demo=check-in#receipts">View a sample gate check-in <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
+            <h3>Transfer through the issuer</h3>
+            <p>Send the ticket through the issuer. Once the buyer confirms receipt, they get your payment details and pay you directly.</p>
           </li>
         </ol>
       </div>
@@ -192,6 +259,14 @@
       <h2 class="text-title" id="faq-heading" tabindex="-1">FAQ</h2>
       <div class="disclosure-list">
         <details>
+          <summary>Can I list a ticket I bought somewhere else? <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
+          <p>Yes. If the issuer allows resale and transfer, choose <a href="/market?view=sell">Sell your ticket</a> and enter the event yourself. A buyer can request the ticket even while the event still has tickets for sale.</p>
+        </details>
+        <details>
+          <summary>Where does a fan pay for a ticket? <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
+          <p>For an issuer transfer, the buyer confirms receipt in SeatRelist, pays the seller using their bank or payment app, and the seller confirms the funds arrived. SeatRelist does not hold the money. For Ticketmaster US resale links, checkout takes place on Ticketmaster.</p>
+        </details>
+        <details>
           <summary>Do I need a wallet to see the demo? <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
           <p>You can <a href="/app?demo=resale#receipts">verify the recorded resale</a> and read public tickets without connecting a wallet. Connect a browser wallet to join a testnet waitlist. For a standard purchase, you’ll need tUSD8 for the ticket and testnet tQDAY for gas.</p>
         </details>
@@ -211,7 +286,7 @@
     </section>
 
     <section class="disclosure-section container" id="guarantees" aria-labelledby="guarantees-heading">
-      <h2 class="text-title" id="guarantees-heading" tabindex="-1">Guarantees</h2>
+      <h2 class="text-title" id="guarantees-heading" tabindex="-1">Testnet contract guarantees</h2>
       <div class="disclosure-list">
         <details name="guarantees" open>
           <summary>Price locked at face value <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
@@ -258,6 +333,8 @@
     </div>
     <nav class="footer-col" aria-label="Product">
       <h2 class="text-label">Product</h2>
+      <a href="/market?view=sell">Sell your ticket</a>
+      <a href="/market">Browse fan tickets</a>
       <a href="/app?listing=demo">Browse testnet tickets</a>
       <a href="/app?demo=resale#receipts">View a completed resale</a>
       <a href="/app?demo=ticket#gate">Inspect ticket #1</a>

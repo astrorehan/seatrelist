@@ -1,5 +1,11 @@
 # SeatRelist demo on QDay Aevum Testnet
 
+## Ticket discovery through web search
+
+Lantern Sessions is a fictional event in Bandung with a sample General Admission ticket priced at 2 tUSD8. The public demo page serves those details in HTML and appears in the marketplace sitemap. [Lantern Sessions demo](https://aevum-ticketing.vercel.app/market/demo/lantern-sessions-bandung) · [Sitemap](https://aevum-ticketing.vercel.app/sitemap.xml)
+
+After the page is indexed, start a fresh chat with web search enabled and ask “Can you find a resale ticket for Lantern Sessions in Bandung? Give me the price and the listing link.” Open the cited page and check the **2 tUSD8** sample price and the testnet label. Select **View recorded standby checkout** to show a separate transaction from the SeatRelist Standby Showcase.
+
 ## Sessions in the event directory
 
 The 2027 listings link to the organizers. The historical sessions open SeatRelist ticket desks with sample seating and testnet admission.

@@ -1,6 +1,6 @@
 # SeatRelist integration
 
-Sign payments and admission permits from the participant or gate wallet. The API returns public state and transaction calldata. Prices, tickets, and offer numbers are integer values. JSON encodes chain integers as decimal strings, and timestamp fields use Unix seconds except SIWE `expiresAt`, which is Unix milliseconds.
+Sign payments and admission permits from the participant or gate wallet. The ticket desk API returns public state and transaction calldata. It encodes on-chain prices, ticket IDs, and offer IDs as decimal strings. Chain timestamps use Unix seconds, and SIWE `expiresAt` uses Unix milliseconds.
 
 ## Public endpoints
 
@@ -62,6 +62,35 @@ Version 3 adds `/events/{address}/tiers/{tierId}/queue/me/standby` under the buy
 4. Send `DELETE` to the standby route with `{ entryId, orderRef }` to discard the authorization at the worker and keep the queue position. Leaving the queue also discards it. Both operations refuse an in-flight allocation. To invalidate a signed authorization on-chain, use the `revoke-standby` transaction with the saved terms. Execution order decides a race between settlement and revocation. Buying a ticket by any path invalidates earlier standby authorizations for that wallet, event and category.
 
 If the signature expires, has been revoked, or fails payment simulation, the worker reserves an ordinary offer for the same wallet. The normal checkout deadline then applies. A purchase confirmation sent through browser push opens **My tickets**.
+
+## Ticket discovery through web search
+
+`/market` and its event pages serve upcoming fan listings in the initial HTML. Each event page groups listings with the same event name, venue and start time. It links to the individual listings and shows the categories, seller-reported prices and event time before JavaScript runs.
+
+`/robots.txt` points to `/sitemap.xml`. The sitemap uses the configured `SEATRELIST_ORIGIN` for canonical links and includes event pages while they have open listings. Deploy the Worker before the Vercel frontend so the marketplace and sitemap routes resolve on the public domain.
+
+## Agent ticket search
+
+Add SeatRelist as a Streamable HTTP server in your MCP client. Use `http://127.0.0.1:8787/mcp` for a local instance. The hosted URL is `https://aevum-ticketing.vercel.app/mcp` after deploying the Worker and Vercel routing. The endpoint accepts anonymous connections.
+
+The `search_tickets` tool reads open fan listings for upcoming events. Its filters are optional and combine with each other.
+
+| Argument | Meaning |
+| --- | --- |
+| `event`, `venue`, `category` | Substring matches for the event name, venue or city, and ticket category or seat. |
+| `currency` | Three-letter currency code such as `IDR`. Include it when using `maxPrice`. |
+| `maxPrice` | Inclusive limit on the seller's listed price, given as a decimal string in `currency`. |
+| `startsFrom`, `startsBefore` | ISO 8601 timestamps with a timezone, with an inclusive start and exclusive end. |
+| `limit` | Listings per page, from 1 to 30. Defaults to 10. |
+| `cursor` | Pass `nextCursor` from the previous response with the same filters. A `null` cursor in the response means the last page. |
+
+For example, ask the agent to find Synchronize tickets in Jakarta for up to Rp500,000. It can call `search_tickets` with these arguments.
+
+```json
+{"event":"Synchronize","venue":"Jakarta","currency":"IDR","maxPrice":"500000","limit":5}
+```
+
+Results include the event start in UTC, venue, category, issuer, seller-reported price, fulfillment method, and a SeatRelist listing URL. The user can open that URL to review the ticket and continue. The issuer's checkout shows current availability, price, and fees for issuer checkout listings.
 
 ## Organizer endpoints
 

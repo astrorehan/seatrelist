@@ -12,13 +12,15 @@
     "contracts:export": "node scripts/export-contract.mjs",
     "build": "tsc && esbuild qr=scripts/qr-entry.mjs standby=scripts/standby-entry.mjs --bundle --format=esm --minify --outdir=dist/service/public",
     "test": "pnpm build && node --test dist/service/test/*.test.js",
-    "test:browser": "pnpm build && node --test service/test/browser.mjs",
+    "test:browser": "pnpm build && node --test service/test/browser.mjs service/test/market-browser.mjs",
     "service": "node dist/service/src/main.js",
     "cli": "node dist/service/src/cli.js"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
     "viem": "2.58.8",
-    "web-push": "4.0.0"
+    "web-push": "4.0.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@openzeppelin/contracts": "5.4.0",
