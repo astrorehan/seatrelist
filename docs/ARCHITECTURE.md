@@ -1,6 +1,6 @@
 # SeatRelist architecture
 
-SeatRelist assigns a sold-out category's listed tickets to eligible wallet holders in waitlist order. A resale settles the original category price and transfers admission in one transaction. The gate verifies a permit from the current holder and records one check-in.
+Organizers sell tickets through SeatRelist event contracts. After a category sells out, holders can list tickets for eligible buyers on that category's waitlist. A resale settles the original category price and transfers admission in one transaction. The gate verifies a permit from the current holder and records one check-in.
 
 ## Components and sources of truth
 
@@ -13,6 +13,8 @@ SeatRelist assigns a sold-out category's listed tickets to eligible wallet holde
 | Ticket desk and CLI | The browser app handles checkout, queue status, QR admission, and event operations. The CLI deploys events, runs the timed fixture, inspects receipts, exports reconciliation, and supports operator recovery. [Run instructions](../README.md#operate-or-integrate) |
 
 The contract is authoritative for payments, ownership, and admission. SQLite is authoritative for who enrolled and their order. An organizer can open a waitlist to the public or control it through invitations. FIFO applies to eligible enrolled wallets. An opaque attendee ID supplied during import can prevent enrollment under another wallet using the same ID. Keep the association between IDs and personal information in the organizer's own system. [Pilot operations](PILOT.md)
+
+Replacement issuance relies on the organizer to verify the original purchase and void the original ticket with its issuer. The contract cannot enforce either step outside SeatRelist. [Migration runbook](PILOT.md#replace-tickets-sold-elsewhere)
 
 ## Ticket lifecycle
 
@@ -49,6 +51,7 @@ The organizer configures the ERC-20 token, treasury, initial operator and gates,
 | `reserveStandbyOffer` | In version 3 the queue operator can attach a waiting buyer's EIP-3009 authorization to the usual reservation. The contract checks the listing and existing offers, derives the nonce for the buyer and category, pays the current seller and transfers the ticket. A failed payment rolls back the entire reservation. |
 | `checkIn(ticketId, version, holder, gateEpoch, deadline, signature)` | An enabled gate submits the holder's permit during the admission window. The contract checks holder, version, gate epoch, deadline, and prior use before marking the ticket checked in. |
 | `cancelEvent()` and `claimRefund(ticketId)` | In version 2, the organizer can cancel before check-in opens. The treasury funds all outstanding ticket prices at cancellation. The current holder can claim the original price once after cancellation. [Cancellation runbook](PILOT.md#cancellation-and-reconciliation) |
+| `importTickets(rows)` | In version 4, only the organizer can issue a batch of up to 50 replacement tickets before primary sales close. Issuance is atomic, consumes category capacity, and adds face value to the cancellation reserve requirement without transferring payment. `TicketImported` initializes ticket ownership and category in the index, and the ticket enters the usual resale and check-in flows. |
 
 The contract uses `SafeERC20` and reentrancy guards for payments. Amounts are integers in token base units. On Aevum, **2 tUSD8** is **2,000,000** base units. The receipt reader matches transfers from the configured token to the contract's business events. It accounts separately for treasury primary sales, seller resale payouts, cancellation funding, and refunds. The sponsored path has two transfers in one receipt. [Recorded transactions](DEMO.md)
 
@@ -67,7 +70,7 @@ The service indexes from the deployment block over HTTPS in pages of at most 1,0
 
 ### One-ticket standby authorization
 
-The same FIFO selection runs for every buyer. Once selected, a version 3 buyer's optional signature authorizes the token to pay the event contract exactly one category price by the signed deadline. The nonce commits to the chain, event, category, buyer, price, a random order reference, and the buyer's purchase counter in that category. Every primary or resale purchase by that wallet advances the counter. This also invalidates overlapping authorizations signed on different devices. A buyer can revoke a specific nonce on-chain.
+The same FIFO selection runs for every buyer. On version 3 and later, the selected buyer's optional signature authorizes the token to pay the event contract exactly one category price by the signed deadline. The nonce commits to the chain, event, category, buyer, price, a random order reference, and the buyer's ticket acquisition counter in that category. A primary purchase, resale purchase, or import for that wallet advances the counter and invalidates overlapping authorizations signed on other devices. A buyer can revoke a specific nonce on-chain.
 
 The worker simulates the combined call and rechecks the stored signature, queue membership and invitation when it journals the transaction. Turning standby off before that write prevents submission of the old signature. After a successful fill, `OfferReserved`, both token transfers, `TicketResold` and `StandbyFilled` share a receipt. Confirmed logs drive queue status, ticket ownership, push and reporting after a restart or index rewind.
 

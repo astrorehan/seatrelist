@@ -4,7 +4,6 @@ import { dirname } from "node:path";
 import type { StatementSync } from "node:sqlite";
 import type { Address, Hash, Hex } from "viem";
 import { json, parseDeployment, type Deployment, type EventDetails } from "./chain.js";
-import { TicketMarket } from "./market.js";
 
 export interface ChainEvent {
   block: number;
@@ -72,7 +71,6 @@ export interface SqlConnection {
 
 export class Store {
   private readonly db: SqlConnection;
-  readonly market: TicketMarket;
 
   constructor(source: string | SqlConnection, chainId?: number) {
     if (typeof source === "string") {
@@ -81,7 +79,6 @@ export class Store {
       this.db = new sqlite.DatabaseSync(source);
       this.db.exec("PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;");
     } else this.db = source;
-    this.market = new TicketMarket(this.db);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS wallet_login (

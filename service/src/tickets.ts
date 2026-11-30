@@ -7,18 +7,22 @@ export function walletTickets(store: Store, event: Deployment, wallet: Address) 
     ticketId: string; tierId: string; holder: Address; version: string; listed: boolean; checkedIn: boolean; refunded: boolean;
   }>();
   const history: {
-    kind: "purchase" | "resale-in" | "resale-out" | "listed" | "withdrawn" | "check-in" | "refund";
+    kind: "purchase" | "import" | "resale-in" | "resale-out" | "listed" | "withdrawn" | "check-in" | "refund";
     ticketId: string; tierId: string; block: number; hash: string; amount?: string;
   }[] = [];
 
   for (const { name, args, block, tx: hash } of store.events(event.address)) {
     if (!("ticketId" in args)) continue;
     const ticketId = String(args.ticketId);
-    if (name === "PrimaryPurchased") {
-      const holder = address(args.buyer);
+    if (name === "PrimaryPurchased" || name === "TicketImported") {
+      const holder = address(name === "TicketImported" ? args.holder : args.buyer);
       const tierId = String(args.tierId);
       tickets.set(ticketId, { ticketId, tierId, holder, version: "1", listed: false, checkedIn: false, refunded: false });
-      if (holder === wallet) history.push({ kind: "purchase", ticketId, tierId, block, hash, amount: String(args.amount) });
+      if (holder === wallet) {
+        const entry = { ticketId, tierId, block, hash };
+        history.push(name === "TicketImported" ? { ...entry, kind: "import" }
+          : { ...entry, kind: "purchase", amount: String(args.amount) });
+      }
       continue;
     }
     const ticket = tickets.get(ticketId);

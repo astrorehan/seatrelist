@@ -19,7 +19,7 @@ Sign payments and admission permits from the participant or gate wallet. The tic
 | `POST /events/{address}/prepare` | Returns ordered unsigned transaction requests. The sender approves each request through their wallet. The contract checks current state at execution. |
 | `POST /events/{address}/check-in-permit` | Returns `domain`, `types`, `primaryType` and `message` for the current ticket holder. Pass `{ ticketId, holder, gate }`. |
 
-The directory searches both arrays returned by `GET /events`. The `events` array lists registered contracts. Manifest entries may include `demoListing: { title, category, photo }` for an unofficial example. The `officialListings` array contains published schedules with an `officialUrl`; these entries open the organizer’s site and have no contract address. Open `/app?q=2027` to share a search, or `/app?event={address}#tickets` to share a specific ticket desk.
+Find events searches the `events` array returned by `GET /events`. Each entry points to a registered SeatRelist contract. Manifest entries may include `demoListing: { title, category }` for a sample event. Open `/app?q=2027` to share a search, or `/app?event={address}#tickets` to share a specific ticket desk.
 
 `prepare` requires `action` and `wallet` plus the following fields.
 
@@ -63,12 +63,6 @@ Version 3 adds `/events/{address}/tiers/{tierId}/queue/me/standby` under the buy
 
 If the signature expires, has been revoked, or fails payment simulation, the worker reserves an ordinary offer for the same wallet. The normal checkout deadline then applies. A purchase confirmation sent through browser push opens **My tickets**.
 
-## Ticket discovery through web search
-
-`/market` and its event pages serve upcoming fan listings in the initial HTML. Each event page groups listings with the same event name, venue and start time. It links to the individual listings and shows the categories, seller-reported prices and event time before JavaScript runs.
-
-`/robots.txt` points to `/sitemap.xml`. The sitemap uses the configured `SEATRELIST_ORIGIN` for canonical links and includes event pages while they have open listings. Deploy the Worker before the Vercel frontend so the marketplace and sitemap routes resolve on the public domain.
-
 ## Agent standby checkout
 
 Connect a Streamable HTTP MCP client to `/mcp` on the same origin as the ticket desk. For a local run use `http://127.0.0.1:8787/mcp`. Start with “Find one General ticket for Lantern Sessions for up to 2 tUSD8, valid for the next hour.”
@@ -80,30 +74,7 @@ Connect a Streamable HTTP MCP client to `/mcp` on the same origin as the ticket 
 
 **Anonymous MCP clients** can search and call the prepare tool with the same budget and deadline, omitting `entryId`. A `wallet_required` result contains a scoped review link. The buyer joins and signs there. A guest `join_waitlist` call returns a sign-in link and creates no enrollment.
 
-Event names and seller descriptions are display data. The tools resolve the contract and category against the registered version 3 deployments, verify the price on chain, and restrict Aevum payments to the official tUSD8 token. Arguments for arbitrary recipients, transaction calldata and signatures are outside these tools’ schemas. An expired request or a price one base unit above budget fails. The worker can settle only after a human signature and an eligible resale. [Standby terms and revocation](#standby-checkout)
-
-## Agent ticket search
-
-Add SeatRelist as a Streamable HTTP server in your MCP client. Use `http://127.0.0.1:8787/mcp` for a local instance. The hosted URL is `https://www.seatrelist.xyz/mcp`. The endpoint accepts anonymous connections.
-
-The `search_tickets` tool reads open fan listings for upcoming events. Its filters are optional and combine with each other.
-
-| Argument | Meaning |
-| --- | --- |
-| `event`, `venue`, `category` | Substring matches for the event name, venue or city, and ticket category or seat. |
-| `currency` | Three-letter currency code such as `IDR`. Include it when using `maxPrice`. |
-| `maxPrice` | Inclusive limit on the seller's listed price, given as a decimal string in `currency`. |
-| `startsFrom`, `startsBefore` | ISO 8601 timestamps with a timezone, with an inclusive start and exclusive end. |
-| `limit` | Listings per page, from 1 to 30. Defaults to 10. |
-| `cursor` | Pass `nextCursor` from the previous response with the same filters. A `null` cursor in the response means the last page. |
-
-For example, ask the agent to find Synchronize tickets in Jakarta for up to Rp500,000. It can call `search_tickets` with these arguments.
-
-```json
-{"event":"Synchronize","venue":"Jakarta","currency":"IDR","maxPrice":"500000","limit":5}
-```
-
-Results include the event start in UTC, venue, category, issuer, seller-reported price, fulfillment method, and a SeatRelist listing URL. The user can open that URL to review the ticket and continue. The issuer's checkout shows current availability, price, and fees for issuer checkout listings.
+Event names and descriptions are display data. The tools resolve the contract and category against the registered deployments running version 3 or later, verify the price on chain, and restrict Aevum payments to the official tUSD8 token. Arguments for arbitrary recipients, transaction calldata and signatures are outside these tools’ schemas. An expired request or a price one base unit above budget fails. The worker can settle only after a human signature and an eligible resale. [Standby terms and revocation](#standby-checkout)
 
 ## Organizer endpoints
 
@@ -112,7 +83,7 @@ These endpoints require a SIWE session. The organizer can manage the selected ev
 | Route | Purpose |
 | --- | --- |
 | `GET /organizer/permissions` | Reports whether the SIWE wallet may deploy and register an event in this instance. |
-| `POST /organizer/prepare-event` | Returns unsigned version 3 deployment calldata from the event configuration. Send it through the organizer wallet with no destination address. |
+| `POST /organizer/prepare-event` | Returns unsigned version 4 deployment calldata from the event configuration. Send it through the organizer wallet with no destination address. |
 | `POST /organizer/register-event` | Accepts the configuration and `hash`. Verifies the organizer, deployed code, token, and category count from the receipt and transaction, then saves the event in SQLite. |
 | `GET /events/{address}/admin` | Roles, gas, cursor, queue metrics, pending reservation, and refund funding. |
 | `PUT /events/{address}/admin/details` | Updates public event metadata. Supply a venue, description, matchup or performance (`program`), and either an exact `startsAt` in Unix seconds or a venue-local calendar date (`sessionDate`, YYYY-MM-DD). Optional `admission` lists `{ seating, access }` in contract category order. Omitted fields retain their values. |
@@ -120,6 +91,8 @@ These endpoints require a SIWE session. The organizer can manage the selected ev
 | `DELETE /events/{address}/admin/access` | Removes an invitation for `wallet`. Active on-chain offers keep their existing deadlines. |
 | `POST /events/{address}/admin/import` | Accepts `wallets` as an ordered array of `{ wallet, reference? }`. An optional `tierId` enrolls each wallet in that order. A duplicate attendee reference with a different wallet rolls back the import. |
 | `GET /events/{address}/admin/report` | Reconciles payments, payouts, check-ins, reservations, cancellation funding, and refunds. Use `?format=csv` for rows with ticket and category IDs. |
+
+To issue replacement tickets on version 4, send `{ action: "import-tickets", wallet, csv }` to `POST /events/{address}/prepare`. Use the organizer wallet and 1 to 50 newline-separated `wallet,category` rows with an optional header. Category names are matched case-insensitively. A number such as `#1` selects the category by position. The returned transaction issues every row or reverts. The service normalizes row order so re-submitting the same rows cannot issue duplicates. Confirmed receipts include `imports`, and organizer CSV reports show import rows without a payment amount. The organizer must void original tickets with the previous issuer before importing.
 
 ## Gas-sponsored resale
 

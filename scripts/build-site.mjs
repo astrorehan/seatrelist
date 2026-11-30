@@ -1,8 +1,9 @@
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 import { renderAppPage, renderDocsPage } from "../service/src/product-header.ts";
 
 const directory = new URL("../dist/site/", import.meta.url);
+await rm(directory, { recursive: true, force: true });
 await mkdir(directory, { recursive: true });
 await cp(new URL("../service/public/", import.meta.url), directory, { recursive: true });
 const app = new URL("app.html", directory);

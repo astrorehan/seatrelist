@@ -13,7 +13,10 @@ import { address, contract, publicClient } from "../src/chain.js";
 import { seatRelistAbi } from "../src/generated/seatRelist.js";
 import { Projection } from "../src/projection.js";
 import { tokenAuthorization } from "../src/relay.js";
-import { buildReport } from "../src/report.js";
+import { buildReport, reportCsv } from "../src/report.js";
+import { api } from "../src/api.js";
+import { syncEvent } from "../src/indexer.js";
+import { walletTickets } from "../src/tickets.js";
 import { Store } from "../src/store.js";
 import { waitUntil } from "../src/demo.js";
 import { approveUSD8, checkIn, deployEvent, signCheckIn, write } from "../src/transactions.js";
@@ -88,6 +91,46 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     await write(client, seller, {
       to: deployment.address, data: encodeFunctionData({ abi: seatRelistAbi, functionName: "buyPrimary", args: [1n, purchaseId] }),
     });
+    const server = api(client, store, [deployment], new URL("http://127.0.0.1"));
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const endpoint = server.address();
+      assert(endpoint && typeof endpoint !== "string");
+      const prepare = (wallet: string, csv: string) => fetch(
+        `http://127.0.0.1:${endpoint.port}/events/${deployment.address}/prepare`, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "import-tickets", wallet, csv }),
+        },
+      );
+      const csv = `wallet,category\r\n${seller.address},Supporter\r\n${first.address},#2`;
+      assert.equal((await prepare(seller.address, csv)).status, 403);
+      const invalid = await prepare(admin.address, `wallet,category\n${seller.address},Unknown`);
+      assert.equal(invalid.status, 400);
+      assert.match((await invalid.json()).error, /Line 2/);
+      const prepared = await prepare(admin.address, csv);
+      assert.equal(prepared.status, 200);
+      const { requests } = await prepared.json();
+      await write(client, admin, requests[0]);
+      const duplicate = await prepare(admin.address, `${first.address},supporter\n${seller.address},#2`);
+      assert.equal(duplicate.status, 409);
+      assert.equal((await duplicate.json()).code, "ImportAlreadyIssued");
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+    await syncEvent(client, store, deployment, 1);
+    const [importedTicket] = walletTickets(store, deployment, address(first.address)).tickets;
+    assert.equal(importedTicket.tierId, "2");
+    await write(client, first, {
+      to: deployment.address,
+      data: encodeFunctionData({ abi: seatRelistAbi, functionName: "listForResale", args: [BigInt(importedTicket.ticketId)] }),
+    });
+    await syncEvent(client, store, deployment, 1);
+    store.enqueue(deployment.address, "2", buyer.address, deployment.deployBlock);
+    assert.equal(new Projection(store, deployment).eligible()[0]?.listing.ticketId, importedTicket.ticketId);
+    const supporterEntry = store.currentEntries(deployment.address).find(({ tier }) => tier === "2");
+    assert(supporterEntry);
+    store.withdraw(supporterEntry.id);
     const outdated = await signCheckIn(client, deployment, seller, gate.address, 1n);
     await write(client, seller, {
       to: deployment.address, data: encodeFunctionData({ abi: seatRelistAbi, functionName: "listForResale", args: [1n] }),
@@ -125,6 +168,11 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     await assert.rejects(checkIn(client, deployment, gate, permit), /AlreadyCheckedIn/);
     await worker.tick();
     const report = await buildReport(client, store, deployment);
+    assert.equal(report.importedTickets, 2);
+    assert.match(reportCsv(report), /import,/);
+    const imported = walletTickets(store, deployment, address(seller.address));
+    assert.equal(imported.tickets[0].tierId, "2");
+    assert.equal(imported.history.find(({ kind }) => kind === "import")?.amount, undefined);
     assert.equal(report.primaryUSD8, "2");
     assert.equal(report.resaleUSD8, "2");
     assert.equal(report.payments[1].to, seller.address);

@@ -1,17 +1,18 @@
-import { decodeAbiParameters, keccak256, size, slice, stringToHex, type Address, type Hash, type Hex } from "viem";
+import { decodeAbiParameters, keccak256, size, slice, stringToHex, zeroAddress, type Address, type Hash, type Hex } from "viem";
 import { address, contract, sameAddress, type ChainClient, type Deployment } from "./chain.js";
 import { seatRelistAbi, seatRelistBytecode } from "./generated/seatRelist.js";
 import type { Store } from "./store.js";
 
-const versionTwoBuilds = [
-  { length: 15_880, hash: "0x6004b4ebeec187579eae8f42839166d6ca0e33199cae3b279c601f90b2fb3371" },
-  { length: 15_881, hash: "0x1f0643ad508a610c23e5b85902779ab5fc224f434e7456d076423b5114dbcff4" },
+const previousBuilds = [
+  { version: 2, length: 15_880, hash: "0x6004b4ebeec187579eae8f42839166d6ca0e33199cae3b279c601f90b2fb3371" },
+  { version: 2, length: 15_881, hash: "0x1f0643ad508a610c23e5b85902779ab5fc224f434e7456d076423b5114dbcff4" },
+  { version: 3, length: 17_163, hash: "0xaf5fad6a02ddafdc36cf75ad923aa5349d15ef4c91ee34b58ad1e4ee53661a1c" },
 ];
 
 function creationBuild(input: Hex) {
-  if (input.toLowerCase().startsWith(seatRelistBytecode.toLowerCase())) return { length: size(seatRelistBytecode), version: 3 };
-  for (const { length, hash } of versionTwoBuilds) {
-    if (size(input) >= length && keccak256(slice(input, 0, length)) === hash) return { length, version: 2 };
+  if (input.toLowerCase().startsWith(seatRelistBytecode.toLowerCase())) return { length: size(seatRelistBytecode), version: 4 };
+  for (const { version, length, hash } of previousBuilds) {
+    if (size(input) >= length && keccak256(slice(input, 0, length)) === hash) return { length, version };
   }
 }
 
@@ -70,4 +71,32 @@ export function importRows(value: unknown) {
     const identity = typeof reference === "string" ? reference.trim().toLowerCase() : "";
     return { wallet: address(wallet), identity: identity ? keccak256(stringToHex(identity)) : null };
   });
+}
+
+export function ticketImportRows(value: unknown, categories: string[]) {
+  if (typeof value !== "string") throw new Error("Provide ticket rows as wallet,category");
+  const lines = value.split(/\r?\n/).map((line, index) => ({ line: line.trim(), number: index + 1 }))
+    .filter(({ line }) => line);
+  if (/^wallet\s*,\s*category$/i.test(lines[0]?.line ?? "")) lines.shift();
+  if (!lines.length || lines.length > 50) throw new Error("Provide 1 to 50 tickets per batch");
+
+  return lines.map(({ line, number }) => {
+    const comma = line.indexOf(",");
+    if (comma < 0) throw new Error(`Line ${number}: use wallet,category`);
+    const category = line.slice(comma + 1).trim().toLowerCase();
+    let holder: Address;
+    try {
+      holder = address(line.slice(0, comma).trim());
+      if (holder === zeroAddress) throw new Error();
+    } catch {
+      throw new Error(`Line ${number}: invalid wallet address`);
+    }
+    const matches = /^#[1-9]\d*$/.test(category) ? [Number(category.slice(1))] : categories.flatMap((name, i) =>
+      name.toLowerCase() === category ? [i + 1] : []);
+    const [tierId] = matches;
+    if (matches.length !== 1 || tierId > categories.length) {
+      throw new Error(`Line ${number}: use a unique category name or its number (for example #1)`);
+    }
+    return { holder, tierId: BigInt(tierId) };
+  }).sort((a, b) => Number(a.tierId - b.tierId) || a.holder.localeCompare(b.holder));
 }

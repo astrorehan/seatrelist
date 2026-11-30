@@ -222,7 +222,7 @@ export class Worker {
       if (activeTicket !== 0n) continue;
 
       const args = [ticketId, ticket.listingId, ticket.lastOfferId, first.buyer, expiresAt] as const;
-      const order = deployment.version === 3 ? this.store.standbyOrder(first.id) : undefined;
+      const order = (deployment.version ?? 1) >= 3 ? this.store.standbyOrder(first.id) : undefined;
       const data = await this.reservationData(deployment, operator.address, args, order, block.timestamp);
       const [nonce, gasPrice, balance] = await Promise.all([
         this.client.getTransactionCount({ address: operator.address, blockTag: "pending" }),

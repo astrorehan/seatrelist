@@ -36,7 +36,7 @@ async function toolResult(action: () => Promise<object>) {
 
 export function registerStandbyTools(server: McpServer, origin: URL, services: StandbyTools) {
   const { client } = services;
-  const events = services.deployments.filter(event => event.version === 3 && event.chainId === client.chain.id &&
+  const events = services.deployments.filter(event => (event.version ?? 1) >= 3 && event.chainId === client.chain.id &&
     (event.chainId === 31337 || ([AEVUM_CHAIN_ID, 440050].includes(event.chainId) && sameAddress(event.token, TUSD8))));
 
   async function quote(event: Deployment, tierId: number) {

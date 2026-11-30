@@ -102,7 +102,7 @@ export async function deployEvent(client: ChainClient, organizer: LocalAccount, 
   const deployment: Deployment = {
     name: setup.name, address: address(receipt.contractAddress), chainId: client.chain.id, token: setup.token,
     deployBlock: Number(receipt.blockNumber), deployTx: receipt.transactionHash,
-    categories: setup.categories.map(({ name }) => name), version: 3,
+    categories: setup.categories.map(({ name }) => name), version: 4,
     ...(setup.details ? { details: setup.details } : {}),
   };
   return { deployment, constructorArgs, constructorData };

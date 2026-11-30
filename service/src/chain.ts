@@ -29,7 +29,7 @@ export interface Deployment {
   categories: string[];
   version?: number;
   details?: EventDetails;
-  demoListing?: { title: string; category: string; photo?: string };
+  demoListing?: { title: string; category: string };
 }
 
 export interface EventDetails {
@@ -125,7 +125,7 @@ export function parseDeployment(value: unknown): Deployment {
     chainId <= 0 || typeof deployBlock !== "number" || !Number.isSafeInteger(deployBlock) || deployBlock < 0 ||
     typeof deployTx !== "string" || !isHash(deployTx) || !Array.isArray(categories) || categories.length === 0 ||
     !categories.every((category): category is string => typeof category === "string" && !!category.trim()) ||
-    (version !== 1 && version !== 2 && version !== 3)
+    (version !== 1 && version !== 2 && version !== 3 && version !== 4)
   ) throw new Error("Invalid deployment manifest fields");
   const token = address(entry.token);
   let demoListing: Deployment["demoListing"];
@@ -133,8 +133,7 @@ export function parseDeployment(value: unknown): Deployment {
     const listing = entry.demoListing as Partial<NonNullable<Deployment["demoListing"]>> | null;
     if (typeof listing?.title !== "string" || !listing.title.trim() ||
         typeof listing.category !== "string" || !listing.category.trim()) throw new Error("Invalid demo listing");
-    demoListing = { title: listing.title.trim(), category: listing.category.trim(),
-      ...(typeof listing.photo === "string" ? { photo: listing.photo } : {}) };
+    demoListing = { title: listing.title.trim(), category: listing.category.trim() };
   }
   if (chainId === AEVUM_CHAIN_ID && !sameAddress(token, TUSD8)) throw new Error("Aevum requires official tUSD8");
   return {

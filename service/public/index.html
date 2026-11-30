@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Authorize one ticket at face value. SeatRelist can pay the seller in tUSD8 and transfer the ticket on QDay Aevum Testnet while you are offline.">
-  <title>SeatRelist · Standby checkout on Aevum</title>
+  <meta name="description" content="Sell tickets with face-value resale built in. Fans who can't attend can resell to the waitlist, and the organizer's gate can verify the current holder.">
+  <title>SeatRelist · Ticketing with fair resale built in</title>
   <link rel="icon" href="/assets/seatrelist.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/assets/seatrelist.png?v=2">
   <link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
@@ -50,8 +50,8 @@
 
       <div class="hero-layout container">
         <div class="hero-header">
-          <h1 id="hero-heading">Get the next ticket, even while you’re offline.</h1>
-          <p class="hero-lead">Join a sold-out event’s waitlist and authorize one ticket at face value. When your turn comes, SeatRelist pays the seller in tUSD8 and transfers the ticket to your wallet in the same transaction.</p>
+          <h1 id="hero-heading">Ticketing with fair resale built in.</h1>
+          <p class="hero-lead">Sell your event tickets through SeatRelist. After a category sells out, fans who can't attend can get their money back when the next buyer on your waitlist takes their seat. The contract enforces the original price and transfers the ticket and payout together.</p>
           <div class="hero-actions">
             <a class="button button-large button-primary" href="/app?demo=standby#receipts" aria-describedby="hero-wallet-note">See the 2 tUSD8 receipt <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
             <a class="button button-large button-outline" href="/app?event=0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9&amp;tier=1#tickets">Join the Lantern Sessions waitlist</a>
@@ -92,7 +92,7 @@
 
     <section class="how-wrap container" id="how-it-works" aria-labelledby="how-heading">
       <div class="how-chapter chapter-dark">
-        <h2 class="text-title" id="how-heading" tabindex="-1">How it works</h2>
+        <h2 class="text-title" id="how-heading" tabindex="-1">How standby checkout works</h2>
         <ol class="how-steps">
           <li>
             <span class="how-icon candy-cobalt"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg></span>
@@ -237,15 +237,15 @@
       <h2 class="text-title" id="next-heading">Where to go next</h2>
       <ul class="next-grid">
         <li>
-          <a class="next-card" href="/app?listing=demo">
+          <a class="next-card" href="/app#discover">
             <span>Browse testnet events <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></span>
             <p>Pick a sample event to try checkout or join its waitlist.</p>
           </a>
         </li>
         <li>
-          <a class="next-card" href="/app?listing=official">
-            <span>Visit organizer ticket sites <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></span>
-            <p>Check real ticket availability on the event organizer’s website.</p>
+          <a class="next-card" href="/app#organizer">
+            <span>Open the organizer desk <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></span>
+            <p>Set up a testnet event with ticket categories, prices, and gate staff.</p>
           </a>
         </li>
         <li>
@@ -327,9 +327,7 @@
     </div>
     <nav class="footer-col" aria-label="Product">
       <h2 class="text-label">Product</h2>
-      <a href="/market?view=sell">Sell your ticket</a>
-      <a href="/market">Browse fan tickets</a>
-      <a href="/app?listing=demo">Browse testnet events</a>
+      <a href="/app#discover">Browse testnet events</a>
       <a href="/app?demo=resale#receipts">View a completed resale</a>
       <a href="/app?demo=ticket#gate">Inspect ticket #1</a>
     </nav>

@@ -20,6 +20,13 @@ For each conversation record the date, organizer role, event size, an attributab
 3. If the event is invitation-only, turn on that setting and import wallets in their intended order. To assign unique attendee IDs, import `wallet,reference` with opaque IDs from the organizer's system. Existing reservations stay valid through their normal deadline. Leave the category field on **Invite only** if participants should enter the queue themselves.
 4. Serve the app over HTTPS for venue devices. Open it on both gate devices ahead of time. Ask an opted-in attendee to verify that their browser receives a real offer notification while the page is closed. Opening the app and checking the waitlist remains available if the device declines notifications.
 
+## Replace tickets sold elsewhere
+
+1. Configure a version 4 event with capacity for the tickets already sold and any remaining inventory. Set each category's resale and cancellation refund amount to the agreed face value. Collect and verify a wallet for every ticket holder.
+2. Void the original tickets with their issuer before issuing replacements. SeatRelist cannot verify external purchases or invalidate tickets issued by Loket, Ticketmaster, or another system. Switch gate staff to the SeatRelist ticket list to avoid duplicate admission.
+3. Before primary sales close, use **Organizer → Replace previously sold tickets**. Paste one `wallet,category` row per ticket in batches of up to 50. Use the category name or its one-based number, such as `#1`. Repeat a wallet on multiple rows if it holds multiple tickets. Confirm each batch and reconcile the import receipts before sending the next one. The organizer form rejects a previously issued batch even if its rows are reordered.
+4. Tell holders to open **My tickets** with the wallet they provided. Replacements follow the standard resale and check-in rules. Keep enough tUSD8 in the treasury to fund cancellation refunds at category face value, including tickets paid through the original issuer. The import itself moves no payment.
+
 ## At the door
 
 - Match the selected event and gate wallet. Ask the current holder to select that gate and sign a short-lived QR. Use **Read QR image** or paste the permit if the camera is unavailable.

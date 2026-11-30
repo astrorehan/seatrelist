@@ -2,10 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 import { httpServerHandler } from "cloudflare:node";
 import { privateKeyToAccount } from "viem/accounts";
 import manifest from "../../deployments/aevum.json";
-import marketTemplate from "../../service/templates/market.html";
 import { api } from "../../service/src/api.ts";
 import { assertChain, contract, parseDeployment, publicClient, verifyDeployment } from "../../service/src/chain.ts";
-import { isMarketPagePath } from "../../service/src/market-pages.ts";
 import { Projection } from "../../service/src/projection.ts";
 import { Push } from "../../service/src/push.ts";
 import { Relay } from "../../service/src/relay.ts";
@@ -51,7 +49,7 @@ export class TicketDesk extends DurableObject {
     this.relay = sponsor && new Relay(this.client, this.store, sponsor, options.gasPriceCap, options.confirmations);
     this.push = new Push(this.store, origin);
     this.handler = httpServerHandler(api(this.client, this.store, this.events, origin, {
-      worker: this.worker, relay: this.relay, push: this.push, confirmations: options.confirmations, marketTemplate, legacyOrigin,
+      worker: this.worker, relay: this.relay, push: this.push, confirmations: options.confirmations, legacyOrigin,
       wakeEvent: async (event) => { this.warmEvent(event); await this.schedule(); },
     }));
     this.sql = ctx.storage.sql;
@@ -115,8 +113,8 @@ export class TicketDesk extends DurableObject {
 export default {
   fetch(request, env) {
     const url = new URL(request.url);
-    if (!isMarketPagePath(url.pathname) && url.pathname !== "/mcp" &&
-        !/^\/(events|transactions|auth|organizer|push|health|market-api)(\/|$)/.test(url.pathname)) {
+    if (url.pathname !== "/mcp" &&
+        !/^\/(events|transactions|auth|organizer|push|health)(\/|$)/.test(url.pathname)) {
       return Response.redirect(new URL(url.pathname + url.search, env.SEATRELIST_ORIGIN), 302);
     }
     return env.QUEUE.getByName("aevum-44005").fetch(request);

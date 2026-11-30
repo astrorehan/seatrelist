@@ -71,6 +71,7 @@ export async function inspectReceipt(client: ChainClient, deployment: Deployment
     block: Number(receipt.blockNumber),
     feePayer: address(receipt.from),
     payments,
+    imports: seatLogs.filter((log) => log.eventName === "TicketImported").map((log) => log.args),
     listings: seatLogs
       .filter((log) => log.eventName === "TicketListed" || log.eventName === "ListingWithdrawn")
       .map(({ eventName, args }) => ({ kind: eventName === "TicketListed" ? "listed" : "withdrawn", ...args })),
@@ -89,7 +90,7 @@ export async function buildReport(client: ChainClient, store: Store, deployment:
   const cursor = store.cursor(deployment.address);
   const events = store.events(deployment.address);
   const hashes = [...new Set(events.filter((log) =>
-    ["PrimaryPurchased", "OfferReserved", "TicketResold", "TicketCheckedIn", "EventCancelled", "TicketRefunded"].includes(log.name)
+    ["PrimaryPurchased", "TicketImported", "OfferReserved", "TicketResold", "TicketCheckedIn", "EventCancelled", "TicketRefunded"].includes(log.name)
   ).map((log) => log.tx))];
   const evidence: Awaited<ReturnType<typeof inspectReceipt>>[] = [];
   for (const hash of hashes) evidence.push(await inspectReceipt(client, deployment, hash));
@@ -103,6 +104,7 @@ export async function buildReport(client: ChainClient, store: Store, deployment:
     primaryUSD8: formatUnits(totals.primary, 6),
     resaleUSD8: formatUnits(totals.resale, 6),
     standbyPurchases: payments.filter((row) => row.standbyOrder).length,
+    importedTickets: evidence.reduce((sum, entry) => sum + entry.imports.length, 0),
     refundUSD8: formatUnits(totals.refund, 6),
     fundedUSD8: formatUnits(evidence.reduce((sum, entry) => sum + entry.cancellations.reduce((total, row) => total + row.amount, 0n), 0n), 6),
     evidence,
@@ -111,9 +113,13 @@ export async function buildReport(client: ChainClient, store: Store, deployment:
 
 export function reportCsv(report: Awaited<ReturnType<typeof buildReport>>) {
   const tiers = new Map(report.payments.map(({ ticketId, tierId }) => [ticketId, tierId]));
+  for (const { imports } of report.evidence) {
+    for (const { ticketId, tierId } of imports) tiers.set(String(ticketId), String(tierId));
+  }
   const rows: Record<string, unknown>[] = [];
-  for (const { block, hash, payments, offers, checkIns, cancellations } of report.evidence) {
+  for (const { block, hash, payments, imports, offers, checkIns, cancellations } of report.evidence) {
     rows.push(...payments.map((row) => ({ ...row })));
+    for (const { ticketId, tierId, holder } of imports) rows.push({ kind: "import", block, hash, ticketId, tierId, to: holder });
     for (const offer of offers) rows.push({
       kind: "reservation", block, hash, ticketId: offer.ticketId, tierId: tiers.get(String(offer.ticketId)),
       offerId: offer.offerId, to: offer.buyer, expiresAt: offer.expiresAt,

@@ -26,7 +26,7 @@ function details(field, prefix) {
 export function organizerActions(context) {
   const {
     field, request, signIn, eventPath, selectedEvent, getAccount, getWorker, getAdmin, date, formatPrice,
-    renderFields, send, registerCreated, setState, updateControls, refreshDetails,
+    renderFields, send, finishAction, registerCreated, setState, updateControls, refreshDetails,
   } = context;
 
   async function change(section, method, value) {
@@ -152,11 +152,16 @@ export function organizerActions(context) {
       await load();
       return "Invitation removed.";
     },
+    async "import-tickets"() {
+      if (!field("confirm-ticket-import").checked) throw new Error("Confirm that the original tickets have been voided.");
+      return finishAction("import-tickets", await send("import-tickets", { csv: field("ticket-import-csv").value }));
+    },
     async report() {
       const report = await change("report", "GET");
       renderFields(field("report-totals"), [
         ["Primary sales", `${report.primaryUSD8} tUSD8`], ["Resale payouts", `${report.resaleUSD8} tUSD8`],
-        ...(selectedEvent().version === 3 ? [["Standby purchases", report.standbyPurchases]] : []),
+        ...((selectedEvent().version ?? 1) >= 4 ? [["Replacement tickets", report.importedTickets]] : []),
+        ...((selectedEvent().version ?? 1) >= 3 ? [["Standby purchases", report.standbyPurchases]] : []),
         ["Cancellation funding", `${report.fundedUSD8} tUSD8`], ["Refunded", `${report.refundUSD8} tUSD8`],
         ["Check-ins", report.evidence.reduce((total, entry) => total + entry.checkIns.length, 0)],
         ["Indexed block", report.asOfBlock ?? "Waiting for chain"],
