@@ -1,16 +1,16 @@
 # SeatRelist
 
-SeatRelist lets fans list a transferable ticket bought from an external issuer. Choose **Sell your ticket** on the home page, enter the event and face value, and publish it. Buyers can search **Browse fan tickets** and request a transfer. Sellers manage requests in **My activity**. For a manual transfer, the buyer confirms the ticket arrived in their issuer account before seeing the seller’s payment details. The seller confirms payment in their bank or payment app. Ticketmaster US resale links take buyers to the issuer’s checkout.
+If you can’t attend a sold-out event, you can list your SeatRelist ticket at face value. On QDay Aevum Testnet, the same transaction that pays you in tUSD8 transfers the right to enter to the buyer. A waitlisted buyer who has authorized standby checkout can close the app before you list.
 
-The QDay Aevum Testnet demo lets a sold-out event offer a ticket to its waitlist at the original price. A single resale transaction pays the current holder in tUSD8 and makes the buyer the new holder. The gate admits that holder once.
+**See the 2 tUSD8 standby receipt.** Open the replay without a wallet. Under **Seller received**, check the payout. Under **Ticket now held by**, check who received ticket #1. Both are recorded in block **4,420,007**. [Open the receipt](https://www.seatrelist.xyz/app?demo=standby#receipts) · [Verify the transaction in the explorer](https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63)
 
-**Standby checkout** lets a buyer close the app and still get the next ticket when their turn comes. On a version 3 event, they authorize one ticket in one category for the exact face value. Their tUSD8 stays in their wallet until the queue worker can pay the seller and transfer the ticket together. The worker covers gas. A buyer who prefers to decide later can still join the same FIFO waitlist and accept an ordinary offer.
+The 2:39 captioned video shows a buyer on Anvil authorizing one ticket in one category at its exact price, with an expiry. The buyer leaves, a seller lists a seat, and the queue operator pays gas to complete the purchase. The video then opens the separate public Aevum receipt. [Watch the walkthrough](https://www.seatrelist.xyz/assets/standby-checkout.mp4)
 
-The testnet demo targets Web3 event organizers who already accept wallet payments. Organizers control event configuration and waitlist admission. The contract enforces one buyer per active offer, the original ticket price, and the holder who can authorize check-in.
+The testnet demo targets Web3 event organizers who already accept wallet payments. Organizers control event configuration and waitlist admission. Buyers can also join the queue and accept an offer themselves. The contract enforces one buyer per active offer, the original ticket price, and the holder who can authorize check-in.
 
 ## Try the demo
 
-Open the [hosted SeatRelist demo](https://aevum-ticketing.vercel.app/) or run it locally with Docker.
+Use the public receipt above or run the same replay locally with Docker.
 
 The original Aevum demo has two reservations, an expired first offer, one resale for **2 tUSD8**, and one check-in. The version 2 browser rehearsal covers sponsored resale, door recovery, and a separate cancellation and refund. **SeatRelist Product Showcase** is an open version 2 event for primary sales and resale. [Demo and receipts](docs/DEMO.md) · [Deployment manifest](deployments/aevum.json)
 
@@ -19,7 +19,7 @@ docker build -t seatrelist:demo .
 docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo
 ```
 
-Open `http://127.0.0.1:8787` and choose **Sell your ticket** to list an external ticket, or **Browse fan tickets** to request one. For the blockchain demo, choose **Browse testnet tickets** under **Where to go next**. Select **See an automatic standby purchase** to see the buyer, seller, and ticket transfer without connecting a wallet. Select **View ticket #1** to inspect the ticket. To try primary checkout on the **Synchronize Fest 2026** demo, use a wallet with testnet tQDAY and tUSD8. Run the worker in operator mode for automatic reservations.
+Open `http://127.0.0.1:8787/app?demo=standby#receipts` and select **View ticket #1** to inspect the ticket. To try primary checkout on the **Synchronize Fest 2026** demo, use a wallet with testnet tQDAY and tUSD8. Run the worker in operator mode for automatic reservations.
 
 The public ticket desk serves static files from Vercel. API requests go to a Cloudflare Worker backed by a SQLite Durable Object. Its alarms process offers and authorized purchases after attendees close the app. Open **SeatRelist Standby Showcase** to try version 3 with test tokens. The Docker build runs the same ticket service with local SQLite. [Standby ticket desk](https://aevum-ticketing.vercel.app/app?event=0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9#tickets) · [Hosting and operations](docs/API.md#hosting-and-operations)
 
@@ -97,6 +97,8 @@ flowchart LR
 - The receipt reader verifies tUSD8 transfers in the same receipt. It reports primary sales, resale payouts, refunds, and cancellation funding separately.
 
 ## Operate or integrate
+
+**Fan marketplace.** For a ticket bought from an external issuer, choose **Sell your ticket** or **Browse fan tickets**. Sellers manage requests in **My activity**. With a manual transfer, the seller sends the ticket first. After the buyer confirms receipt in their issuer account, they see the payment details and pay the seller directly. SeatRelist provides no payment protection for this flow. If the seller shares a Ticketmaster US resale listing, the buyer can use Ticketmaster’s checkout. [Open the fan marketplace](https://www.seatrelist.xyz/market)
 
 Agents can search published fan tickets through `search_tickets` on the SeatRelist MCP server. Connect with Streamable HTTP at `http://127.0.0.1:8787/mcp` when running locally. Search by event, venue or city, category, dates, and budget, then open a result in the marketplace. [Agent ticket search](docs/API.md#agent-ticket-search)
 
