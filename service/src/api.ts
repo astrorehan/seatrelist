@@ -9,9 +9,9 @@ import { generatePrivateKey } from "viem/accounts";
 import { Auth } from "./auth.js";
 import { renderAppPage, renderDocsPage } from "./product-header.js";
 import { serveMcp } from "./mcp.js";
-import { AEVUM_CHAIN_ID, AEVUM_RPC, address, contract, eventDetails, eventSnapshot, eventState, json, sameAddress, uint, type ChainClient, type Deployment } from "./chain.js";
+import { AEVUM_CHAIN_ID, AEVUM_RPC, address, contract, eventDetails, eventSnapshot, eventState, hasOnchainWaitlist, json, sameAddress, uint, type ChainClient, type Deployment } from "./chain.js";
 import { seatRelistAbi } from "./generated/seatRelist.js";
-import { eventRoles, gatesFor, importRows, ticketImportRows, verifiedEvent } from "./organizer.js";
+import { eventRoles, gatesFor, importRows, prepareWaitlistImport, ticketImportRows, verifiedEvent } from "./organizer.js";
 import { Projection, type QueueStatus } from "./projection.js";
 import { pushSubscription, type Push } from "./push.js";
 import { enrollmentReceipt, queueAuditSigner } from "./queue-audit.js";
@@ -44,6 +44,9 @@ const contractErrors: Record<string, string> = {
   EventIsCancelled: "This event was cancelled",
   CancellationClosed: "Cancellation closed when check-in opened",
   RefundUnavailable: "There is no claimable refund for this ticket",
+  InvitationRequired: "This waitlist requires an organizer invitation",
+  StaleWaitlistEntry: "The waitlist entry changed. Check status and try again.",
+  InvalidWaitlistAuthorization: "The waitlist signature is invalid or expired. Sign a new request.",
   ERC20InsufficientAllowance: "The treasury must approve the full refund amount",
   ERC20InsufficientBalance: "The treasury needs enough tUSD8 to fund every refund",
 };
@@ -68,6 +71,7 @@ const staticFiles = new Map<string, [string, string]>([
   ["/navigation.js", ["navigation.js", script]],
   ["/theme.js", ["theme.js", script]],
   ["/app.js", ["app.js", script]],
+  ["/replay.js", ["replay.js", script]],
   ["/checkout.js", ["checkout.js", script]],
   ["/organizer.js", ["organizer.js", script]],
   ["/sw.js", ["sw.js", script]],
@@ -126,6 +130,12 @@ function getBuyer(input: unknown) {
 
 function getUint(input: unknown) {
   try { return uint(input); } catch { throw new HttpError(400, "Invalid unsigned integer"); }
+}
+
+function getUint64(input: unknown) {
+  const value = getUint(input);
+  if (value >= 2n ** 64n) throw new HttpError(400, "Value exceeds uint64");
+  return value;
 }
 
 function getTier(event: Deployment, input: unknown) {
@@ -351,6 +361,18 @@ interface Services {
   wakeEvent?(event: Deployment): Promise<void>;
 }
 
+const waitlistTypes = {
+  EIP712Domain: [
+    { name: "name", type: "string" }, { name: "version", type: "string" },
+    { name: "chainId", type: "uint256" }, { name: "verifyingContract", type: "address" },
+  ],
+  WaitlistUpdate: [
+    { name: "tierId", type: "uint256" }, { name: "buyer", type: "address" }, { name: "join", type: "bool" },
+    { name: "entryId", type: "uint64" }, { name: "deadline", type: "uint64" },
+  ],
+} as const;
+const WAITLIST_SIGNATURE_SECONDS = 120n;
+
 export function api(client: ChainClient, store: Store, deployments: Deployment[], origin: URL, services: Services = {}) {
   const auditSigner = queueAuditSigner(store.queueAuditKey(generatePrivateKey));
   const primaryAuth = new Auth(origin, deployments[0].chainId, store);
@@ -403,11 +425,61 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
   }
 
   async function withQueueReceipt(event: Deployment, tierId: string, status: QueueStatus): Promise<QueueStatus> {
+    if (hasOnchainWaitlist(event)) return status;
     const cursor = status.entryId === null ? undefined : store.cursor(event.address);
     if (cursor) store.startQueueAudit(event.address, cursor.block);
     const enrollment = status.entryId === null ? undefined : store.auditEnrollment(event.address, tierId, status.entryId);
     const scope = { chainId: event.chainId, event: event.address, tierId };
     return { ...status, receipt: enrollment ? await auditSigner.receipt(enrollmentReceipt(scope, enrollment)) : null };
+  }
+
+  async function updateWaitlist(request: IncomingMessage, event: Deployment, tierId: bigint, buyer: Address,
+    state: Awaited<ReturnType<typeof eventState>>) {
+    const { method } = request;
+    if (method !== "POST" && method !== "PUT" && method !== "DELETE") throw new HttpError(405, "Method not allowed");
+    const input = await readBody(request);
+    if (method === "POST" && typeof input.join !== "boolean") throw new HttpError(400, "Choose whether to join or leave");
+    const join = method === "PUT" || (method === "POST" && input.join === true);
+    const target = { ...contract(event), blockNumber: state.block };
+    if (join) {
+      if (state.cancelled || state.time >= state.resaleClose) throw new HttpError(410, "The waitlist is closed");
+      const [restricted, invited] = await Promise.all([
+        client.readContract({ ...target, functionName: "waitlistRestricted" }),
+        client.readContract({ ...target, functionName: "waitlistInvited", args: [buyer] }),
+      ]);
+      if (restricted && !invited) throw new HttpError(403, "This waitlist requires an organizer invitation");
+    }
+    const operator = await client.readContract({ ...target, functionName: "queueOperator" });
+    const ready = services.worker?.availability(event, operator) === "ready";
+    if (method === "POST") {
+      const [[entryId, waiting], [activeTicket]] = await Promise.all([
+        client.readContract({ ...target, functionName: "waitlistEntries", args: [tierId, buyer] }),
+        client.readContract({ ...target, functionName: "activeOfferFor", args: [tierId, buyer] }),
+      ]);
+      if (activeTicket) throw new HttpError(409, "Resolve the active offer before changing your waitlist entry");
+      if (waiting === join) return { completed: true };
+      if (!ready && !join) {
+        const data = encodeFunctionData({ abi: seatRelistAbi, functionName: "updateWaitlist", args: [tierId, false, entryId] });
+        return { transaction: { to: event.address, data, label: "Leave the waitlist" } };
+      }
+      if (!ready) throw new HttpError(503, "Automatic offers are paused for this event. Try again later.");
+      const expires = state.time + WAITLIST_SIGNATURE_SECONDS;
+      const deadline = join && state.resaleClose < expires ? state.resaleClose : expires;
+      return { authorization: {
+        domain: { name: "SeatRelist", version: "1", chainId: event.chainId, verifyingContract: event.address },
+        types: waitlistTypes, primaryType: "WaitlistUpdate", message: { tierId, buyer, join, entryId, deadline },
+      } };
+    }
+    if (!ready) throw new HttpError(503, "Queue sponsorship is temporarily unavailable");
+    const entryId = getUint64(input.entryId);
+    const deadline = getUint64(input.deadline);
+    if (deadline <= state.time || deadline > state.time + WAITLIST_SIGNATURE_SECONDS || (join && deadline > state.resaleClose)) {
+      throw new HttpError(409, "Sign a waitlist request with a current deadline");
+    }
+    const signature = getSignature(input.signature);
+    const hash = await services.worker?.relayWaitlistUpdate(event, [tierId, buyer, join, entryId, deadline, signature]);
+    if (!hash) throw new HttpError(503, "The queue worker is confirming another transaction. Try again shortly.", "QueueTransactionPending");
+    return { hash };
   }
 
   async function joinWaitlist(event: Deployment, tierId: bigint, buyer: Address, afterEntryId?: unknown,
@@ -419,6 +491,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
     const latest = new Projection(store, event);
     const previous = latest.status(tier, buyer);
     if (previous.state === "restricted") throw new HttpError(403, "This waitlist requires an organizer invitation");
+    if (hasOnchainWaitlist(event)) return previous;
     const terminal = ["expired", "withdrawn", "purchased"].includes(previous.state);
     if (previous.state === "absent" || (terminal && previous.entryId === afterEntryId)) {
       if (!latest.cursor) throw new HttpError(503, "Waitlist is catching up to the chain");
@@ -448,6 +521,10 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
     }
     const orderRef = existingRef ?? store.standbyReference(entry.entryId);
     const target = { ...contract(event), blockNumber: state.block };
+    if (hasOnchainWaitlist(event)) {
+      const [onchainId, waiting] = await client.readContract({ ...target, functionName: "waitlistEntries", args: [tierId, buyer] });
+      if (!waiting || entry.onchainEntryId !== String(onchainId)) throw new HttpError(409, "Refresh your waitlist entry");
+    }
     const [nonce, amount, revoked] = await client.readContract({ ...target, functionName: "standbyAuthorization", args: [tierId, buyer, orderRef] });
     if (revoked) throw new HttpError(409, "This authorization was revoked. Turn off the old order before signing another.");
     const typed = await tokenAuthorization(client, event, buyer, amount, nonce, 0n, validBefore);
@@ -559,6 +636,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
             nativeCurrency: chain.nativeCurrency, explorer: chain.blockExplorers?.default.url,
           }, events: deployments.map((event) => ({
             ...event, details: publicDetails(event),
+            waitlistMode: hasOnchainWaitlist(event) ? "onchain" : "service",
             relay: Boolean(services.relay && (event.version ?? 1) >= 2),
           })),
           confirmations: services.confirmations ?? 2, pushKey: services.push?.publicKey,
@@ -638,6 +716,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       const event = deployments.find(({ address: candidate }) => candidate === eventAddress);
       if (!event) throw new HttpError(404, "Unknown route or event");
       const target = contract(event);
+      const onchain = hasOnchainWaitlist(event);
 
       if (section === "admin" && !extra.length) {
         const wallet = walletSession(request);
@@ -647,10 +726,11 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         if (!organizer && !treasury) throw new HttpError(403, "Connect the organizer or treasury wallet");
         const state = await eventState(client, event);
         if (request.method === "GET" && !id) {
-          const { restricted, wallets } = store.access(event.address);
-          const [gas, refundableAmount] = await Promise.all([
+          const projection = new Projection(store, event);
+          const [gas, refundableAmount, restricted] = await Promise.all([
             client.getBalance({ address: roles.operator }),
             (event.version ?? 1) >= 2 ? client.readContract({ ...target, blockNumber: state.block, functionName: "refundableAmount" }) : null,
+            onchain ? client.readContract({ ...target, blockNumber: state.block, functionName: "waitlistRestricted" }) : projection.access.restricted,
           ]);
           let refundFunding;
           let escrow;
@@ -677,11 +757,11 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
           }
           return send(response, {
             ...roles, state, refundableAmount, refundFunding, escrow, canManage: organizer, canFund: treasury,
-            gates: gatesFor(store, event), restricted, wallets: organizer ? [...wallets] : [],
+            gates: gatesFor(store, event), restricted, wallets: organizer ? [...projection.access.wallets] : [],
             operatorGas: formatEther(gas), cursor: store.cursor(event.address) ?? null,
             worker: services.worker?.availability(event, roles.operator) ?? "disabled",
             ...services.worker?.diagnostics(event),
-            backlog: new Projection(store, event).backlog(state.cancelled || state.time >= state.resaleClose),
+            backlog: projection.backlog(state.cancelled || state.time >= state.resaleClose),
           });
         }
         if (!organizer) throw new HttpError(403, "Only the event organizer can manage this event");
@@ -706,26 +786,38 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         if (request.method === "PUT" && id === "access") {
           const input = await readBody(request);
           if (typeof input.restricted !== "boolean") throw new HttpError(400, "Choose whether to restrict the waitlist");
+          if (onchain) {
+            const data = encodeFunctionData({ abi: seatRelistAbi, functionName: "setWaitlistRestricted", args: [input.restricted] });
+            return send(response, { requests: [{ to: event.address, data, label: "Update waitlist access" }] });
+          }
           store.setAccess(event.address, input.restricted);
           return send(response, { restricted: input.restricted });
         }
         if (request.method === "DELETE" && id === "access") {
           const input = await readBody(request);
-          store.removeWallet(event.address, getBuyer(input.wallet));
+          const wallet = getBuyer(input.wallet);
+          if (onchain) {
+            const data = encodeFunctionData({ abi: seatRelistAbi, functionName: "removeWaitlistInvitation", args: [wallet] });
+            return send(response, { requests: [{ to: event.address, data, label: "Remove waitlist invitation" }] });
+          }
+          store.removeWallet(event.address, wallet);
           return send(response, { removed: true });
         }
         if (request.method === "POST" && id === "import") {
           const input = await readBody(request, 128_000);
           const rows = validated(() => importRows(input.wallets));
+          const tierId = input.tierId == null ? 0n : getTier(event, input.tierId);
           let enrol: { tier: string; block: number } | undefined;
-          if (input.tierId != null) {
-            const fresh = await eventState(client, event);
-            if (fresh.cancelled || fresh.time >= fresh.resaleClose) throw new HttpError(410, "The waitlist is closed");
+          if (tierId) {
+            if (state.cancelled || state.time >= state.resaleClose) throw new HttpError(410, "The waitlist is closed");
             const cursor = store.cursor(event.address);
-            if (!cursor) throw new HttpError(503, "Waitlist is catching up to the chain");
-            enrol = { tier: String(getTier(event, input.tierId)), block: cursor.block };
-            store.startQueueAudit(event.address, cursor.block);
+            if (!onchain) {
+              if (!cursor) throw new HttpError(503, "Waitlist is catching up to the chain");
+              enrol = { tier: String(tierId), block: cursor.block };
+              store.startQueueAudit(event.address, cursor.block);
+            }
           }
+          if (onchain) return send(response, validated(() => prepareWaitlistImport(store, event, tierId, rows)));
           return send(response, validated(() => store.importWallets(event.address, rows, enrol)));
         }
         throw new HttpError(404, "Unknown organizer action");
@@ -829,6 +921,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         return send(response, await standbyRequest(request, event, tierId, walletSession(request)));
       }
       if (request.method === "GET" && extra.join("/") === "queue/audit") {
+        if (onchain) throw new HttpError(404, "This event records waitlist allocations on chain");
         const after = Number(getUint(url.searchParams.get("after") ?? "0"));
         const limit = Number(getUint(url.searchParams.get("limit") ?? "50"));
         if (!Number.isSafeInteger(after) || limit < 1 || limit > 100) throw new HttpError(400, "Invalid audit page");
@@ -841,6 +934,9 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       }
       if (extra.join("/") !== "queue/me") throw new HttpError(404, "Unknown route");
       const buyer = walletSession(request);
+      if (onchain && request.method !== "GET") {
+        return send(response, await updateWaitlist(request, event, tierId, buyer, await eventState(client, event)));
+      }
       const tier = tierId.toString();
       const state = request.method === "PUT" || url.searchParams.has("fresh") ? await eventState(client, event) : await lifecycle(event);
       const closed = state.cancelled || state.time >= state.resaleClose;

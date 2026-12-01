@@ -1,4 +1,4 @@
-import { address, uint, type Deployment } from "./chain.js";
+import { address, hasOnchainWaitlist, uint, type Deployment } from "./chain.js";
 import type { Address, Hash } from "viem";
 import type { AuditDecision, QueueReceipt, SkipReason } from "./queue-audit.js";
 import type { ChainEvent, Checkpoint, QueueEntry, Store } from "./store.js";
@@ -11,6 +11,7 @@ interface Reservation {
   expiresAt: number;
   block: number;
   hash: Hash;
+  onchainId?: string;
   standbyFilled?: boolean;
 }
 
@@ -27,6 +28,8 @@ type EntryState = "waiting" | "assigning" | "reserved" | "purchased" | "expired"
 export interface QueueStatus {
   state: EntryState | "absent";
   entryId: number | null;
+  onchainEntryId?: string;
+  joinedTx?: Hash;
   position: number | null;
   asOfBlock: number | null;
   offer?: Pick<Reservation, "ticketId" | "offerId" | "expiresAt">;
@@ -71,17 +74,24 @@ export class QueueChain {
     } else if (log.name === "OfferReserved") {
       const listing = this.listings.get(ticketId);
       if (!listing || listing.listingId !== uint(args.listingId).toString()) throw new Error("Reservation has no listing");
+      const buyer = address(args.buyer);
       const reservation = {
         ticketId,
         tierId: tier,
         offerId: uint(args.offerId).toString(),
-        buyer: address(args.buyer),
+        buyer,
         expiresAt: Number(uint(args.expiresAt)),
         block: log.block,
         hash: log.tx,
       };
       listing.latestOffer = reservation;
       this.reservations.set(queueKey(tier, reservation.buyer), reservation);
+    } else if (log.name === "WaitlistOfferAllocated") {
+      const offer = this.reservation(tier, address(args.buyer));
+      if (!offer || offer.ticketId !== ticketId || offer.offerId !== String(args.offerId) || offer.hash !== log.tx) {
+        throw new Error("Waitlist allocation has no matching reservation");
+      }
+      offer.onchainId = String(args.entryId);
     } else if (log.name === "TicketResold") {
       this.settled.set(`${ticketId}/${uint(args.offerId)}`, log.tx);
       this.listings.delete(ticketId);
@@ -90,7 +100,7 @@ export class QueueChain {
       if (offer && offer.ticketId === ticketId && offer.offerId === String(args.offerId) && offer.hash === log.tx) {
         offer.standbyFilled = true;
       }
-    } else if (log.name === "ListingWithdrawn" || log.name === "TicketCheckedIn") {
+    } else if (log.name === "ListingWithdrawn" || log.name === "TicketCheckedIn" || log.name === "TicketRefunded") {
       this.listings.delete(ticketId);
     }
   }
@@ -105,7 +115,7 @@ export class QueueChain {
 
   entryOfferState(entry: QueueEntry, time: number): "purchased" | "reserved" | "expired" | undefined {
     const offer = this.reservation(entry.tier, entry.buyer);
-    if (!offer || offer.block <= entry.afterBlock) return;
+    if (!offer || (entry.onchainId ? offer.onchainId !== entry.onchainId : offer.block <= entry.afterBlock)) return;
     if (this.purchase(offer)) return "purchased";
     return offer.expiresAt > time ? "reserved" : "expired";
   }
@@ -154,20 +164,43 @@ export class QueueChain {
 export class Projection {
   private readonly chain: QueueChain;
   private readonly pending: Set<number>;
-  private readonly entries: QueueEntry[];
-  private readonly access: ReturnType<Store["access"]>;
+  private readonly entries = new Map<string, QueueEntry>();
+  readonly access: ReturnType<Store["access"]>;
   readonly cursor: Checkpoint | undefined;
 
   constructor(store: Store, event: Deployment, logs = store.events(event.address)) {
     this.cursor = store.cursor(event.address);
-    this.entries = store.currentEntries(event.address);
     this.pending = store.pendingEntries(event.address);
-    this.access = store.access(event.address);
     this.chain = new QueueChain(logs);
+    if (hasOnchainWaitlist(event)) {
+      this.access = { restricted: false, wallets: new Set() };
+      this.applyWaitlist(logs, store.onchainEntries(event.address));
+    } else {
+      this.access = store.access(event.address);
+      for (const entry of store.currentEntries(event.address)) this.entries.set(queueKey(entry.tier, entry.buyer), entry);
+    }
+  }
+
+  private applyWaitlist(logs: ChainEvent[], entries: QueueEntry[]) {
+    const bindings = new Map(entries.map((entry) => [`${queueKey(entry.tier, entry.buyer)}/${entry.onchainId}/${entry.joinedTx}`, entry]));
+    for (const { name, args, tx } of logs) {
+      if (name === "WaitlistJoined" || name === "WaitlistLeft") {
+        const key = queueKey(String(args.tierId), address(args.buyer));
+        const entry = name === "WaitlistJoined" ? bindings.get(`${key}/${args.entryId}/${tx}`) : this.entries.get(key);
+        if (entry?.onchainId !== String(args.entryId)) throw new Error("Missing indexed waitlist join");
+        this.entries.set(key, name === "WaitlistLeft" ? { ...entry, withdrawn: 1 } : entry);
+      } else if (name === "WaitlistAccessChanged") {
+        this.access.restricted = args.restricted === true;
+      } else if (name === "WaitlistInvitationChanged") {
+        const buyer = address(args.buyer);
+        if (args.allowed === true) this.access.wallets.add(buyer);
+        else this.access.wallets.delete(buyer);
+      }
+    }
   }
 
   entry(tier: string, buyer: Address): QueueEntry | undefined {
-    return this.entries.find((entry) => entry.tier === tier && entry.buyer === buyer);
+    return this.entries.get(queueKey(tier, buyer));
   }
 
   private state(entry: QueueEntry, closed = false): EntryState {
@@ -188,20 +221,31 @@ export class Projection {
       return { state, entryId: null, position: null, asOfBlock };
     }
     const state = this.state(entry, closed);
+    const details = { state, entryId: entry.id, asOfBlock,
+      ...(entry.onchainId && entry.joinedTx && { onchainEntryId: entry.onchainId, joinedTx: entry.joinedTx }) };
     if (state === "purchased") {
       const offer = this.chain.reservation(tier, buyer)!;
       const hash = this.chain.purchase(offer)!;
-      return { state, entryId: entry.id, position: null, asOfBlock,
+      return { ...details, position: null,
         purchase: { ticketId: offer.ticketId, hash, standby: Boolean(offer.standbyFilled) } };
     }
     if (state === "reserved") {
       const { ticketId, offerId, expiresAt } = this.chain.reservation(tier, buyer)!;
-      return { state, entryId: entry.id, position: null, asOfBlock, offer: { ticketId, offerId, expiresAt } };
+      return { ...details, position: null, offer: { ticketId, offerId, expiresAt } };
     }
-    const position = state === "waiting"
-      ? 1 + this.entries.filter((other) => other.tier === tier && other.id < entry.id && this.state(other) === "waiting").length
-      : null;
-    return { state, entryId: entry.id, position, asOfBlock };
+    const position = state === "waiting" ? this.position(entry) : null;
+    return { ...details, position };
+  }
+
+  private position(entry: QueueEntry) {
+    let position = 1;
+    const order = BigInt(entry.onchainId ?? entry.id);
+    for (const other of this.entries.values()) {
+      if (other.tier !== entry.tier || BigInt(other.onchainId ?? other.id) >= order) continue;
+      const state = this.state(other);
+      if (state === "waiting" || (entry.onchainId && state === "assigning")) ++position;
+    }
+    return position;
   }
 
   notifications(time: number) {
@@ -210,14 +254,18 @@ export class Projection {
 
   backlog(closed: boolean) {
     const counts = { waiting: 0, assigning: 0, reserved: 0, purchased: 0, expired: 0, withdrawn: 0, restricted: 0, closed: 0 };
-    for (const entry of this.entries) counts[this.state(entry, closed)]++;
+    for (const entry of this.entries.values()) counts[this.state(entry, closed)]++;
     return counts;
   }
 
-  eligible() {
-    const waiting = this.entries.filter((entry) => this.state(entry) === "waiting");
+  availableListings() {
     const now = this.cursor?.time ?? 0;
-    return this.chain.availableListings(now)
+    return this.chain.availableListings(now);
+  }
+
+  eligible() {
+    const waiting = [...this.entries.values()].filter((entry) => this.state(entry) === "waiting");
+    return this.availableListings()
       .map((listing) => ({
         listing,
         candidates: waiting.filter((entry) => entry.tier === listing.tier && entry.buyer !== listing.holder),

@@ -605,7 +605,7 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
 
             <section class="doc-sub" id="doc-sources">
               <h3>Components &amp; sources of truth</h3>
-              <p>The <strong>event contract</strong> is authoritative for payments, ownership, and admission. <strong>SQLite</strong> is authoritative for waitlist enrollment and FIFO ordering.</p>
+              <p>The <strong>event contract</strong> is authoritative for payments, ownership, and admission. Version 5 also assigns waitlist entry IDs and enforces FIFO for eligible buyers. Versions 1–4 use SQLite for queue membership and ordering.</p>
               <div class="doc-table-wrap">
                 <table class="doc-table">
                   <thead>
@@ -613,7 +613,7 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
                   </thead>
                   <tbody>
                     <tr><td>Solidity event contract</td><td>One deployment per event. Stores categories, prices, capacities, treasury, windows, holders, listings, offers, gate epochs, check-ins, and refunds.</td></tr>
-                    <tr><td>TypeScript service</td><td>Registers deployments, verifies SIWE sessions, stores FIFO queues in SQLite, indexes confirmed logs in 1,000-block pages, and serves reports.</td></tr>
+                    <tr><td>TypeScript service</td><td>Registers deployments, verifies SIWE sessions, stores legacy queues and standby permissions, indexes confirmed logs in 1,000-block pages, and serves reports.</td></tr>
                     <tr><td>Reservation worker</td><td>Selects the next eligible wallet, simulates live state, journals signed transactions before broadcast, and pays gas for offers and standby fills.</td></tr>
                     <tr><td>Optional relayer (v2)</td><td>Separate funded signer that forwards an attendee’s signed EIP-3009 authorization for an active manual offer.</td></tr>
                   </tbody>
@@ -650,7 +650,8 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
                     <tr><td><code>buyPrimary(tierId, purchaseId)</code></td><td>Buyer (not treasury) pays exact category price from ERC-20 allowance. Enforces capacity and prevents duplicate tickets per wallet + purchase ID. Version 5 holds the payment in escrow.</td></tr>
                     <tr><td><code>buyPrimaryWithAuthorization</code></td><td>Version 5 gas-free primary checkout. Any relayer submits the buyer’s EIP-3009 authorization. The nonce binds chain, event, category, buyer, purchase ID, and price, and the ticket always goes to the signer.</td></tr>
                     <tr><td><code>listForResale(ticketId)</code></td><td>Current holder of an unused ticket lists once its category sells out and before <code>resaleClose</code>. Holder keeps admission until sold.</td></tr>
-                    <tr><td><code>reserveOffer(...)</code></td><td>Queue operator only. Expected listing &amp; last offer IDs prevent stale txs. At most one active offer per ticket and per buyer per tier.</td></tr>
+                    <tr><td><code>reserveOffer(...)</code></td><td>Service-managed queues accept the buyer selected by the queue operator. Listing and last offer IDs prevent stale transactions.</td></tr>
+                    <tr><td><code>reserveNextOffer</code> and <code>reserveNextStandbyOffer</code></td><td>Version 5 checks the expected entry ID against <code>nextWaitlistBuyer(ticketId)</code> and rejects attempts to skip an eligible buyer. <code>WaitlistOfferAllocated</code> links entry, buyer, ticket and offer.</td></tr>
                     <tr><td><code>acceptOffer(ticketId, offerId)</code></td><td>Reserved buyer pays exact face price directly to seller, increments ownership version, emits <code>TicketResold</code>. Failed transfer reverts both.</td></tr>
                     <tr><td><code>acceptOfferWithAuthorization</code></td><td>Version 2 gas-sponsored resale using an EIP-3009 nonce bound to chain, event, ticket, listing, offer, buyer, seller, and amount.</td></tr>
                     <tr><td><code>reserveStandbyOffer</code></td><td>Version 3 atomic standby fill. Worker attaches the buyer’s scoped EIP-3009 authorization, pays seller, and transfers the ticket in one tx.</td></tr>
@@ -671,7 +672,7 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
 
             <section class="doc-sub" id="doc-recovery">
               <h3>Queue allocation &amp; reorg rewind</h3>
-              <p>The service indexes from deployment in pages of up to <strong>1,000 blocks</strong>, storing events alongside each page’s block hash. On a block hash mismatch it rewinds to the latest matching checkpoint and rebuilds canonical state while preserving SQLite queue enrollment. The worker journals every signed reservation before broadcast and reconciles pending transactions before issuing new ones.</p>
+              <p>The service indexes from deployment in pages of up to <strong>1,000 blocks</strong>, storing events alongside each page’s block hash. On a block hash mismatch it rewinds to the latest matching checkpoint and rebuilds on-chain queue enrollment from canonical logs. Earlier event queues remain in SQLite. The worker journals signed transactions before broadcasting them.</p>
             </section>
           </article>
 
@@ -719,7 +720,7 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
               <h3>SIWE wallet sessions, waitlist &amp; standby routes</h3>
               <ol>
                 <li>Call <code>POST /auth/nonce</code> with <code>{ address }</code>, sign the exact SIWE challenge, then submit to <code>POST /auth/verify</code> to get a <code>Bearer</code> token.</li>
-                <li>Use <code>PUT /events/{addr}/tiers/{id}/queue/me</code> to join, <code>GET</code> to read state &amp; position, and <code>DELETE</code> to withdraw. Pass <code>{ afterEntryId }</code> when rejoining after a terminal state.</li>
+                <li>Use <code>GET /events/{addr}/tiers/{id}/queue/me</code> to read state and position. Versions 1–4 accept <code>PUT</code> to join and <code>DELETE</code> to withdraw. For version 5, use <code>POST</code> with <code>{ join }</code> to prepare a wallet-signed update, then send its entry ID, deadline and signature on <code>PUT</code> or <code>DELETE</code>.</li>
                 <li>For version 3 standby, <code>POST .../queue/me/standby</code> with <code>{ entryId, validBefore }</code> to fetch EIP-3009 typed data, sign in the buyer wallet, then <code>PUT</code> with <code>{ entryId, orderRef, validBefore, signature }</code>. Use <code>DELETE</code> to disarm at the worker or prepare <code>revoke-standby</code> to invalidate on chain.</li>
               </ol>
             </section>

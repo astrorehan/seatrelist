@@ -1,5 +1,5 @@
 import {
-  BaseError, ContractFunctionRevertedError, encodeFunctionData, erc20Abi, formatUnits, hashMessage, keccak256, parseEther,
+  BaseError, ContractFunctionRevertedError, encodeFunctionData, erc20Abi, formatUnits, hashMessage, keccak256, parseEther, parseUnits, zeroAddress,
   type Address, type Hash, type LocalAccount,
 } from "viem";
 import { contract, sameAddress, type ChainClient, type Deployment } from "./chain.js";
@@ -19,7 +19,6 @@ export interface EscrowDemoWallets {
   relayer: LocalAccount;
 }
 
-const PRICE = 1_000_000n;
 const SERVICE_FEE_BPS = 100;
 const ERC721 = "0x80ac58cd";
 const ERC5192 = "0xb45a3c0e";
@@ -57,7 +56,13 @@ async function until(client: ChainClient, timestamp: bigint) {
  * release, a refund from escrow on a cancelled event, and a release that pays the treasury net of the service fee.
  * It also deploys an open showcase event for the hosted desk.
  */
-export async function runEscrowDemo(client: ChainClient, token: Address, wallets: EscrowDemoWallets, gasPriceCap: bigint) {
+export async function runEscrowDemo(
+  client: ChainClient, token: Address, wallets: EscrowDemoWallets, gasPriceCap: bigint, ticketPrice = "1",
+) {
+  check(/^\d{1,6}(?:\.\d{1,6})?$/.test(ticketPrice), "Use a price with up to six decimal places for the escrow demo");
+  const price = parseUnits(ticketPrice, 6);
+  const fee = 2n * price * BigInt(SERVICE_FEE_BPS) / 10_000n;
+  check(fee > 0n, "The escrow demo price must produce a service fee");
   const { organizer, treasury, seller, buyer, gate, relayer } = wallets;
   const roles = [organizer.address, treasury, seller.address, buyer.address, wallets.operator, gate.address, relayer.address];
   check(new Set(roles.map((role) => role.toLowerCase())).size === roles.length, "Use distinct wallets for each role");
@@ -68,32 +73,35 @@ export async function runEscrowDemo(client: ChainClient, token: Address, wallets
   };
   const balance = (wallet: Address) => client.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [wallet] });
 
-  for (const wallet of [seller.address, buyer.address, gate.address]) {
+  const [organizerHeld, buyerHeld, sellerHeld] = await Promise.all([balance(organizer.address), balance(buyer.address), balance(seller.address)]);
+  const buyerFunding = buyerHeld < price ? price - buyerHeld : 0n;
+  const sellerFunding = sellerHeld < 2n * price ? 2n * price - sellerHeld : 0n;
+  const required = price + buyerFunding + sellerFunding;
+  check(organizerHeld >= required, `The deployer needs ${formatUnits(required, 6)} tUSD8 at this demo price`);
+
+  for (const wallet of [seller.address, gate.address, relayer.address]) {
     const native = await client.getBalance({ address: wallet });
     if (native < parseEther("0.005")) await write(client, organizer, { to: wallet, value: parseEther("0.005") - native });
   }
-  for (const [wallet, needed] of [[buyer.address, PRICE], [seller.address, 2n * PRICE]] as const) {
-    const held = await balance(wallet);
-    if (held < needed) await transferUSD8(client, organizer, token, wallet, needed - held);
-  }
+  if (buyerFunding) await transferUSD8(client, organizer, token, buyer.address, buyerFunding);
+  if (sellerFunding) await transferUSD8(client, organizer, token, seller.address, sellerFunding);
 
-  process.env.SEATRELIST_SERVICE_FEE_BPS = String(SERVICE_FEE_BPS);
-  process.env.SEATRELIST_SERVICE_FEE_RECIPIENT = organizer.address;
   const base = { token, treasury, operator: wallets.operator, gates: [gate.address], maxOfferSeconds: 60 };
-  const deploy = async (setup: Omit<EventSetup, keyof typeof base | "maxOfferSeconds"> & { maxOfferSeconds?: number }) => {
-    const result = await deployEvent(client, organizer, { ...base, ...setup });
+  const deploy = async (setup: Omit<EventSetup, keyof typeof base> & { maxOfferSeconds?: number }, serviceFeeBps = 0) => {
+    const serviceFeeRecipient = serviceFeeBps ? organizer.address : zeroAddress;
+    const result = await deployEvent(client, organizer, { ...base, ...setup }, { serviceFeeBps, serviceFeeRecipient });
     record(`Deploy ${setup.name}`, result.deployment.deployTx, `Version 5 event at ${result.deployment.address}`);
     return result;
   };
   const escrowRun = await deploy({
-    name: "SeatRelist Escrow Release", categories: [{ name: "General", price: "1", capacity: 3 }],
+    name: "SeatRelist Escrow Release", categories: [{ name: "General", price: ticketPrice, capacity: 3 }],
     saleSeconds: 300, resaleSeconds: 360, checkInSeconds: 3 * 86_400,
     details: {
       venue: "Aevum Testnet", program: "Escrow release rehearsal",
       description: "Ticket #1 was bought with gas-free checkout. The contract held every payment until check-in opened, then paid the treasury net of a 1% service fee.",
       startsAt: null, sessionDate: "", admission: [],
     },
-  });
+  }, SERVICE_FEE_BPS);
   const escrow = escrowRun.deployment;
   const target = contract(escrow);
 
@@ -109,7 +117,7 @@ export async function runEscrowDemo(client: ChainClient, token: Address, wallets
   check(gasFreeReceipt.status === "success", "Gas-free purchase reverted");
   check(sameAddress(gasFreeReceipt.from, relayer.address), "The relayer did not send the gas-free purchase");
   check(await client.getBalance({ address: buyer.address }) === nativeBefore, "The buyer paid gas");
-  record("Gas-free primary purchase", gasFree, "The buyer signed one 1 tUSD8 authorization. The relayer paid the network fee, and the payment went to the event contract.");
+  record("Gas-free primary purchase", gasFree, `The buyer signed one ${ticketPrice} tUSD8 authorization. The relayer paid the network fee, and the payment went to the event contract.`);
 
   const owner = await client.readContract({ ...target, functionName: "ownerOf", args: [1n] });
   check(sameAddress(owner, buyer.address), "Ticket token owner mismatch");
@@ -125,25 +133,25 @@ export async function runEscrowDemo(client: ChainClient, token: Address, wallets
     ...target, functionName: "transferFrom", args: [buyer.address, seller.address, 1n],
   }));
 
-  await approveUSD8(client, seller, escrow, PRICE);
+  await approveUSD8(client, seller, escrow, price);
   const walletPaid = await write(client, seller, {
     to: escrow.address, data: encodeFunctionData({ abi: seatRelistAbi, functionName: "buyPrimary", args: [1n, hashMessage(`${escrow.address}:wallet`)] }),
   });
-  record("Wallet-paid primary purchase", walletPaid.transactionHash, "The seller approved and paid 1 tUSD8 to the event contract and paid their own gas.");
+  record("Wallet-paid primary purchase", walletPaid.transactionHash, `The seller approved and paid ${ticketPrice} tUSD8 to the event contract and paid their own gas.`);
 
-  await approveUSD8(client, organizer, escrow, PRICE);
+  await approveUSD8(client, organizer, escrow, price);
   const imported = await write(client, organizer, {
     to: escrow.address, data: encodeFunctionData({ abi: seatRelistAbi, functionName: "importTickets", args: [[{ holder: seller.address, tierId: 1n }]] }),
   });
-  record("Import with deposit", imported.transactionHash, "The organizer issued a replacement ticket and deposited its 1 tUSD8 face value into escrow.");
+  record("Import with deposit", imported.transactionHash, `The organizer issued a replacement ticket and deposited its ${ticketPrice} tUSD8 face value into escrow.`);
 
   const held = await client.readContract({ ...target, functionName: "refundableAmount" });
-  check(held === 3n * PRICE && await balance(escrow.address) === 3n * PRICE, "Escrow should hold 3 tUSD8");
+  check(held === 3n * price && await balance(escrow.address) === 3n * price, "Escrow should hold the face value of all three tickets");
   const earlyRelease = await revertName(() => client.simulateContract({ ...target, account: seller.address, functionName: "releaseProceeds" }));
 
   // A second event shows a cancellation refunded from escrow with no treasury approval.
   const refundRun = await deploy({
-    name: "SeatRelist Escrow Refund", categories: [{ name: "General", price: "1", capacity: 2 }],
+    name: "SeatRelist Escrow Refund", categories: [{ name: "General", price: ticketPrice, capacity: 2 }],
     saleSeconds: 300, resaleSeconds: 360, checkInSeconds: 86_400,
     details: {
       venue: "Aevum Testnet", program: "Cancelled event · refund from escrow",
@@ -152,18 +160,19 @@ export async function runEscrowDemo(client: ChainClient, token: Address, wallets
     },
   });
   const refundEvent = refundRun.deployment;
-  await approveUSD8(client, seller, refundEvent, PRICE);
+  await approveUSD8(client, seller, refundEvent, price);
   const refundPurchase = await write(client, seller, {
     to: refundEvent.address, data: encodeFunctionData({ abi: seatRelistAbi, functionName: "buyPrimary", args: [1n, hashMessage(`${refundEvent.address}:wallet`)] }),
   });
-  record("Purchase before cancellation", refundPurchase.transactionHash, "1 tUSD8 held in escrow.");
+  record("Purchase before cancellation", refundPurchase.transactionHash, `${ticketPrice} tUSD8 held in escrow.`);
   const treasuryAllowance = await client.readContract({ address: token, abi: erc20Abi, functionName: "allowance", args: [treasury, refundEvent.address] });
   const cancel = await write(client, organizer, { to: refundEvent.address, data: encodeFunctionData({ abi: seatRelistAbi, functionName: "cancelEvent" }) });
   record("Cancel event", cancel.transactionHash, `The organizer cancelled. The treasury allowance was ${formatUnits(treasuryAllowance, 6)} tUSD8 and no funds moved.`);
   const refund = await write(client, seller, { to: refundEvent.address, data: encodeFunctionData({ abi: seatRelistAbi, functionName: "claimRefund", args: [1n] }) });
-  record("Refund from escrow", refund.transactionHash, "The holder claimed 1 tUSD8 from the event contract.");
-  const refundReceipt = await inspectReceipt(client, refundEvent, refund.transactionHash);
-  check(refundReceipt.payments[0]?.kind === "refund" && sameAddress(refundReceipt.payments[0].from, refundEvent.address), "Refund did not come from escrow");
+  record("Refund from escrow", refund.transactionHash, `The holder claimed ${ticketPrice} tUSD8 from the event contract.`);
+  const [refundPayment] = (await inspectReceipt(client, refundEvent, refund.transactionHash)).payments;
+  check(refundPayment?.kind === "refund" && sameAddress(refundPayment.from, refundEvent.address) &&
+    sameAddress(refundPayment.to, seller.address) && BigInt(refundPayment.amount) === price, "Refund did not pay the holder from escrow");
 
   const showcaseRun = await deploy({
     name: "SeatRelist Escrow Showcase",
@@ -188,9 +197,10 @@ export async function runEscrowDemo(client: ChainClient, token: Address, wallets
   const feeBefore = await balance(organizer.address);
   const release = await write(client, seller, { to: escrow.address, data: encodeFunctionData({ abi: seatRelistAbi, functionName: "releaseProceeds" }) });
   const released = (await inspectReceipt(client, escrow, release.transactionHash)).releases[0];
-  check(released && released.treasuryAmount === 2_980_000n && released.fee === 20_000n, "Unexpected release split");
-  check(await balance(treasury) - treasuryBefore === 2_980_000n && await balance(organizer.address) - feeBefore === 20_000n, "Release transfers mismatch");
-  record("Escrow release", release.transactionHash, "A wallet with no role released 3 tUSD8: 2.98 to the treasury and a 0.02 service fee (1% of 2 tUSD8 in ticket sales).");
+  const treasuryAmount = held - fee;
+  check(released && released.treasuryAmount === treasuryAmount && released.fee === fee, "Unexpected release split");
+  check(await balance(treasury) - treasuryBefore === treasuryAmount && await balance(organizer.address) - feeBefore === fee, "Release transfers mismatch");
+  record("Escrow release", release.transactionHash, `A wallet with no role released ${formatUnits(held, 6)} tUSD8. The treasury received ${formatUnits(treasuryAmount, 6)} tUSD8 and the service fee was ${formatUnits(fee, 6)} tUSD8.`);
 
   return {
     deployments: [
@@ -203,6 +213,7 @@ export async function runEscrowDemo(client: ChainClient, token: Address, wallets
       token,
       creationBytecodeHash: keccak256(seatRelistBytecode),
       serviceFee: { bps: SERVICE_FEE_BPS, recipient: organizer.address },
+      rehearsalTicketPrice: formatUnits(price, 6),
       roles: { organizer: organizer.address, treasury, operator: wallets.operator, gate: gate.address, relayer: relayer.address,
         gasFreeBuyer: buyer.address, walletBuyer: seller.address },
       events: { escrow: escrow.address, refund: refundEvent.address, showcase: showcaseRun.deployment.address },
@@ -213,6 +224,7 @@ export async function runEscrowDemo(client: ChainClient, token: Address, wallets
         escrowBeforeCheckIn: formatUnits(held, 6),
         earlyRelease,
         cancellationTreasuryAllowance: formatUnits(treasuryAllowance, 6),
+        refund: refundPayment.tUSD8,
         release: { treasury: formatUnits(released.treasuryAmount, 6), serviceFee: formatUnits(released.fee, 6),
           primary: formatUnits(released.primaryAmount, 6), importBacking: formatUnits(released.importBacking, 6) },
       },

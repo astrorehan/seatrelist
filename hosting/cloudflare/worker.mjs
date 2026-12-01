@@ -85,10 +85,13 @@ export class TicketDesk extends DurableObject {
     const item = this.sql.exec("SELECT * FROM tick_schedule WHERE due <= ? ORDER BY due, event LIMIT 1", now).next().value;
     if (!item) return this.schedule();
     const event = this.events.find((entry) => entry.address === item.event);
+    if (!event) {
+      this.sql.exec("DELETE FROM tick_schedule WHERE event = ?", item.event);
+      return this.schedule();
+    }
     // Arm recovery first. A process that stops after journaling a signed transaction will revisit it.
     this.sql.exec("UPDATE tick_schedule SET due = ? WHERE event = ?", now + 30_000, item.event);
     await this.schedule();
-    if (!event) return;
     try {
       let close = item.resale_close;
       if (close === null) {

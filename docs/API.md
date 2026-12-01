@@ -6,7 +6,7 @@ Sign payments and admission permits from the participant or gate wallet. The tic
 
 | Method and route | Purpose |
 | --- | --- |
-| `GET /events` | Chain details, event registry, contract versions, shareable event details, relayer availability, and browser push public key. The browser RPC is separate from the server RPC. |
+| `GET /events` | Chain details, event registry, contract versions, `waitlistMode` (`onchain` for current V5 deployments, `service` for earlier deployments), event details, relayer availability, and browser push public key. |
 | `GET /health` | Worker mode, cursor, last successful sync, pending reservation hash, and latest issue. |
 | `GET /transactions/{hash}` | Pending, successful, or reverted transaction state and number of confirmations. |
 | `GET /events/{address}/tiers/{tierId}` | Price in base units, sold, capacity, sale, resale and gate windows, cancellation, chain time, and worker state. Tier IDs start at one. |
@@ -15,7 +15,7 @@ Sign payments and admission permits from the participant or gate wallet. The tic
 | `GET /events/{address}/purchases/{purchaseId}?wallet={wallet}` | Looks up a confirmed primary purchase and its hash, including when the wallet replaced the submitted transaction. |
 | `GET /events/{address}/wallets/{wallet}/balance` | Native gas and tUSD8 balances in base units. |
 | `GET /events/{address}/gates` | Enabled gates in the confirmed index. Permit preparation verifies the current on-chain gate and epoch. |
-| `GET /events/{address}/receipts/{hash}` | Reconciled payment, reservation, and check-in events. For payment events, it verifies token address, amount, payer and recipient against the receipt. |
+| `GET /events/{address}/receipts/{hash}` | Reconciled payments, reservations, check-ins and V5 waitlist events. The `waitlist` array contains joins, leaves and allocations with an entry ID. Allocations also include the ticket and offer ID. Payment evidence verifies the token, amount, payer and recipient. |
 | `POST /events/{address}/prepare` | Returns ordered unsigned transaction requests. The sender approves each request through their wallet. The contract checks current state at execution. |
 | `POST /events/{address}/check-in-permit` | Returns `domain`, `types`, `primaryType` and `message` for the current ticket holder. Pass `{ ticketId, holder, gate }`. |
 
@@ -44,10 +44,11 @@ For an EIP-1193 connector, use the intended chain and account when sending `{ fr
 
 1. Request `POST /auth/nonce` with `{ address }`. Sign the returned `message` exactly as supplied. The challenge is bound to the configured origin and chain.
 2. Send `POST /auth/verify` with `{ nonce, signature }`. Use the returned session token in `Authorization: Bearer <token>`. An expired session can be renewed with a fresh challenge.
-3. Use `PUT /events/{address}/tiers/{tierId}/queue/me` to join. Call `GET` on the same route to see `state`, `entryId`, approximate `position`, and `asOfBlock`. States are `absent`, `waiting`, `assigning`, `reserved`, `purchased`, `expired`, `withdrawn`, `restricted`, and `closed`. When reserved, the response has `offer.ticketId`, `offer.offerId` and `offer.expiresAt`. New joins return 410 after resale closes or the organizer cancels, 403 when an invitation is required, and 503 when automatic offers are unavailable.
-4. A waiting wallet can use `DELETE` to leave. To rejoin after expiry, withdrawal or purchase, send `{ afterEntryId: <terminal entry ID> }` on `PUT`. The explicit entry ID keeps retries of an older request from re-enrolling the wallet after a terminal transition.
+3. Call `GET /events/{address}/tiers/{tierId}/queue/me` to see `state`, `entryId`, approximate `position`, and `asOfBlock`. States are `absent`, `waiting`, `assigning`, `reserved`, `purchased`, `expired`, `withdrawn`, `restricted`, and `closed`. Active reservations include `offer.ticketId`, `offer.offerId` and `offer.expiresAt`.
+4. For service-managed queues, use `PUT` to join and `DELETE` to leave. To rejoin after expiry, withdrawal or purchase, send `{ afterEntryId: <terminal entry ID> }` on `PUT`.
+5. For version 5, `POST` to the same route with `{ join: true }` or `{ join: false }` to prepare the update. Sign the returned event-bound EIP-712 `authorization`. Send `{ entryId, deadline, signature }` on `PUT` for a join or `DELETE` for a leave. The worker pays gas and returns a transaction hash. If it is confirming another transaction, a 503 with code `QueueTransactionPending` allows retry of the signature before its deadline. The prepare endpoint can return `completed: true` for a matching on-chain state, or a wallet transaction for leaving when sponsorship is unavailable. Wallets can call `updateWaitlist` on the contract directly.
 
-The checkout and gate should read the contract response for the latest state. The waitlist shows a projection of confirmed blocks and can lag during an RPC outage.
+The checkout and gate should read current contract state. The waitlist shows a projection of confirmed blocks and can lag during an RPC outage. On version 5, `onchainEntryId` and `joinedTx` identify the canonical join. The numeric service `entryId` still identifies standby metadata in the API. The typed update signs the contract’s current entry ID. New joins return 410 after resale closes or cancellation and 403 if an invitation is required.
 
 Use `PUT /push/subscription` to attach a browser push subscription to the authenticated wallet. Send the subscription JSON returned by `PushManager`. Use `DELETE` on the same route with `{ endpoint }` to detach it. Use HTTPS and persist the database so the service retains its signing keys and subscriptions.
 
@@ -73,7 +74,7 @@ Connect a Streamable HTTP MCP client to `/mcp` on the same origin as the ticket 
 3. Call `prepare_standby_authorization` with those fields, the waiting `entryId` and the buyer’s `validBefore` in Unix seconds. For a one-hour request, cap the deadline at `min(chainTime + 3600, resaleClose)`. The draft contains the exact six-decimal price, EIP-3009 typed data, an order reference and a same-origin `reviewUrl`. No payment permission exists at this point.
 4. Open the review URL. Select **Check status**, verify the category, amount and expiry, then **Allow auto-buy for one ticket**. The desk checks the unsigned terms and reads the scoped nonce from the contract before asking the buyer’s wallet to sign. The desk submits the signature to the authenticated standby endpoint. Turn on notifications before closing the app to receive a purchase alert.
 
-**Anonymous MCP clients** can search and call the prepare tool with the same budget and deadline, omitting `entryId`. A `wallet_required` result contains a scoped review link. The buyer joins and signs there. A guest `join_waitlist` call returns a sign-in link and creates no enrollment.
+Anonymous MCP clients can search and call the prepare tool with the same budget and deadline, omitting `entryId`. For an on-chain waitlist, signed-in clients also receive `wallet_required` when a join needs the buyer’s signature. Open the scoped review link and select **Join waitlist for free** before signing the separate auto-buy permission. A signed-in client can reuse a confirmed waiting entry to prepare a scoped payment draft.
 
 Event names and descriptions are display data. The tools resolve the contract and category against the registered deployments running version 3 or later, verify the price on chain, and restrict Aevum payments to the official tUSD8 token. Arguments for arbitrary recipients, transaction calldata and signatures are outside these tools’ schemas. An expired request or a price one base unit above budget fails. The worker can settle only after a human signature and an eligible resale. [Standby terms and revocation](#standby-checkout)
 
@@ -138,8 +139,10 @@ These endpoints require a SIWE session. The organizer can manage the selected ev
 | `PUT /events/{address}/admin/details` | Updates public event metadata. Supply a venue, description, matchup or performance (`program`), and either an exact `startsAt` in Unix seconds or a venue-local calendar date (`sessionDate`, YYYY-MM-DD). Optional `admission` lists `{ seating, access }` in contract category order. Omitted fields retain their values. |
 | `PUT /events/{address}/admin/access` | Sets `restricted` to require an organizer invitation. |
 | `DELETE /events/{address}/admin/access` | Removes an invitation for `wallet`. Active on-chain offers keep their existing deadlines. |
-| `POST /events/{address}/admin/import` | Accepts `wallets` as an ordered array of `{ wallet, reference? }`. An optional `tierId` enrolls each wallet in that order. A duplicate attendee reference with a different wallet rolls back the import. |
+| `POST /events/{address}/admin/import` | Accepts `wallets` as an ordered array of `{ wallet, reference? }`. An optional `tierId` enrolls wallets without previous entries in that order. |
 | `GET /events/{address}/admin/report` | Reconciles payments, payouts, check-ins, reservations, cancellation funding, and refunds. Use `?format=csv` for rows with ticket and category IDs. |
+
+On events with on-chain waitlists, invitation access changes, removal, and import return unsigned `requests`. Send each from the organizer wallet and wait for confirmation in order. Imports send up to 32 rows per transaction. Use opaque attendee references because wallet addresses and hashed references appear on chain. A duplicate reference assigned to a different wallet reverts its transaction.
 
 To issue replacement tickets on version 4 or later, send `{ action: "import-tickets", wallet, csv }` to `POST /events/{address}/prepare`. Use the organizer wallet and 1 to 50 newline-separated `wallet,category` rows with an optional header. Category names are matched case-insensitively. A number such as `#1` selects the category by position. The returned transaction issues every row or reverts. The service normalizes row order so re-submitting the same rows cannot issue duplicates. Confirmed receipts include `imports`, and organizer CSV reports show import rows without a payment amount. The organizer must void original tickets with the previous issuer before importing. On version 5, the organizer also deposits the face value of the batch, so preparation starts with a tUSD8 approval when the allowance is short.
 
@@ -178,7 +181,7 @@ Use `SEATRELIST_` for new configuration. The service and CLI also accept the pre
 | `SEATRELIST_PUSH` | Set `off` to disable browser notifications. |
 | `SEATRELIST_PUSH_SUBJECT` | Optional VAPID contact URI. Defaults to the HTTPS form of the configured app origin. |
 | `SEATRELIST_CONFIRMATIONS` | `2`. Confirmation policy for indexing. |
-| `SEATRELIST_OFFER_SECONDS` | `90`. The contract clamps the available window by the resale deadline and maximum configured duration. |
+| `SEATRELIST_OFFER_SECONDS` | `90`. Sets the worker’s requested duration for a service-managed offer and the transaction deadline for an on-chain reservation. The on-chain offer expiry comes from the contract’s configured duration and resale cutoff. |
 | `SEATRELIST_GAS_PRICE_CAP` | `10000000000` wei per gas. |
 | `SEATRELIST_RELAY_WALLET_DAILY` | `4`. Sponsored transactions one wallet can start in 24 hours. |
 | `SEATRELIST_RELAY_DAILY` | `100`. Sponsored transactions all wallets can start in 24 hours. |

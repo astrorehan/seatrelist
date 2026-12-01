@@ -5,7 +5,7 @@ import {
   type Hash, type LocalAccount,
 } from "viem";
 import { api } from "./api.js";
-import { contract, json, sameAddress, type ChainClient, type Deployment } from "./chain.js";
+import { contract, hasOnchainWaitlist, json, sameAddress, type ChainClient, type Deployment } from "./chain.js";
 import { seatRelistAbi } from "./generated/seatRelist.js";
 import type { QueueStatus } from "./projection.js";
 import { buildReport } from "./report.js";
@@ -46,16 +46,17 @@ export async function runDemo(
   client: ChainClient, deployment: Deployment, wallets: DemoWallets, path: string, options: WorkerOptions,
 ) {
   const target = contract(deployment);
-  const [tier, saleClose, resaleClose, chainBlock, queueOperator, [gateEpoch, enabled]] = await Promise.all([
+  const [tier, saleClose, resaleClose, chainBlock, queueOperator, [gateEpoch, enabled], offerWindow] = await Promise.all([
     client.readContract({ ...target, functionName: "getTier", args: [1n] }),
     client.readContract({ ...target, functionName: "saleClose" }),
     client.readContract({ ...target, functionName: "resaleClose" }),
     client.getBlock(),
     client.readContract({ ...target, functionName: "queueOperator" }),
     client.readContract({ ...target, functionName: "gates", args: [wallets.gate.address] }),
+    hasOnchainWaitlist(deployment) ? client.readContract({ ...target, functionName: "maxOfferDuration" }) : BigInt(options.offerSeconds),
   ]);
   if (tier.capacity !== 1 || tier.sold !== 0 || saleClose <= chainBlock.timestamp + 20n ||
-      resaleClose <= chainBlock.timestamp + BigInt(options.offerSeconds + 30)) {
+      resaleClose <= chainBlock.timestamp + offerWindow + 30n) {
     throw new Error("Demo needs an unused capacity-one first category and sufficient time for two offers");
   }
   if (!enabled || !sameAddress(queueOperator, wallets.operator.address)) throw new Error("Incorrect operator or gate wallet");
@@ -63,7 +64,8 @@ export async function runDemo(
   const store = new Store(path, deployment.chainId);
   let workerStore = new Store(path, deployment.chainId);
   let worker = new Worker(client, workerStore, [deployment], options, wallets.operator);
-  const server = api(client, store, [deployment], new URL("http://127.0.0.1"));
+  const services = { worker, confirmations: options.confirmations };
+  const server = api(client, store, [deployment], new URL("http://127.0.0.1"), services);
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const listening = server.address();
@@ -88,7 +90,18 @@ export async function runDemo(
     const challenge = await request<{ nonce: string; message: string }>("/auth/nonce", "POST", { address: account.address });
     const signature = await account.signMessage({ message: challenge.message });
     const session = await request<{ token: string }>("/auth/verify", "POST", { nonce: challenge.nonce, signature });
-    return { bearer: session.token, status: await request<QueueStatus>(queue, "PUT", {}, session.token) };
+    const bearer = session.token;
+    if (!hasOnchainWaitlist(deployment)) return { bearer, status: await request<QueueStatus>(queue, "PUT", {}, bearer) };
+    const [entryId, waiting] = await client.readContract({ ...target, functionName: "waitlistEntries", args: [1n, account.address] });
+    if (!waiting) await write(client, account, { to: deployment.address, data: encodeFunctionData({
+      abi: seatRelistAbi, functionName: "updateWaitlist", args: [1n, true, entryId],
+    }) });
+    const status = await waitUntil(async () => {
+      await worker.tick();
+      const current = await request<QueueStatus>(queue, "GET", undefined, bearer);
+      if (current.state === "waiting") return current;
+    }, "waitlist entry confirmations");
+    return { bearer, status };
   }
 
   try {
@@ -127,6 +140,7 @@ export async function runDemo(
     workerStore.close();
     workerStore = new Store(path, deployment.chainId);
     worker = new Worker(client, workerStore, [deployment], options, wallets.operator);
+    services.worker = worker;
 
     const firstOffer = await waitUntil(async () => {
       await worker.tick();

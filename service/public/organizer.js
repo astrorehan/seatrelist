@@ -32,7 +32,15 @@ export function organizerActions(context) {
   async function change(section, method, value) {
     const path = `${eventPath()}/admin/${section}`;
     const token = await signIn();
-    return request(path, method, value, token);
+    const signer = getAccount();
+    const result = await request(path, method, value, token);
+    if (result.requests) {
+      if (path !== `${eventPath()}/admin/${section}` || signer !== getAccount()) {
+        throw new Error("Select the original event and organizer wallet to update the waitlist.");
+      }
+      await send("waitlist-admin", { requests: result.requests });
+    }
+    return result;
   }
 
   async function load() {
@@ -155,10 +163,13 @@ export function organizerActions(context) {
           if (extra.length) throw new Error("Use wallet,reference on each line.");
           return { wallet, reference };
         });
-      const { allowed, enrolled } = await change("import", "POST", { wallets, tierId: field("import-tier").value || null });
+      const tierId = field("import-tier").value || null;
+      const { allowed, enrolled } = await change("import", "POST", { wallets, tierId });
       field("import-wallets").value = "";
       await load();
-      return `Imported ${allowed} wallet(s). Added ${enrolled} to the waitlist in file order.`;
+      const added = enrolled !== undefined ? ` Added ${enrolled} to the waitlist in file order.`
+        : tierId ? " New entries joined the waitlist in file order." : "";
+      return `Imported ${allowed} wallet(s).${added}`;
     },
     async "remove-wallet"() {
       await change("access", "DELETE", { wallet: field("invited-wallet").value });

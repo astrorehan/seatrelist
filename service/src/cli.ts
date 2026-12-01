@@ -56,6 +56,7 @@ async function recordDeploy(result: { deployment: Deployment; constructorData: `
     compiler: "0.8.28",
     evm: "shanghai",
     optimizerRuns: 200,
+    viaIR: true,
     sourceRef: setting("SEATRELIST_SOURCE_REF") ?? undefined,
   }]);
   console.log(`Deployed ${result.deployment.name}: ${result.deployment.address} in ${result.deployment.deployTx}`);
@@ -107,7 +108,7 @@ async function commandEscrowDemo() {
     operator: accountFrom("SEATRELIST_OPERATOR_KEY").address,
     gate: accountFrom("SEATRELIST_GATE_KEY"),
     relayer: accountFrom("SEATRELIST_RELAYER_KEY"),
-  }, workerOptions().gasPriceCap);
+  }, workerOptions().gasPriceCap, setting("SEATRELIST_ESCROW_DEMO_PRICE") ?? undefined);
   for (const deployment of result.deployments) await recordDeploy(deployment);
   await save(args[0] ?? "deployments/escrow-testnet.json", { ...result.proof, sourceRef: setting("SEATRELIST_SOURCE_REF") ?? null });
 }
@@ -142,7 +143,7 @@ async function commandDemo() {
   const event = await recordDeploy(await deployEvent(client, organizer, {
     ...common, name: args[1] ?? "SeatRelist End-to-end Demo",
     saleSeconds: 120, resaleSeconds: Math.max(150, options.offerSeconds * 2 + 60),
-    checkInSeconds: 1_800, maxOfferSeconds: 120,
+    checkInSeconds: 1_800, maxOfferSeconds: options.offerSeconds,
   }));
   const report = await runDemo(client, event, wallets, `data/demo-${event.address}.sqlite`, options);
   await save(proof, report);

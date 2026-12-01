@@ -1,4 +1,4 @@
-import { decodeAbiParameters, keccak256, parseAbiParameters, size, slice, stringToHex, zeroAddress, type Address, type Hash, type Hex } from "viem";
+import { decodeAbiParameters, encodeFunctionData, encodePacked, keccak256, parseAbiParameters, size, slice, stringToHex, zeroAddress, zeroHash, type Address, type Hash, type Hex } from "viem";
 import { address, contract, sameAddress, serviceFee, type ChainClient, type Deployment } from "./chain.js";
 import { seatRelistAbi, seatRelistBytecode } from "./generated/seatRelist.js";
 import type { Store } from "./store.js";
@@ -8,6 +8,7 @@ const previousBuilds = [
   { version: 2, length: 15_881, hash: "0x1f0643ad508a610c23e5b85902779ab5fc224f434e7456d076423b5114dbcff4" },
   { version: 3, length: 17_163, hash: "0xaf5fad6a02ddafdc36cf75ad923aa5349d15ef4c91ee34b58ad1e4ee53661a1c" },
   { version: 4, length: 18_141, hash: "0xd08d357c991607658ba212067954634475f3b08b453d59cdb0b6302b0f2aeb86" },
+  { version: 5, length: 26_573, hash: "0x408658077869e21067c6447201c8c2d3d025717ba2db6221e34b8dac451c974a" },
 ];
 
 const legacyConstructor = parseAbiParameters(
@@ -15,8 +16,10 @@ const legacyConstructor = parseAbiParameters(
 );
 
 function creationBuild(input: Hex) {
-  if (input.toLowerCase().startsWith(seatRelistBytecode.toLowerCase())) return { length: size(seatRelistBytecode), version: 5 };
-  for (const { version, length, hash } of previousBuilds) {
+  if (input.toLowerCase().startsWith(seatRelistBytecode.toLowerCase())) {
+    return { length: size(seatRelistBytecode), version: 5, onchainWaitlist: true as const };
+  }
+  for (const { length, hash, version } of previousBuilds) {
     if (size(input) >= length && keccak256(slice(input, 0, length)) === hash) return { length, version };
   }
 }
@@ -65,6 +68,7 @@ export async function verifiedEvent(
   return {
     address: address(receipt.contractAddress), name, categories, details, chainId: client.chain.id, token,
     deployBlock: Number(receipt.blockNumber), deployTx: txHash, version: build.version,
+    ...(build.onchainWaitlist ? { onchainWaitlist: build.onchainWaitlist } : {}),
   } satisfies Deployment;
 }
 
@@ -87,8 +91,43 @@ export function importRows(value: unknown) {
       throw new Error("Invalid attendee reference");
     }
     const identity = typeof reference === "string" ? reference.trim().toLowerCase() : "";
-    return { wallet: address(wallet), identity: identity ? keccak256(stringToHex(identity)) : null };
+    const buyer = address(wallet);
+    if (buyer === zeroAddress) throw new Error("Invalid wallet address");
+    return { wallet: buyer, identity: identity ? keccak256(stringToHex(identity)) : null };
   });
+}
+
+export function prepareWaitlistImport(store: Store, event: Deployment, tierId: bigint, rows: ReturnType<typeof importRows>) {
+  const owners = new Map<Hash, Address>();
+  const references = new Map<Address, Hash>();
+  function update(wallet: Address, reference: Hash) {
+    const previous = references.get(wallet);
+    if (previous) owners.delete(previous);
+    references.delete(wallet);
+    if (reference !== zeroHash) {
+      references.set(wallet, reference);
+      owners.set(reference, wallet);
+    }
+  }
+  for (const { name, args } of store.events(event.address)) {
+    if (name === "WaitlistInvitationChanged") update(address(args.buyer), args.referenceHash as Hash);
+  }
+  const invitations = rows.map(({ wallet, identity }) => {
+    const referenceHash = identity ? keccak256(encodePacked(["address", "bytes32"], [event.address, identity])) : zeroHash;
+    if (identity) {
+      const owner = owners.get(referenceHash);
+      if (owner && owner !== wallet) throw new Error("This attendee reference already belongs to a different wallet");
+      update(wallet, referenceHash);
+    }
+    return { wallet, referenceHash };
+  });
+
+  const requests = [];
+  for (let start = 0; start < invitations.length; start += 32) {
+    const data = encodeFunctionData({ abi: seatRelistAbi, functionName: "importWaitlist", args: [tierId, invitations.slice(start, start + 32)] });
+    requests.push({ to: event.address, data, label: "Import waitlist wallets" });
+  }
+  return { requests, allowed: rows.length };
 }
 
 export function ticketImportRows(value: unknown, categories: string[]) {

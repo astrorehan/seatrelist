@@ -35,7 +35,7 @@ contract AevumForkTest is Test {
         relay.listForResale(ticket);
         vm.stopPrank();
 
-        relay.reserveOffer(ticket, 1, 0, buyer, t + 60);
+        relay.reserveNextOffer(ticket, 1, 0, _join(relay, buyer), t + 60);
         vm.startPrank(buyer);
         TOKEN.approve(address(relay), PRICE);
         relay.acceptOffer(ticket, 1);
@@ -102,7 +102,7 @@ contract AevumForkTest is Test {
         uint256 ticketId = relay.buyPrimary(1, keccak256("fork-relay-primary"));
         relay.listForResale(ticketId);
         vm.stopPrank();
-        relay.reserveOffer(ticketId, 1, 0, buyer, t + 60);
+        relay.reserveNextOffer(ticketId, 1, 0, _join(relay, buyer), t + 60);
         (bytes32 nonce,,, uint64 expiresAt) = relay.resaleAuthorization(ticketId, 1, buyer);
         SeatRelist.PaymentAuthorization memory authorization = _sign(relay, buyer, buyerKey, nonce, t - 1, expiresAt);
 
@@ -130,6 +130,7 @@ contract AevumForkTest is Test {
         address seller = makeAddr("standby-seller");
         uint64 t = uint64(block.timestamp);
         SeatRelist relay = _event(t);
+        uint64 entry = _join(relay, buyer);
         bytes32 order = keccak256("waiting before listing");
         (bytes32 nonce,,) = relay.standbyAuthorization(1, buyer, order);
         SeatRelist.PaymentAuthorization memory authorization = _sign(relay, buyer, key, nonce, 0, t + 180);
@@ -140,7 +141,7 @@ contract AevumForkTest is Test {
         uint256 ticket = relay.buyPrimary(1, keccak256("standby-primary"));
         relay.listForResale(ticket);
         vm.stopPrank();
-        relay.reserveStandbyOffer(ticket, 1, 0, buyer, t + 20, order, authorization);
+        relay.reserveNextStandbyOffer(ticket, 1, 0, entry, t + 20, order, authorization);
         assertTrue(IOfficialUSD8(address(TOKEN)).authorizationState(buyer, nonce));
         assertEq(TOKEN.allowance(buyer, address(relay)), 0);
         assertEq(TOKEN.balanceOf(seller), PRICE);
@@ -167,6 +168,12 @@ contract AevumForkTest is Test {
         SeatRelist.TierConfig[] memory categories = new SeatRelist.TierConfig[](1);
         categories[0] = SeatRelist.TierConfig(PRICE, 1, "General");
         return new SeatRelist(config, categories, new address[](0));
+    }
+
+    function _join(SeatRelist relay, address buyer) private returns (uint64 id) {
+        vm.prank(buyer);
+        relay.updateWaitlist(1, true, 0);
+        (id,) = relay.waitlistEntries(1, buyer);
     }
 
     function _sign(SeatRelist relay, address buyer, uint256 buyerKey, bytes32 nonce, uint64 validAfter, uint64 validBefore)

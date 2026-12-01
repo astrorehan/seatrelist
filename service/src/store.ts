@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { StatementSync } from "node:sqlite";
 import type { Address, Hash, Hex } from "viem";
-import { json, parseDeployment, type Deployment, type EventDetails } from "./chain.js";
+import { address, json, parseDeployment, type Deployment, type EventDetails } from "./chain.js";
 import { QueueChain, type AuditEntry } from "./projection.js";
 import { auditRecordHash, confirmedAllocations, emptyAuditHead, type AuditData, type AuditRecord, type Enrollment } from "./queue-audit.js";
 
@@ -45,6 +45,8 @@ export interface QueueEntry {
   buyer: Address;
   afterBlock: number;
   withdrawn: number;
+  onchainId?: string | null;
+  joinedTx?: Hash | null;
 }
 
 export interface StandbyOrder {
@@ -65,7 +67,7 @@ export interface Job {
   createdAt?: number;
 }
 
-interface DecisionBasis {
+export interface DecisionBasis {
   basis: Checkpoint;
   ticketId: string;
   listingId: string;
@@ -120,7 +122,9 @@ export class Store {
         buyer TEXT NOT NULL,
         after_block INTEGER NOT NULL,
         withdrawn INTEGER NOT NULL DEFAULT 0,
-        current INTEGER NOT NULL DEFAULT 1
+        current INTEGER NOT NULL DEFAULT 1,
+        onchain_id TEXT,
+        joined_tx TEXT
       );
       CREATE UNIQUE INDEX IF NOT EXISTS queue_one_current ON queue_entries(event, tier, buyer) WHERE current = 1;
       CREATE INDEX IF NOT EXISTS queue_entries_order ON queue_entries(event, id);
@@ -204,6 +208,15 @@ export class Store {
     if (!this.db.prepare("PRAGMA table_info(relay_jobs)").all().some(({ name }) => name === "created_at")) {
       this.db.exec("ALTER TABLE relay_jobs ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0");
     }
+    const queueColumns = this.db.prepare("PRAGMA table_info(queue_entries)").all().map(({ name }) => name);
+    if (!queueColumns.includes("onchain_id")) {
+      this.db.exec("ALTER TABLE queue_entries ADD COLUMN onchain_id TEXT");
+    }
+    if (!queueColumns.includes("joined_tx")) {
+      this.db.exec("ALTER TABLE queue_entries ADD COLUMN joined_tx TEXT");
+    }
+    this.db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS queue_onchain_entry
+      ON queue_entries(event, tier, buyer, onchain_id, joined_tx) WHERE onchain_id IS NOT NULL`);
     if (chainId !== undefined) {
       this.db.prepare("INSERT OR IGNORE INTO settings VALUES ('chainId', ?)").run(chainId);
       if (this.db.prepare("SELECT value FROM settings WHERE key = 'chainId'").get()?.value !== chainId) {
@@ -268,9 +281,14 @@ export class Store {
     this.transaction(() => {
       const insert = this.db.prepare("INSERT OR IGNORE INTO chain_events VALUES (?, ?, ?, ?, ?, ?)");
       const allocations: ChainEvent[] = [];
+      const bind = this.db.prepare(`INSERT OR IGNORE INTO queue_entries(event, tier, buyer, after_block, current, onchain_id, joined_tx)
+        VALUES (?, ?, ?, ?, 0, ?, ?)`);
       for (const log of logs) {
-        if (insert.run(event, log.block, log.index, log.tx, log.name, json(log.args)).changes &&
-            (log.name === "OfferReserved" || log.name === "StandbyFilled")) allocations.push(log);
+        if (!insert.run(event, log.block, log.index, log.tx, log.name, json(log.args)).changes) continue;
+        if (log.name === "OfferReserved" || log.name === "StandbyFilled") allocations.push(log);
+        if (log.name === "WaitlistJoined") {
+          bind.run(event, String(log.args.tierId), address(log.args.buyer), log.block, String(log.args.entryId), log.tx);
+        }
       }
       if (this.auditStart(event) !== undefined) this.recordAllocations(event, allocations);
       this.db.prepare("INSERT OR REPLACE INTO chain_cursors VALUES (?, ?, ?, ?)")
@@ -387,7 +405,15 @@ export class Store {
 
   currentEntries(event: Address): QueueEntry[] {
     return this.db.prepare(
-      "SELECT id, tier, buyer, after_block AS afterBlock, withdrawn FROM queue_entries WHERE event = ? AND current = 1 ORDER BY id",
+      `SELECT id, tier, buyer, after_block AS afterBlock, withdrawn, onchain_id AS onchainId, joined_tx AS joinedTx
+       FROM queue_entries WHERE event = ? AND current = 1 ORDER BY id`,
+    ).all(event) as unknown as QueueEntry[];
+  }
+
+  onchainEntries(event: Address): QueueEntry[] {
+    return this.db.prepare(
+      `SELECT id, tier, buyer, after_block AS afterBlock, withdrawn, onchain_id AS onchainId, joined_tx AS joinedTx
+       FROM queue_entries WHERE event = ? AND onchain_id IS NOT NULL`,
     ).all(event) as unknown as QueueEntry[];
   }
 
@@ -447,7 +473,7 @@ export class Store {
     return this.db.prepare(`UPDATE standby_orders SET nonce = ?, valid_before = ?, signature = ?
       WHERE entry_id = ? AND order_ref = ?
       AND (signature IS NULL OR signature = ?)
-      AND EXISTS (SELECT 1 FROM queue_entries WHERE id = entry_id AND current = 1 AND withdrawn = 0)
+      AND EXISTS (SELECT 1 FROM queue_entries WHERE id = entry_id AND (current = 1 OR onchain_id IS NOT NULL) AND withdrawn = 0)
       AND NOT EXISTS (SELECT 1 FROM offer_jobs j WHERE j.entry_id = standby_orders.entry_id AND j.outcome IS NULL)`)
       .run(order.nonce, order.validBefore, order.signature, entryId, order.orderRef, order.signature).changes === 1;
   }
@@ -476,9 +502,9 @@ export class Store {
     return statement.get(event ?? null, event ?? null) as unknown as Job | undefined;
   }
 
-  confirmedReservation(event: Address, hash: Hash): number | undefined {
+  confirmedQueueTransaction(event: Address, hash: Hash): number | undefined {
     const log = this.db.prepare(
-      "SELECT block FROM chain_events WHERE event = ? AND tx = ? AND name = 'OfferReserved'",
+      "SELECT block FROM chain_events WHERE event = ? AND tx = ? AND name IN ('OfferReserved', 'WaitlistJoined', 'WaitlistLeft')",
     ).get(event, hash);
     return log ? Number(log.block) : undefined;
   }
@@ -488,26 +514,32 @@ export class Store {
       if (this.nextJob()) return false;
       if (expectedStandbySignature !== undefined &&
           (this.standbyOrder(job.entryId)?.signature ?? null) !== expectedStandbySignature) return false;
-      const eligible = this.db.prepare(
-        `SELECT tier, after_block AS afterBlock FROM queue_entries q
-         WHERE id = ? AND event = ? AND current = 1 AND withdrawn = 0
-         AND (
-           NOT EXISTS (SELECT 1 FROM event_admission a WHERE a.event = q.event AND a.restricted = 1)
-           OR EXISTS (SELECT 1 FROM allowed_wallets w WHERE w.event = q.event AND w.wallet = q.buyer)
-         )`,
-      ).get(job.entryId, job.event);
-      if (!eligible) return false;
-      if (this.auditStart(job.event) !== undefined) {
-        const cursor = this.cursor(job.event);
-        if (!target || !cursor || cursor.block !== target.basis.block || cursor.hash !== target.basis.hash ||
-            Number(eligible.afterBlock) > cursor.block) return false;
-        const tier = String(eligible.tier);
-        const chain = new QueueChain(this.events(job.event));
-        const skipped = chain.decisionSkips(this.auditEntries(job.event, tier, job.entryId), job.entryId, tier,
-          target.ticketId, target.listingId, cursor.time);
-        if (!skipped) return false;
-        this.appendAudit(job.event, tier, { kind: "decision", ...target, basis: cursor,
-          transactionHash: job.hash, entryId: job.entryId, skipped });
+      // Wallet-signed queue updates can be submitted before an entry has an ID.
+      if (job.entryId !== 0) {
+        const eligible = this.db.prepare(
+          `SELECT tier, after_block AS afterBlock, onchain_id AS onchainId FROM queue_entries q WHERE id = ? AND event = ? AND (
+             onchain_id IS NOT NULL OR (
+               current = 1 AND withdrawn = 0 AND (
+                 NOT EXISTS (SELECT 1 FROM event_admission a WHERE a.event = q.event AND a.restricted = 1)
+                 OR EXISTS (SELECT 1 FROM allowed_wallets w WHERE w.event = q.event AND w.wallet = q.buyer)
+               )
+             )
+           )`,
+        ).get(job.entryId, job.event);
+        if (!eligible) return false;
+
+        if (!eligible.onchainId && this.auditStart(job.event) !== undefined) {
+          const cursor = this.cursor(job.event);
+          if (!target || !cursor || cursor.block !== target.basis.block || cursor.hash !== target.basis.hash ||
+              Number(eligible.afterBlock) > cursor.block) return false;
+          const tier = String(eligible.tier);
+          const chain = new QueueChain(this.events(job.event));
+          const skipped = chain.decisionSkips(this.auditEntries(job.event, tier, job.entryId), job.entryId, tier,
+            target.ticketId, target.listingId, cursor.time);
+          if (!skipped) return false;
+          this.appendAudit(job.event, tier, { kind: "decision", ...target, basis: cursor,
+            transactionHash: job.hash, entryId: job.entryId, skipped });
+        }
       }
       this.db.prepare("INSERT INTO offer_jobs(event, entry_id, signer, nonce, raw, tx_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run(job.event, job.entryId, job.signer, job.nonce, job.raw, job.hash, Date.now());

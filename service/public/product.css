@@ -1022,6 +1022,18 @@ textarea.control { resize: vertical; min-height: 6rem; }
 .raw-data pre { margin: .5rem 0 0; padding: .85rem; border-radius: 1rem; background: rgb(0 0 0 / .28); overflow-wrap: anywhere; white-space: pre-wrap; font-size: .73rem; }
 
 .demo-links { gap: .2rem; }
+.replay-entry { grid-template-columns: 1fr auto; align-items: center; }
+.replay-entry h2, .replay-panel h2 { margin: 0; }
+.replay-entry p { margin: .25rem 0 0; }
+.replay-panel { overflow-wrap: anywhere; }
+.replay-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 0; }
+.replay-facts dt { color: var(--muted-foreground); font-size: .875rem; }
+.replay-facts dd { margin: .2rem 0 0; }
+.replay-panel #replay-receipts:empty { display: none; }
+@media (max-width: 540px) {
+  .replay-entry, .replay-facts { grid-template-columns: 1fr; }
+  .replay-entry .button { justify-self: start; }
+}
 .demo-links h2 { margin-bottom: .35rem; }
 .demo-links a {
   display: flex;
