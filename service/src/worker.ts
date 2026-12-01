@@ -189,6 +189,7 @@ export class Worker {
 
   private async reserveOne(deployment: Deployment, operator: LocalAccount) {
     const view = new Projection(this.store, deployment);
+    if (!view.cursor) return false;
     const proposals = view.eligible();
     if (!proposals.length) return false;
     const target = contract(deployment);
@@ -216,6 +217,7 @@ export class Worker {
 
       // If the oldest candidate already has a more recent on-chain offer, wait for the index.
       const first = candidates[0];
+      if (first.afterBlock > view.cursor.block) continue;
       const [activeTicket] = await this.client.readContract({
         ...target, functionName: "activeOfferFor", args: [ticket.tierId, first.buyer],
       });
@@ -238,7 +240,8 @@ export class Worker {
         chainId: deployment.chainId, type: "legacy", to: deployment.address, data, gas: gasLimit, gasPrice, nonce,
       });
       const job = { event: deployment.address, entryId: first.id, signer: operator.address, nonce, raw, hash: keccak256(raw) };
-      if (!this.store.storeJob(job, order?.signature ?? null)) return false;
+      if (!this.store.storeJob(job, order?.signature ?? null,
+        { basis: view.cursor, ticketId: listing.ticketId, listingId: listing.listingId })) return false;
       await this.broadcast(job);
       return true;
     }

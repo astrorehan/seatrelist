@@ -35,7 +35,7 @@ TIMO (`timoshenry/timo`) sells tUSD8 tickets on Aevum. It holds each event's sal
 
 | ID | Finding | Fix | Workstream | Status |
 | --- | --- | --- | --- | --- |
-| S1 | The README lists operator reordering as a limitation. Attendees have no evidence of their position, and nobody can audit allocation order. | Sign a queue receipt for each enrollment and publish an append-only allocation log that anyone can check against the receipts and confirmed offers. | Queue audit | Open |
+| S1 | The README lists operator reordering as a limitation. Attendees have no evidence of their position, and nobody can audit allocation order. | Sign a queue receipt for each enrollment and publish an append-only allocation log that anyone can check against the receipts and confirmed offers. | Queue audit | Implemented in service. [Audit API and verifier](../../docs/API.md#waitlist-receipts-and-allocation-audit) |
 | S2 | The relayer has a single-flight lock and a gas price cap but no per-wallet or daily limits. Gas-free primary checkout widens its exposure. | Add per-wallet and global limits, an explicit function allowlist and simulation before signing. | V5 integration | Open |
 | S3 | The service, CLI, MCP tools, receipt reader and reports need to understand version 5 without breaking versions 1–4. | Version-gated prepare actions, relay, receipts, reconciliation, CLI deployment and tests. | V5 integration | Open |
 
