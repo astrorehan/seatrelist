@@ -12,6 +12,66 @@ With standby checkout, a buyer can authorize one ticket at its exact face value 
 
 The testnet demo targets Web3 event organizers who already accept wallet payments. Organizers control event configuration and waitlist admission. The contract enforces one buyer per active offer, the original ticket price, and the holder who can authorize check-in.
 
+## For judges
+
+**Five-minute path**
+
+1. **One settled receipt.** Open the [standby receipt](https://www.seatrelist.xyz/app?demo=standby#receipts). One Aevum transaction paid the seller **2 tUSD8** and moved ticket #1 to a buyer who was offline and held no tQDAY. [Explorer](https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63)
+2. **The marketplace.** Open [Find events](https://www.seatrelist.xyz/app#discover). Cards show the price, availability and category read from each contract. Open an event for stock per category, the waitlist and checkout.
+3. **The contracts.** Each event is its own source-verified contract. Read prices, holders and payments on the explorer from the [table below](#deployed-contracts).
+4. **The trust claims.** Read the [roles and permissions](#roles-and-permissions) and the [trust model](#trust-model). Each claim names the contract rule or check that enforces it.
+5. **Reproduce.** Docker serves the same ticket desk locally. `forge test`, `pnpm test` and `pnpm test:browser` rerun every flow on Anvil. [Reproduce and test locally](#reproduce-and-test-locally)
+
+### Deployed contracts
+
+QDay Aevum Testnet, chain **44005**. All events pay in the official six-decimal tUSD8 at [`0x4565…3483`](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483). Each contract is source-verified on the explorer. [Deployment manifest](deployments/aevum.json)
+
+| Event | Version | Contract | What it shows |
+| --- | ---: | --- | --- |
+| Lantern Sessions | 3 | [`0xA5BD…c4D9`](https://explorer-test.qday.info/address/0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9?tab=contract) | Standby checkout: the queue operator filled a buyer's one-ticket authorization while the buyer was offline. |
+| Kopi & Code Meetup | 4 | [`0xd9A4…4BFb`](https://explorer-test.qday.info/address/0xd9A47eA8A263Afeb3f4fFbD47Cd21049C7164BFb?tab=contract) | A Supporter ticket sold by another issuer, reissued on chain by import. |
+| Night Garden Sessions | 2 | [`0x8078…5873`](https://explorer-test.qday.info/address/0x807827A9e6F9fFd52184862397c18B1190d35873?tab=contract) | Open primary sale and waitlist resale. |
+| Lantern Jazz Night | 2 | [`0x6451…7045`](https://explorer-test.qday.info/address/0x645101C28F7a052aaA68286b02A86999C42f7045?tab=contract) | Recovered checkout, automatic reassignment after expiry, sponsored resale and QR check-in. |
+| Cancelled workshop | 2 | [`0x12E2…a64F`](https://explorer-test.qday.info/address/0x12E290ae33e3feDFadFBf20Fa72A877Bf418a64F?tab=contract) | Cancellation and a refund claimed from My tickets. |
+| SeatRelist Aevum Demo | 1 | [`0x8f21…ca04`](https://explorer-test.qday.info/address/0x8f21B4E677Ed0d48d086750117e21930964bca04?tab=contract) | First run: two reservations, an expired offer, resale and one check-in. |
+| Harbor Cup | 1 | [`0x8580…9042`](https://explorer-test.qday.info/address/0x8580b0f4E89319aC0B3C1AE2f4eDF57E6ee99042?tab=contract) | Gate revocation and re-enablement with a new epoch. |
+
+Version 5 is the current contract. It adds escrow, locked ERC-721 tickets, gas-free primary checkout, ERC-1271 gate permits and a capped service fee. Organizer deploys version 5 for new events. It passes the Foundry suite and the fork suite against the official tUSD8. Aevum receipts for version 5 are not recorded yet. [Contract rules](docs/ARCHITECTURE.md#ticket-lifecycle)
+
+### Roles and permissions
+
+| Role | Can | Cannot |
+| --- | --- | --- |
+| Organizer | Set the queue operator, enable or revoke gates, import replacement tickets with a face-value deposit before primary sales close, and cancel before check-in opens. | Change prices, capacities, windows, the treasury or the fee after deployment. Move a ticket, release escrow early or block a refund. |
+| Treasury | Receive the escrowed proceeds once check-in opens. | Take funds before check-in opens or from a cancelled event. |
+| Queue operator | Reserve a listed ticket for one waitlist buyer at face value, or fill that buyer's standby authorization. | Set the price or the payee, or hold funds. Each allocation it makes appears in the public audit log. |
+| Relayer | Submit a buyer's signed tUSD8 authorization for resale or primary checkout and pay the gas. | Change the amount, recipient or ticket, or sponsor beyond the per-wallet and daily limits. |
+| Gate | Submit the holder's signed permit during check-in. | Admit a ticket without the current holder's signature, reuse a permit, or use a permit signed before the organizer rotated its epoch. |
+| Ticket holder | List at face value once the category sells out, sign a gate permit, and claim a refund after cancellation. | Transfer or sell outside the waitlist. The ERC-721 token is locked under ERC-5192. |
+| Anyone | Release escrow to the treasury once check-in opens, and verify the waitlist with `pnpm cli queue-verify`. | Redirect a release. It pays only the treasury and fee recipient fixed at deployment. |
+| Audit signer | Sign waitlist receipts and allocation checkpoints. | Move funds or tickets. |
+
+### Trust model
+
+- **Ticket money stays in the event contract while cancellation is possible.** Version 5 holds primary sales and the face value of imported tickets. A cancellation refunds every current holder from that balance, without the treasury. From `checkInOpen`, anyone can release it to the treasury.
+- **The contract fixes every price and payee.** Resale pays the recorded holder the original category price in the transaction that moves the ticket. A failed payment reverts both.
+- **Revenue is capped and visible.** The optional service fee is immutable, at most 1%, and comes only from primary sales when escrow releases. Resale and refunds carry no fee.
+- **Waitlist order is auditable.** The service orders the waitlist off chain, so an operator could skip someone. Each join returns a signed EIP-712 receipt with the wallet's place in line. Each allocation extends a hash-chained public log with a signed checkpoint. `pnpm cli queue-verify` checks the log against confirmed chain events and fails on a skip without evidence. [Waitlist audit](docs/ARCHITECTURE.md#waitlist-audit)
+- **Gas sponsorship is bounded.** The relayer submits only the two authorization calls to registered events. It simulates each call first and stops above a gas price cap. It sponsors at most 4 transactions per wallet and 100 overall in 24 hours. [Relayer limits](docs/API.md#relayer-limits)
+- **Keys are separate.** Organizer, treasury, queue operator, relayer, gates and the audit signer are distinct roles. A compromised operator can misallocate offers, which the audit log exposes, but cannot move funds.
+
+### Rubric evidence
+
+| Criterion | Points | Where to look |
+| --- | ---: | --- |
+| Innovation and originality | 20 | Face-value resale to a first-come waitlist with the seller paid in the same transaction. An agent can prepare a one-ticket standby authorization that fills while the buyer is offline. Version 5 tickets are wallet-visible locked ERC-721 tokens. [Standby receipt](https://www.seatrelist.xyz/app?demo=standby#receipts) · [Agent flow](docs/API.md#agent-standby-checkout) |
+| Usefulness and market potential | 15 | Organizers can move tickets sold elsewhere into SeatRelist, keep refunds escrowed, and charge a capped fee on primary sales. [Migration](#move-an-existing-event-to-seatrelist) · [Pilot guide](docs/PILOT.md) |
+| Technical quality and integration | 15 | One verified contract per event on the official tUSD8. Foundry and tUSD8 fork tests, an Anvil integration test with lost responses and restarts, and a browser suite that drives the real ticket desk. [Architecture](docs/ARCHITECTURE.md) |
+| Security, trust and control | 15 | [Roles and permissions](#roles-and-permissions) · [Trust model](#trust-model) |
+| UX and presentation | 15 | Event cards show price, availability and category. Checkout states who gets paid, the fee and when the ticket changes hands. On version 5, a buyer needs only tUSD8. [Find events](https://www.seatrelist.xyz/app#discover) |
+| Demo | 10 | Aevum receipts for primary sale, offer expiry, resale, sponsored resale, standby checkout, check-in and refund. [Demo and receipts](docs/DEMO.md) |
+| Documentation | 10 | This section, then the integration API, architecture and pilot runbook. [Project documentation](#project-documentation) |
+
 ## Try the demo
 
 Open the [hosted SeatRelist demo](https://www.seatrelist.xyz/) or run it locally with Docker. The [Vercel URL](https://aevum-ticketing.vercel.app/) also works while DNS activates.
@@ -30,15 +90,15 @@ The public ticket desk serves static files from Vercel. API requests go to a Clo
 ### Run the ticket desk
 
 - **Find events** lists events with SeatRelist checkout and waitlists. Search by event name, date, artist, team, or venue. The hosted demo uses sample inventory and test tokens.
-- **Tickets** shows availability, wallet balances, waitlist progress, and reservation expiry. Enable offer notifications on the device that should receive them.
+- **Tickets** shows availability, wallet balances, waitlist progress, and reservation expiry. On version 5 events with a relayer, **Buy ticket · no gas needed** asks for one tUSD8 signature. Enable offer notifications on the device that should receive them.
 - On a sold-out version 3 or later category with a running worker, join the waitlist and select **Allow auto-buy for one ticket**. The desk shows the amount and deadline before signing. If the authorization expires or the balance falls short, the worker offers the seat to that buyer for manual checkout.
 - **My tickets** shows confirmed ownership and activity for the connected wallet. Checkout stores its ID and transaction hashes on the device. Use **Resume** after a reload or connection loss.
 - **Gate** lets a holder select an authorized gate and sign a QR permit. The gate can scan, read a QR image, or paste the permit and wait for the configured confirmations.
-- **Organizer** lets organizers deploy and register events, update event information and roles, import wallets, inspect the worker, and download reconciliation. Version 2 events support treasury-funded cancellation and gas-sponsored resale when a relayer is configured. The original Aevum events remain available.
+- **Organizer** lets organizers deploy and register events, update event information and roles, import wallets, inspect the worker, and download reconciliation. Version 5 events hold ticket sales in escrow, so cancellation needs no treasury approval. **Release proceeds** pays the treasury once check-in opens. With a relayer configured, resale and version 5 primary checkout need no gas. Versions 2–4 use treasury-funded cancellation. The original Aevum events remain available.
 
 ### Move an existing event to SeatRelist
 
-For tickets already sold through Loket, Ticketmaster, or another issuer, create a version 4 event with matching categories, face values, and enough capacity. Collect and verify each holder's wallet and void the original tickets with the issuer. While primary sales are open, paste up to 50 `wallet,category` rows at a time into **Organizer → Replace previously sold tickets**, then confirm the transaction. Holders find their replacements in **My tickets** and use the usual waitlist resale and check-in flows. SeatRelist takes no payment for the import. Each replacement consumes one seat and adds its category face value to the treasury's cancellation liability. [Migration runbook](docs/PILOT.md#replace-tickets-sold-elsewhere)
+For tickets already sold through Loket, Ticketmaster, or another issuer, create a version 5 event with matching categories, face values, and enough capacity. Collect and verify each holder's wallet and void the original tickets with the issuer. While primary sales are open, paste up to 50 `wallet,category` rows at a time into **Organizer → Replace previously sold tickets**, then confirm the transaction. Holders find their replacements in **My tickets** and use the usual waitlist resale and check-in flows. Each replacement consumes one seat. The organizer deposits its category face value into escrow with the import, so replacement holders have the same refund protection as direct buyers. The deposit returns to the treasury with the other proceeds when check-in opens. [Migration runbook](docs/PILOT.md#replace-tickets-sold-elsewhere)
 
 For active Aevum operations, inject a funded testnet queue signer as `SEATRELIST_OPERATOR_KEY`, configure that address on the event, and use a persistent SQLite volume. The optional `SEATRELIST_RELAYER_KEY` belongs to a separate funded testnet signer. The Windows wrapper can load both signers from the encrypted testnet keystores.
 
@@ -68,7 +128,7 @@ pnpm service
 
 The TypeScript integration test starts Anvil with Shanghai rules, creates its own event and tUSD8 mock, rehearses the resale and check-in, and simulates a lost response after submitting a reservation. The fork suite exercises the official token. The application listens on loopback by default.
 
-The browser suite signs through an EIP-1193 test connector, reloads during checkout, waits for a second offer, settles a sponsored resale, recovers a QR permit after a connectivity loss, and claims a refund after cancellation. On Anvil it also takes a standby buyer offline with zero native gas, lists a seat, and verifies the buyer's ticket and seller's payment in the same receipt. The Windows keystore wrapper can run the live rehearsal with dedicated funded Aevum testnet wallets. [Standby rehearsal](docs/DEMO.md#standby-checkout-on-anvil)
+The browser suite signs through an EIP-1193 test connector, reloads during checkout, waits for a second offer, settles a sponsored resale, recovers a QR permit after a connectivity loss, and claims a refund from escrow after cancellation. It also buys a version 5 ticket with gas-free checkout. On Anvil it also takes a standby buyer offline with zero native gas, lists a seat, and verifies the buyer's ticket and seller's payment in the same receipt. The Windows keystore wrapper can run the live rehearsal with dedicated funded Aevum testnet wallets. [Standby rehearsal](docs/DEMO.md#standby-checkout-on-anvil)
 
 ```powershell
 powershell -NoProfile -File scripts/with-aevum-wallets.ps1 -Action product-test -ProofPath data/product-proof.json
@@ -99,10 +159,10 @@ flowchart LR
 
 - One Solidity deployment per event. Ticket inventory, treasury, sale and gate windows, prices, current holder, and one-use admission live on chain. The app uses an internal ticket ID ledger.
 - The TypeScript service stores the FIFO queue per event and category. It indexes confirmed logs over HTTPS in pages of up to 1,000 blocks. The worker journals each signed reservation before sending it. From version 3 it can include a buyer's scoped payment authorization with the reservation.
-- At checkout, the buyer signs an exact ERC-20 allowance and accepts their offer, or signs an EIP-3009 authorization for the relayer. Both paths update the holder and settle the original price in one transaction. A failed transfer rolls back both.
+- At checkout, the buyer signs an exact ERC-20 allowance and accepts their offer, or signs an EIP-3009 authorization for the relayer. Both paths update the holder and settle the original price in one transaction. A failed transfer rolls back both. Version 5 primary checkout accepts the same kind of authorization, so a buyer with tUSD8 and no tQDAY can buy.
 - The gate receives an EIP-712 permit scoped to the event, ticket, holder version, gate address, epoch, and deadline. The organizer can revoke and re-enable a gate. The new epoch invalidates prior permits.
-- Version 2 cancellation is available to the organizer before check-in opens. The treasury must fund every outstanding ticket at cancellation. Current holders claim the original price from the contract.
-- The receipt reader verifies tUSD8 transfers in the same receipt. It reports primary sales, resale payouts, refunds, and cancellation funding separately.
+- The organizer can cancel before check-in opens. Version 5 already holds every ticket's face value, and current holders claim it from the contract. Versions 2–4 require the treasury to fund every outstanding ticket at cancellation.
+- The receipt reader verifies tUSD8 transfers in the same receipt. It reports primary sales, resale payouts, refunds, cancellation funding, escrow releases and the service fee separately.
 
 ## Operate or integrate
 
@@ -114,6 +174,7 @@ Set `SEATRELIST_ORIGIN` to the exact display origin used for SIWE and CORS. Run 
 - `pnpm cli demo data/demo-proof.json` deploys and exercises a fresh timed fixture using dedicated organizer, attendee, operator, and gate accounts. Set `SEATRELIST_DEPLOYMENTS` to a new path to keep the published demo manifest stable.
 - `pnpm cli gate-role <event> <gate> disable` revokes door access. Use `enable` to re-enable with a new epoch.
 - `pnpm cli queue-once <event>` performs one journaled worker tick. Stop the normal worker before running it as an operator recovery step. Repeated calls check the outstanding transaction before proposing a new one.
+- `pnpm cli release-proceeds <event>` releases version 5 escrow to the treasury once check-in opens. Any funded wallet can send it.
 - `pnpm cli queue-recover <event>` attempts a same-nonce replacement for an expired pending reservation. Open Organizer to find the stalled transaction and use the original operator wallet. See the recovery procedure in the pilot runbook.
 
 The ticket desk at `/app` exercises the ABI and API with a regular injected wallet. See the integration notes for building against the same backend. [Integration API](docs/API.md)
@@ -123,10 +184,10 @@ The ticket desk at `/app` exercises the ABI and API with a regular injected wall
 | Current limit | Next step toward a pilot |
 | --- | --- |
 | The contract cannot void or verify tickets issued elsewhere. The organizer must void the originals with their issuer before replacement and use SeatRelist for admission. | Reconcile the original issuer's void list against the SeatRelist import receipts. [Migration runbook](docs/PILOT.md#replace-tickets-sold-elsewhere) |
-| SQLite and the operator determine FIFO among eligible wallets. The contract checks the selected buyer and price, but an operator can reorder entries. | Give attendees signed queue acknowledgments and publish a sequence an organizer can independently audit. |
+| SQLite and the operator determine FIFO among eligible wallets. Signed receipts and the public allocation log make a skipped buyer detectable, but the contract does not enforce the order. | Publish the audit signer address and checkpoints somewhere the service cannot rewrite, and measure how often organizers verify them. [Waitlist audit](docs/API.md#waitlist-receipts-and-allocation-audit) |
 | One active operator signs reservations. An outage delays new offers. | Rehearse restoring the journal and rotating the operator with one signer active at a time. Measure recovery time at a pilot event. |
 | A public waitlist allows one person to enroll multiple wallets. | Pilot the existing invitation list with organizer-issued attendee IDs and measure duplicate enrollment. |
-| Buyers use an EIP-3009–capable token and a signing wallet. The demo uses the official six-decimal tUSD8 on chain 44005. | Keep the one-ticket authorization for the pilot. Assess smart-account support only if organizer onboarding requires it. |
+| Buyers use an EIP-3009–capable token and a signing wallet. The demo uses the official six-decimal tUSD8 on chain 44005. Version 5 gate permits also accept ERC-1271 contract wallets. | Keep the one-ticket authorization for the pilot. Test payment signatures from smart accounts only if organizer onboarding requires it. |
 | Recorded settlements establish technical feasibility. Organizer demand, integration cost and willingness to pay are still unmeasured. | Interview two or three local Web3 event organizers, price a small pilot, and rehearse refunds and door operations before accepting real funds. [Pilot guide](docs/PILOT.md) |
 
 ## Project documentation

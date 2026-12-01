@@ -23,7 +23,7 @@ The 2:39 screen recording follows a real MCP client, the SeatRelist desk, and a 
 
 The local event is **Night Garden Sessions**, a fictional rehearsal fixture.
 
-Run `pnpm test:browser` after the Foundry build and Playwright Chromium setup. The final local scenario creates a version 4 event and an MCP client joins the General queue on behalf of a signed-in attendee for **1 tUSD8**. The attendee revokes an initial authorization, enables a new one with zero native gas, and takes their browser offline. The existing holder then lists the only seat. The worker pays the seller, the queue reports the purchase hash, and the attendee finds ticket **1** in **My tickets** after reconnecting. [Browser rehearsal](../service/test/browser.mjs)
+Run `pnpm test:browser` after the Foundry build and Playwright Chromium setup. The final local scenario creates a version 5 event. The first holder buys the only General seat with gas-free checkout: they sign one tUSD8 authorization and the relayer pays gas. An MCP client then joins the General queue on behalf of a signed-in attendee for **1 tUSD8**. The attendee revokes an initial authorization, enables a new one with zero native gas, and takes their browser offline. The existing holder then lists the only seat. The worker pays the seller, the queue reports the purchase hash, and the attendee finds ticket **1** in **My tickets** after reconnecting. [Browser rehearsal](../service/test/browser.mjs)
 
 Run `pnpm test` to see the worker give an unfunded buyer a manual offer and recover a later standby settlement after a restart. Run `forge test --fork-url aevum --match-test testOfficialTokenStandbyWithoutAllowance` to exercise a standby payment against the official tUSD8 contract on a local fork.
 

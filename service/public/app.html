@@ -86,10 +86,15 @@
         <label class="field directory-search" for="event-search">
           <span class="text-label">Search events</span>
           <span class="search-control">
-            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=2#search"></use></svg>
+            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#search"></use></svg>
             <input class="control" type="search" id="event-search" placeholder="Event name, venue or keyword" maxlength="200">
           </span>
         </label>
+        <div class="directory-filters" id="directory-filters" role="group" aria-label="Show events">
+          <button class="filter-chip" type="button" data-filter="all" aria-pressed="true">All events</button>
+          <button class="filter-chip" type="button" data-filter="on-sale" aria-pressed="false"><span class="filter-dot filter-dot-green" aria-hidden="true"></span>On sale</button>
+          <button class="filter-chip" type="button" data-filter="waitlist" aria-pressed="false"><span class="filter-dot filter-dot-amber" aria-hidden="true"></span>Waitlist open</button>
+        </div>
       </div>
       <div class="directory-status" id="directory-status" data-state="loading">
         <span class="icon-tile" aria-hidden="true"><svg class="icon"><use href="/assets/icons.svg?v=2#search"></use></svg></span>
@@ -97,6 +102,7 @@
           <p id="event-count" role="status">Loading events…</p>
           <div class="directory-recovery">
             <button class="text-link" type="button" id="clear-event-search" hidden>Clear search</button>
+            <button class="text-link" type="button" id="show-all-events" hidden>Show all events</button>
           </div>
         </div>
       </div>
@@ -123,17 +129,19 @@
           <span class="cover-pass cover-pass-front"><svg class="icon"><use href="/assets/icons.svg#ticket"></use></svg></span>
         </div>
         <div class="event-cover-copy">
-          <a class="text-link" href="#discover" data-view="discover">Find events</a>
+          <a class="cover-back" href="#discover" data-view="discover"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#arrow-left"></use></svg>All events</a>
           <h1 id="selected-event" tabindex="-1">Loading event…</h1>
           <p class="event-program" id="event-program" hidden></p>
           <p class="event-detail" id="event-when" hidden></p>
           <p class="event-detail" id="event-description" hidden></p>
-          <a class="asset-pill network-pill" id="network" hidden>
-            <img id="network-logo" src="/assets/qday.svg" alt="" width="18" height="18" hidden>
-            <span id="network-name"></span>
-            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-up-right"></use></svg>
-          </a>
-          <button type="button" class="text-link" data-action="share-event" disabled>Copy event link</button>
+          <div class="cover-actions">
+            <a class="asset-pill network-pill" id="network" hidden>
+              <img id="network-logo" src="/assets/qday.svg" alt="" width="18" height="18" hidden>
+              <span id="network-name"></span>
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-up-right"></use></svg>
+            </a>
+            <button type="button" class="cover-chip" data-action="share-event" disabled><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#link"></use></svg><span id="share-event-label" aria-live="polite">Copy event link</span></button>
+          </div>
         </div>
       </section>
 
@@ -154,6 +162,7 @@
           <span class="icon-tile category-icon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg></span>
           <span class="category-name"></span>
           <span class="category-indicator" aria-hidden="true"></span>
+          <span class="category-meta" hidden><span class="category-price text-mono"></span><span class="category-stock"></span></span>
           <small class="category-seating" hidden></small>
         </label>
       </template>
@@ -195,8 +204,20 @@
             <a id="faucet" class="button button-large button-wide button-primary" href="https://faucet.qday.info/en" target="_blank" rel="noopener noreferrer" hidden>Get test funds <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-up-right"></use></svg></a>
             <button class="text-link" type="button" data-action="check-funds" hidden disabled>Check test funds</button>
             <button class="button button-large button-wide button-primary" type="button" data-action="buy" hidden disabled>
-              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg> Buy ticket
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg> <span id="buy-label">Buy ticket</span>
             </button>
+            <button class="button button-large button-wide button-primary" type="button" data-action="buy-sponsored" hidden disabled>
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg> Buy ticket · no gas needed
+            </button>
+            <ol class="soldout-steps" id="soldout-steps" hidden>
+              <li><span class="text-mono">1</span>Join the waitlist for free</li>
+              <li><span class="text-mono">2</span>Get an offer when a holder resells</li>
+              <li><span class="text-mono">3</span>Pay face value, or let auto-buy pay for you</li>
+            </ol>
+            <button class="button button-large button-wide button-primary" type="button" data-action="checkout-join" hidden disabled>
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#users"></use></svg> Join the waitlist for free
+            </button>
+            <a class="button button-large button-wide button-outline" id="checkout-waitlist-status" href="#waitlist-heading" hidden>See your waitlist status</a>
             <p class="message" id="checkout-progress" role="status" tabindex="-1"></p>
             <a class="button button-small button-outline" id="checkout-tickets" href="#my-tickets" data-view="my-tickets" hidden>Open My tickets</a>
             <a class="view-link text-link" href="#my-tickets" data-view="my-tickets">View my tickets <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
@@ -217,6 +238,14 @@
           <div id="queue-status" aria-live="polite">
             <strong>Waitlist status</strong>
             <p>Sign in with your wallet to see your position or offer.</p>
+          </div>
+        </div>
+        <div class="queue-receipt" id="queue-receipt" hidden>
+          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#shield"></use></svg>
+          <p><strong>Your place in line is signed</strong><span id="queue-receipt-detail"></span></p>
+          <div class="tool-actions">
+            <button class="text-link" type="button" data-action="save-receipt" disabled>Save receipt</button>
+            <a class="text-link" id="queue-audit-link" target="_blank" rel="noopener">Public allocation log <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#arrow-up-right"></use></svg></a>
           </div>
         </div>
         <div class="waitlist-actions">
@@ -420,6 +449,17 @@
         <dl class="metric-grid" id="admin-metrics"></dl>
         <dl class="result-fields" id="admin-health"></dl>
       </section>
+      <section class="organizer-preview" id="organizer-preview" aria-labelledby="organizer-preview-heading">
+        <h2 id="organizer-preview-heading">What organizers can do</h2>
+        <ul class="preview-grid">
+          <li><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#ticket"></use></svg></span><strong>Create an event</strong><span>Deploy a ticket contract with categories, face values, capacity and sale windows from your own wallet.</span></li>
+          <li><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#users"></use></svg></span><strong>Run the waitlist</strong><span>Open it to everyone or invite wallets in order. Released seats are offered first in, first out.</span></li>
+          <li><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#layers"></use></svg></span><strong>Move tickets sold elsewhere</strong><span>Issue replacement tickets to holders who paid through Loket or another issuer.</span></li>
+          <li><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#shield"></use></svg></span><strong>Staff the gate</strong><span>Enable or revoke gate wallets. Revoking a gate invalidates the QR permits signed for it.</span></li>
+          <li><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#coins"></use></svg></span><strong>Cancel and refund</strong><span>Cancel before check-in opens. Every current holder claims the face value from the contract.</span></li>
+          <li><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#receipt"></use></svg></span><strong>Reconcile</strong><span>Download a CSV that matches each payment, payout and refund to its transaction.</span></li>
+        </ul>
+      </section>
       <div class="organizer-grid" id="admin-manage" hidden>
         <form class="desk-panel tool-panel" data-action="event-details">
           <h2>Event details</h2>
@@ -469,7 +509,7 @@
           <p class="muted" id="ticket-import-status"></p>
           <form class="tool-panel" data-action="import-tickets" hidden>
             <label class="field">Ticket holders <textarea class="control text-mono" id="ticket-import-csv" rows="4" required placeholder="wallet,category"></textarea></label>
-            <p class="muted">Paste up to 50 rows, one per ticket. Use a category name or its number, such as #1. Each ticket uses one seat and adds its face value to the treasury’s cancellation liability.</p>
+            <p class="muted" id="ticket-import-terms">Paste up to 50 rows, one per ticket. Use a category name or its number, such as #1. Each ticket uses one seat and adds its face value to the treasury’s cancellation liability.</p>
             <label><input type="checkbox" id="confirm-ticket-import" required> I have voided the original tickets with their issuer.</label>
             <button class="button button-outline" type="submit" disabled>Issue replacement tickets</button>
           </form>
@@ -482,11 +522,13 @@
         </section>
       </div>
       <section class="desk-panel tool-panel cancellation-panel" id="admin-cancel" hidden>
-        <h2>Cancellation and refunds</h2>
+        <h2>Escrow, cancellation and refunds</h2>
         <p class="muted" id="refund-status"></p>
+        <dl class="result-fields" id="escrow-status" hidden></dl>
+        <button class="button button-primary" type="button" data-action="release-proceeds" hidden disabled>Release proceeds to the treasury</button>
         <a class="text-link" id="refund-tickets" href="#my-tickets" data-view="my-tickets" hidden>Open My tickets to claim a refund</a>
         <form class="tool-panel" data-action="cancel-event">
-          <label><input type="checkbox" id="confirm-cancel" required> Close sales and check-in and fund refunds for all current holders</label>
+          <label><input type="checkbox" id="confirm-cancel" required> Close sales and check-in, and refund every current holder</label>
           <button class="button button-outline" type="submit" disabled>Cancel event</button>
         </form>
         <button class="button button-outline" type="button" data-action="fund-cancellation" disabled>Approve treasury funding</button>

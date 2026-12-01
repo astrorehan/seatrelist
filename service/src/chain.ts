@@ -8,9 +8,13 @@ import {
   http,
   isAddress,
   isHash,
+  parseAbi,
   type Address,
+  type ContractFunctionParameters,
+  type ContractFunctionReturnType,
   type Hash,
   type LocalAccount,
+  zeroAddress,
 } from "viem";
 import { seatRelistAbi } from "./generated/seatRelist.js";
 
@@ -18,6 +22,12 @@ export const AEVUM_CHAIN_ID = 44005;
 export const AEVUM_RPC = "https://rpc-test.qday.info";
 export const AEVUM_EXPLORER = "https://explorer-test.qday.info";
 export const TUSD8 = getAddress("0x456569838f1d43009A91ebA4263147Afd7233483");
+// Multicall3 at its canonical address on Aevum Testnet. Read-only snapshots use it to read many views in one eth_call.
+export const AEVUM_MULTICALL3 = getAddress("0xcA11bde05977b3631167028862bE2a173976CA11");
+const multicallClockAbi = parseAbi([
+  "function getBlockNumber() view returns (uint256)",
+  "function getCurrentBlockTimestamp() view returns (uint256)",
+]);
 
 export interface Deployment {
   name: string;
@@ -65,6 +75,19 @@ export function eventDetails(value: unknown, categoryCount: number): EventDetail
   return { venue: venue.trim(), description: description.trim(), startsAt, sessionDate, program: program.trim(), admission: terms };
 }
 
+/**
+ * Platform service fee written into new version 5 events. It is off unless both settings are present.
+ * The contract caps it at 100 basis points and takes it only from released primary proceeds.
+ */
+export function serviceFee(): { serviceFeeRecipient: Address; serviceFeeBps: number } {
+  const recipient = setting("SEATRELIST_SERVICE_FEE_RECIPIENT");
+  const bps = Number(setting("SEATRELIST_SERVICE_FEE_BPS") ?? "0");
+  if (!Number.isSafeInteger(bps) || bps < 0 || bps > 100) throw new Error("Service fee must be 0 to 100 basis points");
+  if (!bps) return { serviceFeeRecipient: zeroAddress, serviceFeeBps: 0 };
+  if (!recipient) throw new Error("Set SEATRELIST_SERVICE_FEE_RECIPIENT to charge a service fee");
+  return { serviceFeeRecipient: address(recipient), serviceFeeBps: bps };
+}
+
 export function json(value: unknown): string {
   return JSON.stringify(value, (_key, entry) => typeof entry === "bigint" ? entry.toString() : entry);
 }
@@ -97,6 +120,7 @@ export function network(chainId: number) {
     nativeCurrency: { name: isAevum ? "Test QDAY" : "Local Ether", symbol: isAevum ? "tQDAY" : "ETH", decimals: 18 },
     rpcUrls: { default: { http: [rpc] } },
     blockExplorers: isAevum ? { default: { name: "Aevum Explorer", url: AEVUM_EXPLORER } } : undefined,
+    contracts: isAevum ? { multicall3: { address: AEVUM_MULTICALL3 } } : undefined,
     testnet: true,
   });
 }
@@ -125,7 +149,7 @@ export function parseDeployment(value: unknown): Deployment {
     chainId <= 0 || typeof deployBlock !== "number" || !Number.isSafeInteger(deployBlock) || deployBlock < 0 ||
     typeof deployTx !== "string" || !isHash(deployTx) || !Array.isArray(categories) || categories.length === 0 ||
     !categories.every((category): category is string => typeof category === "string" && !!category.trim()) ||
-    (version !== 1 && version !== 2 && version !== 3 && version !== 4)
+    (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5)
   ) throw new Error("Invalid deployment manifest fields");
   const token = address(entry.token);
   let demoListing: Deployment["demoListing"];
@@ -175,15 +199,69 @@ export async function verifyDeployment(client: ChainClient, deployment: Deployme
   }
 }
 
+// Sale, resale and check-in windows are immutable in every contract version, so read them once per deployment.
+const eventWindows = new Map<string, Promise<readonly [bigint, bigint, bigint, bigint]>>();
+
+function windowsFor(client: ChainClient, deployment: Deployment, blockNumber: bigint) {
+  const key = `${client.chain.id}:${deployment.address}:${deployment.deployTx}`;
+  let windows = eventWindows.get(key);
+  if (!windows) {
+    const target = { ...contract(deployment), blockNumber };
+    windows = Promise.all([
+      client.readContract({ ...target, functionName: "saleClose" }),
+      client.readContract({ ...target, functionName: "resaleClose" }),
+      client.readContract({ ...target, functionName: "checkInOpen" }),
+      client.readContract({ ...target, functionName: "checkInClose" }),
+    ]);
+    eventWindows.set(key, windows);
+    windows.catch(() => { if (eventWindows.get(key) === windows) eventWindows.delete(key); });
+  }
+  return windows;
+}
+
 export async function eventState(client: ChainClient, deployment: Deployment) {
   const block = await client.getBlock({ blockTag: "latest" });
   const target = { ...contract(deployment), blockNumber: block.number };
-  const [saleClose, resaleClose, checkInOpen, checkInClose, cancelled] = await Promise.all([
-    client.readContract({ ...target, functionName: "saleClose" }),
-    client.readContract({ ...target, functionName: "resaleClose" }),
-    client.readContract({ ...target, functionName: "checkInOpen" }),
-    client.readContract({ ...target, functionName: "checkInClose" }),
+  const [[saleClose, resaleClose, checkInOpen, checkInClose], cancelled] = await Promise.all([
+    windowsFor(client, deployment, block.number),
     (deployment.version ?? 1) >= 2 ? client.readContract({ ...target, functionName: "cancelled" }) : false,
   ]);
   return { saleClose, resaleClose, checkInOpen, checkInClose, cancelled, time: block.timestamp, block: block.number };
+}
+
+type EventState = Awaited<ReturnType<typeof eventState>>;
+type Tier = ContractFunctionReturnType<typeof seatRelistAbi, "view", "getTier">;
+
+// Event state, queue operator and every category at one block. With Multicall3 this is a single eth_call.
+export async function eventSnapshot(client: ChainClient, deployment: Deployment): Promise<{ state: EventState; operator: Address; tiers: Tier[] }> {
+  const target = contract(deployment);
+  const tierReads = deployment.categories.map((_, index) => ({ ...target, functionName: "getTier", args: [BigInt(index + 1)] }) as const);
+  const multicall3 = client.chain.contracts?.multicall3?.address;
+  if (!multicall3) {
+    const [state, operator, ...tiers] = await Promise.all([
+      eventState(client, deployment),
+      client.readContract({ ...target, functionName: "queueOperator" }),
+      ...tierReads.map((read) => client.readContract(read)),
+    ]);
+    return { state, operator, tiers };
+  }
+  const clock = { address: multicall3, abi: multicallClockAbi } as const;
+  const versioned = (deployment.version ?? 1) >= 2;
+  const reads: ContractFunctionParameters[] = [
+    { ...clock, functionName: "getBlockNumber" },
+    { ...clock, functionName: "getCurrentBlockTimestamp" },
+    { ...target, functionName: "saleClose" },
+    { ...target, functionName: "resaleClose" },
+    { ...target, functionName: "checkInOpen" },
+    { ...target, functionName: "checkInClose" },
+    { ...target, functionName: "queueOperator" },
+    ...tierReads,
+    ...(versioned ? [{ ...target, functionName: "cancelled" } as const] : []),
+  ];
+  const results = await client.multicall({ contracts: reads, allowFailure: false, multicallAddress: multicall3 }) as unknown[];
+  const [block, time, saleClose, resaleClose, checkInOpen, checkInClose, operator] =
+    results as [bigint, bigint, bigint, bigint, bigint, bigint, Address];
+  const tiers = results.slice(7, 7 + tierReads.length) as Tier[];
+  const cancelled = versioned ? results[7 + tierReads.length] as boolean : false;
+  return { state: { saleClose, resaleClose, checkInOpen, checkInClose, cancelled, time, block }, operator, tiers };
 }

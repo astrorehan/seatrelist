@@ -1,5 +1,6 @@
 import { address, uint, type Deployment } from "./chain.js";
 import type { Address, Hash } from "viem";
+import type { AuditDecision, QueueReceipt, SkipReason } from "./queue-audit.js";
 import type { ChainEvent, Checkpoint, QueueEntry, Store } from "./store.js";
 
 interface Reservation {
@@ -30,31 +31,31 @@ export interface QueueStatus {
   asOfBlock: number | null;
   offer?: Pick<Reservation, "ticketId" | "offerId" | "expiresAt">;
   purchase?: { ticketId: string; hash: Hash; standby: boolean };
+  receipt?: QueueReceipt | null;
+}
+
+export interface AuditEntry extends QueueEntry {
+  current: number;
+  restricted: boolean;
 }
 
 function queueKey(tier: string, buyer: Address) {
   return `${tier}/${buyer}`;
 }
 
-export class Projection {
+export class QueueChain {
   private readonly listings = new Map<string, Listing>();
   private readonly tiers = new Map<string, string>();
   private readonly reservations = new Map<string, Reservation>();
   private readonly settled = new Map<string, Hash>();
-  private readonly pending: Set<number>;
-  private readonly entries: QueueEntry[];
-  private readonly access: ReturnType<Store["access"]>;
-  readonly cursor: Checkpoint | undefined;
+  private cancelled = false;
 
-  constructor(store: Store, event: Deployment, logs = store.events(event.address)) {
-    this.cursor = store.cursor(event.address);
-    this.entries = store.currentEntries(event.address);
-    this.pending = store.pendingEntries(event.address);
-    this.access = store.access(event.address);
+  constructor(logs: ChainEvent[] = []) {
     for (const log of logs) this.apply(log);
   }
 
-  private apply(log: ChainEvent) {
+  apply(log: ChainEvent) {
+    if (log.name === "EventCancelled") this.cancelled = true;
     const args = log.args;
     if (!("ticketId" in args)) return;
     const ticketId = uint(args.ticketId).toString();
@@ -94,19 +95,87 @@ export class Projection {
     }
   }
 
+  reservation(tier: string, buyer: Address) {
+    return this.reservations.get(queueKey(tier, buyer));
+  }
+
+  purchase(offer: Reservation) {
+    return this.settled.get(`${offer.ticketId}/${offer.offerId}`);
+  }
+
+  entryOfferState(entry: QueueEntry, time: number): "purchased" | "reserved" | "expired" | undefined {
+    const offer = this.reservation(entry.tier, entry.buyer);
+    if (!offer || offer.block <= entry.afterBlock) return;
+    if (this.purchase(offer)) return "purchased";
+    return offer.expiresAt > time ? "reserved" : "expired";
+  }
+
+  notifications(time: number) {
+    return [...this.reservations.values()].flatMap((offer) => {
+      // Allow delivery of a purchase confirmation after the original offer window.
+      const expiresAt = offer.expiresAt + (offer.standbyFilled ? 86_400 : 0);
+      if (expiresAt <= time || (!offer.standbyFilled && this.purchase(offer))) return [];
+      return [{ ...offer, expiresAt }];
+    });
+  }
+
+  private available(listing: Listing, time: number) {
+    return !listing.latestOffer || listing.latestOffer.expiresAt <= time;
+  }
+
+  availableListings(time: number) {
+    return [...this.listings.values()].filter(listing => this.available(listing, time));
+  }
+
+  decisionSkips(entries: Iterable<AuditEntry>, selected: number, tier: string, ticketId: string, listingId: string,
+    time: number): AuditDecision["skipped"] | undefined {
+    const listing = this.listings.get(ticketId);
+    if (this.cancelled || !listing || listing.tier !== tier || listing.listingId !== listingId || !this.available(listing, time)) return;
+    const skipped: AuditDecision["skipped"] = [];
+    // Entries are in ascending entry ID order, including replaced and withdrawn enrollments.
+    for (const entry of entries) {
+      const reason = this.skipReason(entry, listing, time);
+      if (entry.id === selected) return reason ? undefined : skipped;
+      if (!reason || entry.id > selected) return;
+      skipped.push({ entryId: entry.id, reason });
+    }
+  }
+
+  private skipReason(entry: AuditEntry, listing: Listing, time: number): SkipReason | undefined {
+    if (entry.withdrawn) return "withdrawn";
+    if (!entry.current) return "superseded";
+    const state = this.entryOfferState(entry, time);
+    if (state) return state === "reserved" ? "active_offer" : state;
+    if (entry.restricted) return "restricted";
+    if (entry.buyer === listing.holder) return "listing_holder";
+  }
+}
+
+export class Projection {
+  private readonly chain: QueueChain;
+  private readonly pending: Set<number>;
+  private readonly entries: QueueEntry[];
+  private readonly access: ReturnType<Store["access"]>;
+  readonly cursor: Checkpoint | undefined;
+
+  constructor(store: Store, event: Deployment, logs = store.events(event.address)) {
+    this.cursor = store.cursor(event.address);
+    this.entries = store.currentEntries(event.address);
+    this.pending = store.pendingEntries(event.address);
+    this.access = store.access(event.address);
+    this.chain = new QueueChain(logs);
+  }
+
   entry(tier: string, buyer: Address): QueueEntry | undefined {
     return this.entries.find((entry) => entry.tier === tier && entry.buyer === buyer);
   }
 
   private state(entry: QueueEntry, closed = false): EntryState {
     if (entry.withdrawn) return "withdrawn";
-    const reservation = this.reservations.get(queueKey(entry.tier, entry.buyer));
-    if (reservation && reservation.block > entry.afterBlock) {
-      if (this.settled.has(`${reservation.ticketId}/${reservation.offerId}`)) return "purchased";
-      if (closed) return "closed";
-      return reservation.expiresAt > (this.cursor?.time ?? 0) ? "reserved" : "expired";
-    }
+    const offer = this.chain.entryOfferState(entry, this.cursor?.time ?? 0);
+    if (offer === "purchased") return offer;
     if (closed) return "closed";
+    if (offer) return offer;
     if (this.access.restricted && !this.access.wallets.has(entry.buyer)) return "restricted";
     return this.pending.has(entry.id) ? "assigning" : "waiting";
   }
@@ -120,13 +189,13 @@ export class Projection {
     }
     const state = this.state(entry, closed);
     if (state === "purchased") {
-      const offer = this.reservations.get(queueKey(tier, buyer))!;
-      const hash = this.settled.get(`${offer.ticketId}/${offer.offerId}`)!;
+      const offer = this.chain.reservation(tier, buyer)!;
+      const hash = this.chain.purchase(offer)!;
       return { state, entryId: entry.id, position: null, asOfBlock,
         purchase: { ticketId: offer.ticketId, hash, standby: Boolean(offer.standbyFilled) } };
     }
     if (state === "reserved") {
-      const { ticketId, offerId, expiresAt } = this.reservations.get(queueKey(tier, buyer))!;
+      const { ticketId, offerId, expiresAt } = this.chain.reservation(tier, buyer)!;
       return { state, entryId: entry.id, position: null, asOfBlock, offer: { ticketId, offerId, expiresAt } };
     }
     const position = state === "waiting"
@@ -136,12 +205,7 @@ export class Projection {
   }
 
   notifications(time: number) {
-    return [...this.reservations.values()].flatMap((offer) => {
-      // Allow delivery of a purchase confirmation after the original offer window.
-      const expiresAt = offer.expiresAt + (offer.standbyFilled ? 86_400 : 0);
-      if (expiresAt <= time || (!offer.standbyFilled && this.settled.has(`${offer.ticketId}/${offer.offerId}`))) return [];
-      return [{ ...offer, expiresAt }];
-    });
+    return this.chain.notifications(time);
   }
 
   backlog(closed: boolean) {
@@ -153,8 +217,7 @@ export class Projection {
   eligible() {
     const waiting = this.entries.filter((entry) => this.state(entry) === "waiting");
     const now = this.cursor?.time ?? 0;
-    return [...this.listings.values()]
-      .filter((listing) => !listing.latestOffer || listing.latestOffer.expiresAt <= now)
+    return this.chain.availableListings(now)
       .map((listing) => ({
         listing,
         candidates: waiting.filter((entry) => entry.tier === listing.tier && entry.buyer !== listing.holder),

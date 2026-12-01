@@ -1,9 +1,9 @@
 import {
-  encodeAbiParameters, encodeDeployData, encodeFunctionData, erc20Abi, isHex, parseUnits,
+  encodeAbiParameters, encodeDeployData, encodeFunctionData, erc20Abi, isHex, parseUnits, size,
   type Address, type Hash, type Hex, type LocalAccount,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { AEVUM_CHAIN_ID, TUSD8, address, contract, eventDetails, sameAddress, walletClient, type ChainClient, type Deployment, type EventDetails } from "./chain.js";
+import { AEVUM_CHAIN_ID, TUSD8, address, contract, eventDetails, sameAddress, serviceFee, walletClient, type ChainClient, type Deployment, type EventDetails } from "./chain.js";
 import { seatRelistAbi, seatRelistBytecode } from "./generated/seatRelist.js";
 import { setting } from "./config.js";
 
@@ -82,16 +82,18 @@ export async function prepareDeployment(client: ChainClient, organizer: Address,
   const config = {
     paymentToken: setup.token, organizer, treasury: setup.treasury, queueOperator: setup.operator,
     saleClose, resaleClose, checkInOpen: resaleClose, checkInClose, maxOfferDuration: BigInt(setup.maxOfferSeconds),
+    name: setup.name, ...serviceFee(),
   };
   const tiers = setup.categories.map((category) => {
     if (!/^\d+(?:\.\d{1,6})?$/.test(category.price) || !Number.isSafeInteger(category.capacity) ||
         category.capacity <= 0 || category.capacity > 0xffffffff) throw new Error("Invalid tier price or capacity");
-    return { price: parseUnits(category.price, 6), capacity: category.capacity };
+    return { price: parseUnits(category.price, 6), capacity: category.capacity, name: category.name };
   });
   const constructorArgs = [config, tiers, setup.gates] as const;
   const constructor = seatRelistAbi.find((item) => item.type === "constructor")!;
   const constructorData = encodeAbiParameters(constructor.inputs, constructorArgs);
   const data = encodeDeployData({ abi: seatRelistAbi, bytecode: seatRelistBytecode, args: constructorArgs });
+  if (size(data) > 49_152) throw new Error("Event deployment exceeds the Shanghai initcode limit");
   return { data, constructorArgs, constructorData };
 }
 
@@ -102,7 +104,7 @@ export async function deployEvent(client: ChainClient, organizer: LocalAccount, 
   const deployment: Deployment = {
     name: setup.name, address: address(receipt.contractAddress), chainId: client.chain.id, token: setup.token,
     deployBlock: Number(receipt.blockNumber), deployTx: receipt.transactionHash,
-    categories: setup.categories.map(({ name }) => name), version: 4,
+    categories: setup.categories.map(({ name }) => name), version: 5,
     ...(setup.details ? { details: setup.details } : {}),
   };
   return { deployment, constructorArgs, constructorData };

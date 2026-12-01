@@ -21,6 +21,7 @@ export interface PaymentRow {
 export async function inspectReceipt(client: ChainClient, deployment: Deployment, hash: Hash) {
   const receipt = await client.getTransactionReceipt({ hash });
   if (receipt.status !== "success") throw new Error(`Transaction ${hash} did not succeed`);
+  const usesEscrow = (deployment.version ?? 1) >= 5;
   const seatLogs = parseEventLogs({
     abi: seatRelistAbi,
     logs: receipt.logs.filter((log) => sameAddress(log.address, deployment.address)),
@@ -39,7 +40,8 @@ export async function inspectReceipt(client: ChainClient, deployment: Deployment
     const kind = log.eventName === "PrimaryPurchased" ? "primary" : log.eventName === "TicketResold" ? "resale" : "refund";
     const from = log.eventName === "TicketRefunded" ? deployment.address : log.args.buyer;
     const to = log.eventName === "PrimaryPurchased"
-      ? await client.readContract({ ...target, functionName: "treasury", blockNumber: receipt.blockNumber })
+      ? (usesEscrow ? deployment.address :
+        await client.readContract({ ...target, functionName: "treasury", blockNumber: receipt.blockNumber }))
       : log.eventName === "TicketResold" ? log.args.seller : log.args.holder;
     const tierId = log.eventName === "TicketResold"
       ? (await client.readContract({ ...target, functionName: "getTicket", args: [ticketId], blockNumber: receipt.blockNumber })).tierId
@@ -78,10 +80,20 @@ export async function inspectReceipt(client: ChainClient, deployment: Deployment
     offers: seatLogs.filter((log) => log.eventName === "OfferReserved").map((log) => log.args),
     checkIns: seatLogs.filter((log) => log.eventName === "TicketCheckedIn").map((log) => log.args),
     cancellations: seatLogs.filter((log) => log.eventName === "EventCancelled").map(({ args }) => {
-      if (args.amount > 0n && tokenLogs.filter(({ args: transfer }) =>
+      if (!usesEscrow && args.amount > 0n && tokenLogs.filter(({ args: transfer }) =>
         sameAddress(transfer.from, args.treasury) && sameAddress(transfer.to, deployment.address) &&
         transfer.value === args.amount).length !== 1) throw new Error(`Expected exact cancellation funding in ${hash}`);
       return args;
+    }),
+    // A version 5 release pays the fee recipient and the treasury from escrow in one transaction.
+    releases: seatLogs.filter((log) => log.eventName === "EscrowReleased").map(({ args }) => {
+      const total = args.primaryAmount + args.importBacking;
+      const paid = (payee: Address, value: bigint) => value === 0n || tokenLogs.filter(({ args: transfer }) =>
+        sameAddress(transfer.from, deployment.address) && sameAddress(transfer.to, payee) && transfer.value === value).length === 1;
+      if (!paid(args.treasury, total - args.fee) || !paid(args.feeRecipient, args.fee)) {
+        throw new Error(`Expected exact escrow release transfers in ${hash}`);
+      }
+      return { ...args, treasuryAmount: total - args.fee };
     }),
   };
 }
@@ -90,7 +102,7 @@ export async function buildReport(client: ChainClient, store: Store, deployment:
   const cursor = store.cursor(deployment.address);
   const events = store.events(deployment.address);
   const hashes = [...new Set(events.filter((log) =>
-    ["PrimaryPurchased", "TicketImported", "OfferReserved", "TicketResold", "TicketCheckedIn", "EventCancelled", "TicketRefunded"].includes(log.name)
+    ["PrimaryPurchased", "TicketImported", "OfferReserved", "TicketResold", "TicketCheckedIn", "EventCancelled", "TicketRefunded", "EscrowReleased"].includes(log.name)
   ).map((log) => log.tx))];
   const evidence: Awaited<ReturnType<typeof inspectReceipt>>[] = [];
   for (const hash of hashes) evidence.push(await inspectReceipt(client, deployment, hash));
@@ -106,7 +118,10 @@ export async function buildReport(client: ChainClient, store: Store, deployment:
     standbyPurchases: payments.filter((row) => row.standbyOrder).length,
     importedTickets: evidence.reduce((sum, entry) => sum + entry.imports.length, 0),
     refundUSD8: formatUnits(totals.refund, 6),
-    fundedUSD8: formatUnits(evidence.reduce((sum, entry) => sum + entry.cancellations.reduce((total, row) => total + row.amount, 0n), 0n), 6),
+    fundedUSD8: (deployment.version ?? 1) >= 5 ? "0" :
+      formatUnits(evidence.reduce((sum, entry) => sum + entry.cancellations.reduce((total, row) => total + row.amount, 0n), 0n), 6),
+    releasedUSD8: formatUnits(evidence.reduce((sum, entry) => sum + entry.releases.reduce((total, row) => total + row.treasuryAmount, 0n), 0n), 6),
+    serviceFeeUSD8: formatUnits(evidence.reduce((sum, entry) => sum + entry.releases.reduce((total, row) => total + row.fee, 0n), 0n), 6),
     evidence,
   };
 }
@@ -117,7 +132,7 @@ export function reportCsv(report: Awaited<ReturnType<typeof buildReport>>) {
     for (const { ticketId, tierId } of imports) tiers.set(String(ticketId), String(tierId));
   }
   const rows: Record<string, unknown>[] = [];
-  for (const { block, hash, payments, imports, offers, checkIns, cancellations } of report.evidence) {
+  for (const { block, hash, payments, imports, offers, checkIns, cancellations, releases } of report.evidence) {
     rows.push(...payments.map((row) => ({ ...row })));
     for (const { ticketId, tierId, holder } of imports) rows.push({ kind: "import", block, hash, ticketId, tierId, to: holder });
     for (const offer of offers) rows.push({
@@ -128,10 +143,18 @@ export function reportCsv(report: Awaited<ReturnType<typeof buildReport>>) {
       kind: "check-in", block, hash, ticketId: entry.ticketId, tierId: tiers.get(String(entry.ticketId)),
       from: entry.holder, to: entry.gate,
     });
-    for (const entry of cancellations) rows.push({
-      kind: "cancellation-funding", block, hash, from: entry.treasury, to: report.deployment.address,
-      amount: entry.amount, tUSD8: formatUnits(entry.amount, 6),
-    });
+    for (const entry of releases) {
+      rows.push({ kind: "release", block, hash, from: report.deployment.address, to: entry.treasury,
+        amount: entry.treasuryAmount, tUSD8: formatUnits(entry.treasuryAmount, 6) });
+      if (entry.fee) rows.push({ kind: "service-fee", block, hash, from: report.deployment.address, to: entry.feeRecipient,
+        amount: entry.fee, tUSD8: formatUnits(entry.fee, 6) });
+    }
+    if ((report.deployment.version ?? 1) < 5) {
+      for (const entry of cancellations) rows.push({
+        kind: "cancellation-funding", block, hash, from: entry.treasury, to: report.deployment.address,
+        amount: entry.amount, tUSD8: formatUnits(entry.amount, 6),
+      });
+    }
   }
   const columns = ["kind", "block", "hash", "ticketId", "offerId", "from", "to", "amount", "tUSD8", "tierId", "expiresAt", "sponsored", "standbyOrder"];
   return columns.join(",") + "\n" + rows.map((row) => columns.map((column) => row[column] ?? "").join(",")).join("\n") + "\n";

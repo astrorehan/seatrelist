@@ -5,5 +5,6 @@ SeatRelist entered development for the **Digital Ownership** track. The working 
 - [Challenge research](RESEARCH.md) covers registration, eligibility, judging, network setup, and testnet findings.
 - [Idea evaluation](IDEA-EVALUATION.md) records market research, precedents, and the alternatives considered.
 - [Submission plan](SUBMISSION.md) covers the pitch, judging evidence, original schedule, and submission checklist.
+- [Pre-submission review](REVIEW.md) tracks rubric risks found on 1 December and the fix for each.
 
 For the software and its recorded transactions, see the [SeatRelist project overview](../../README.md) and [testnet demo](../../docs/DEMO.md).

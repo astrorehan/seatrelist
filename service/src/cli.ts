@@ -10,6 +10,8 @@ import {
 import { runDemo } from "./demo.js";
 import { seatRelistAbi } from "./generated/seatRelist.js";
 import { syncEvent } from "./indexer.js";
+import { auditCheckpointSchema, queueReceiptSchema, type AuditCheckpoint, type QueueReceipt } from "./queue-audit.js";
+import { AuditFailure, fetchQueueAudit, verifyQueueAudit } from "./queue-verify.js";
 import { buildReport, inspectReceipt, reportCsv } from "./report.js";
 import { Store } from "./store.js";
 import { accountFrom, checkIn, deployEvent, parseEventSetup, signCheckIn, transferUSD8, write, type Permit } from "./transactions.js";
@@ -148,11 +150,45 @@ async function existingEvent(): Promise<Deployment> {
   return selected;
 }
 
+async function commandQueueVerify() {
+  const [base, eventAddress, category, issuer, ...files] = args;
+  const usage = "Use queue-verify <api-origin> <event-address> <tier-id> <audit-signer> [evidence.json ...]";
+  try {
+    if (!base || !eventAddress || !category || !issuer) throw new AuditFailure(usage);
+    const origin = new URL(base);
+    const event = address(eventAddress);
+    const tierId = String(uint(category));
+    const signer = address(issuer);
+    if (!["http:", "https:"].includes(origin.protocol) || origin.username || origin.password || tierId === "0") throw new AuditFailure(usage);
+    const receipts: QueueReceipt[] = [];
+    const checkpoints: AuditCheckpoint[] = [];
+    for (const file of files) {
+      const input = JSON.parse(await readFile(file, "utf8"));
+      const receipt = queueReceiptSchema.safeParse(input?.receipt ?? input);
+      if (receipt.success) receipts.push(receipt.data);
+      else {
+        const prior = auditCheckpointSchema.safeParse(input?.checkpoint ?? input);
+        if (!prior.success) throw new AuditFailure("Invalid evidence file. Supply a receipt, audit checkpoint, or its API response.");
+        checkpoints.push(prior.data);
+      }
+    }
+    const { checkpoint, records } = await fetchQueueAudit(origin, event, tierId, signer);
+    const result = await verifyQueueAudit(publicClient(chainId), checkpoint, records,
+      { event, tierId, signer, receipts, checkpoints, confirmations: workerOptions().confirmations });
+    out(result);
+    if (!result.ok) process.exitCode = 1;
+  } catch (error) {
+    out({ ok: false, reason: error instanceof AuditFailure ? error.message : "Could not read the audit endpoint or evidence files" });
+    process.exitCode = 1;
+  }
+}
+
 async function main() {
   if (command === "deploy") return commandDeploy();
   if (command === "demo" || command === "showcase") return commandDemo();
   if (command === "purchase-id") return console.log(hashMessage(args[0] ?? crypto.randomUUID()));
-  if (!["report", "receipt", "permit", "check-in", "gate-role", "queue-operator", "queue-once", "queue-recover"].includes(command)) {
+  if (command === "queue-verify") return commandQueueVerify();
+  if (!["report", "receipt", "permit", "check-in", "gate-role", "queue-operator", "queue-once", "queue-recover", "release-proceeds"].includes(command)) {
     console.log(`SeatRelist CLI
   deploy <event-config.json>
   showcase [event-name]
@@ -165,6 +201,8 @@ async function main() {
   queue-operator <event-address> <operator-address>
   queue-once <event-address>
   queue-recover <event-address>
+  release-proceeds <event-address>
+  queue-verify <api-origin> <event-address> <tier-id> <audit-signer> [evidence.json ...]
   purchase-id [reference]`);
     return;
   }
@@ -204,6 +242,16 @@ async function main() {
     } finally {
       store.close();
     }
+  }
+  if (command === "release-proceeds") {
+    // Version 5 escrow releases to the treasury once check-in opens. Any wallet can send it, so use the deployer key.
+    if ((event.version ?? 1) < 5) throw new Error("Escrow release needs a version 5 event");
+    const caller = accountFrom("SEATRELIST_DEPLOYER_KEY");
+    await client.simulateContract({ ...contract(event), account: caller.address, functionName: "releaseProceeds" });
+    const result = await write(client, caller, {
+      to: event.address, data: encodeFunctionData({ abi: seatRelistAbi, functionName: "releaseProceeds" }),
+    });
+    return out(await inspectReceipt(client, event, result.transactionHash));
   }
   if (command === "receipt") {
     if (!args[1] || !isHash(args[1])) throw new Error("Provide a transaction hash");

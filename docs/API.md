@@ -25,15 +25,16 @@ Find events searches the `events` array returned by `GET /events`. Each entry po
 
 | Action | Fields |
 | --- | --- |
-| `buy` | `tierId`, stable nonzero bytes32 `purchaseId`. Reuse that ID when checking a retry. If already settled the endpoint returns the ticket. |
+| `buy` | `tierId`, stable nonzero bytes32 `purchaseId`. Reuse that ID when checking a retry. If already settled the endpoint returns the ticket. Version 5 holds the payment in the event contract until check-in opens. For checkout without gas, see [Gas-free primary checkout](#gas-free-primary-checkout). |
 | `list` | `ticketId`. The contract expects the current holder and a sold-out category. |
 | `withdraw` | `ticketId`, current `listingId`. Available when the ticket has no active reservation. |
 | `accept` | `ticketId`, `offerId`. Use the reserved wallet. Allowance and checkout are two receipts when approval is required. |
 | `check-in` | `ticketId`, `holder`, `ownershipVersion`, `gateEpoch`, `deadline`, `signature`. The `wallet` must be the gate address in the signed permit. |
 | `gate-role` | `roleWallet` and `enabled`. Use the organizer wallet. |
 | `queue-operator` | `roleWallet`. Use the organizer wallet. |
-| `fund-cancellation` | Use the treasury wallet. Approval covers the outstanding refund amount. |
-| `cancel-event` | Use the organizer wallet. Opens refunds before check-in and transfers the required funding from the treasury. If organizer and treasury are the same wallet, preparation includes approval when needed. |
+| `fund-cancellation` | Versions 2–4. Use the treasury wallet. Approval covers the outstanding refund amount. Version 5 returns 409 because escrow already covers refunds. |
+| `cancel-event` | Use the organizer wallet before check-in opens. Versions 2–4 transfer the required funding from the treasury, and preparation includes approval when organizer and treasury are the same wallet. Version 5 opens refunds from escrow with no approval. |
+| `release-proceeds` | Version 5, any wallet, once check-in opens on an uncancelled event. Pays the escrowed face value to the treasury, minus the event's fixed service fee on ticket sales. |
 | `refund` | `ticketId`. Use the current holder wallet after cancellation. |
 | `revoke-standby` | Version 3. Pass `tierId`, `orderRef`, and `nonce` from the buyer's saved standby terms. Send the returned transaction from the buyer's wallet to invalidate that authorization on-chain. |
 
@@ -76,6 +77,54 @@ Connect a Streamable HTTP MCP client to `/mcp` on the same origin as the ticket 
 
 Event names and descriptions are display data. The tools resolve the contract and category against the registered deployments running version 3 or later, verify the price on chain, and restrict Aevum payments to the official tUSD8 token. Arguments for arbitrary recipients, transaction calldata and signatures are outside these tools’ schemas. An expired request or a price one base unit above budget fails. The worker can settle only after a human signature and an eligible resale. [Standby terms and revocation](#standby-checkout)
 
+## Waitlist receipts and allocation audit
+
+`PUT` and `GET /events/{address}/tiers/{tierId}/queue/me` include `receipt` for the current entry. The authenticated MCP `join_waitlist` tool returns the same receipt. The field is `null` when there is no entry or historical enrollment migration is waiting for the first confirmed index. The same enrollment keeps its receipt after withdrawal, expiration, or purchase. An explicit rejoin gets a new receipt. Attendees enrolled through organizer import can retrieve theirs from queue status.
+
+Each receipt includes `chainId`, `event`, `tierId`, `wallet`, `entryId`, `sequence`, `joinedAfterBlock`, `legacy`, `enrollmentHash`, `signer`, and `signature`. `sequence` is the enrollment's position in the category journal. `joinedAfterBlock` is the confirmed index block when the entry joined. A `legacy: true` receipt covers a row already present at migration. Keep a copy of the receipt and obtain the audit signer's public address from a trusted source.
+
+The EIP-712 domain is `SeatRelist Queue Audit`, version `1`, with the chain ID and event as `verifyingContract`. The `QueueReceipt` message fields in order are `tierId` (`uint256`), `wallet` (`address`), `entryId` (`uint256`), `sequence` (`uint256`), `joinedAfterBlock` (`uint256`), `legacy` (`bool`), and `enrollmentHash` (`bytes32`). The JSON API encodes `tierId` as a decimal string.
+
+`GET /events/{address}/tiers/{tierId}/queue/audit` is public. Use `?after=0&limit=50` for the first page and pass `nextAfter` as `after` on the next request. The limit is 1–100. `nextAfter: null` means the page reached the current head. The endpoint returns a 503 while the initial confirmed index is unavailable.
+
+The response contains `checkpoint`, `records`, and `nextAfter`. The checkpoint includes `chainId`, `event`, `tierId`, `deployBlock`, `deployTx`, `legacyThroughBlock`, `asOf` (`block`, `time`, and `hash`), `index`, `hash`, `signer`, and `signature`. Each record contains `index`, `previousHash`, `hash`, and `data`. To read a consistent snapshot while new records arrive, remember the first checkpoint and stop at its `index`.
+
+| Record `data.kind` | Evidence |
+| --- | --- |
+| `enrolled` | Entry ID, wallet, joined-after block, legacy marker, and initial withdrawn and restricted flags. |
+| `withdrawn` | Entry ID whose queue enrollment was withdrawn. |
+| `admission` | Entry ID and its changed invitation restriction. |
+| `decision` | Transaction hash, selected entry ID, ticket ID, listing ID, decision basis (`block`, `time`, and `hash`), and every earlier entry ID with its skip reason. The journal can contain decisions whose transactions never confirm. |
+| `allocation` | Confirmed block, block hash, transaction hash, and reservation log index, plus ticket, listing, offer, buyer, and expiry fields. `standbyLogIndex` points to `StandbyFilled` in the same transaction when applicable. `decisionIndex` points to the selection and its skip list. |
+| `rewind` | `aboveBlock` retracts previous allocation records above that height. Keep those records in the transcript and apply any replacement allocations later in the journal. |
+
+Example `data` from a decision record with two earlier enrollments skipped (`basis.hash` and `transactionHash` abbreviated).
+
+```json
+{
+  "kind": "decision",
+  "transactionHash": "0x…",
+  "entryId": 13,
+  "ticketId": "8",
+  "listingId": "1",
+  "basis": { "block": 1640200, "time": 1796140800, "hash": "0x…" },
+  "skipped": [
+    { "entryId": 10, "reason": "listing_holder" },
+    { "entryId": 11, "reason": "expired" }
+  ]
+}
+```
+
+Other skip reasons are `active_offer`, `withdrawn`, `restricted`, `purchased`, and `superseded`. The record hash is the Keccak-256 of UTF-8 JSON encoding of the array `["SeatRelistQueueAudit/1", lowerCaseEventAddress, tierId, index, previousHash, data]`. Sort object keys lexicographically at every level, keep array order, and use compact JSON. The first record follows the all-zero hash. The EIP-712 `QueueAuditCheckpoint` message uses the same domain with one field, `checkpointHash` (`bytes32`), calculated as Keccak-256 of the compact, sorted checkpoint JSON with `signer` and `signature` omitted.
+
+Verify a category with the public API and a separately chosen RPC. Supply saved receipts to check inclusion and earlier checkpoints to check the journal's append-only history. The CLI also accepts the full API response that contains a receipt or checkpoint.
+
+```sh
+pnpm cli queue-verify <api-origin> <event-address> <tier-id> <audit-signer> [evidence.json ...]
+```
+
+The CLI uses `SEATRELIST_CHAIN_ID`, `SEATRELIST_RPC`, and `SEATRELIST_CONFIRMATIONS` (default `2`). It prints `ok: true` with the checked block and counts on success. A failure prints `ok: false` and a reason and exits with code 1. Confirmed allocations without a decision through `legacyThroughBlock` are reported in `legacyAllocations` with chain coverage only. Legacy records backfilled from SQLite may have `blockHash: null` and still carry the block, transaction hash, and log index. A later allocation without a decision fails verification. A decision whose chain basis was orphaned also fails if its transaction becomes canonical. [Audit trust model](ARCHITECTURE.md#waitlist-audit)
+
 ## Organizer endpoints
 
 These endpoints require a SIWE session. The organizer can manage the selected event. The treasury wallet can inspect its event and separately approve cancellation funding with `prepare`.
@@ -83,20 +132,30 @@ These endpoints require a SIWE session. The organizer can manage the selected ev
 | Route | Purpose |
 | --- | --- |
 | `GET /organizer/permissions` | Reports whether the SIWE wallet may deploy and register an event in this instance. |
-| `POST /organizer/prepare-event` | Returns unsigned version 4 deployment calldata from the event configuration. Send it through the organizer wallet with no destination address. |
-| `POST /organizer/register-event` | Accepts the configuration and `hash`. Verifies the organizer, deployed code, token, and category count from the receipt and transaction, then saves the event in SQLite. |
-| `GET /events/{address}/admin` | Roles, gas, cursor, queue metrics, pending reservation, and refund funding. |
+| `POST /organizer/prepare-event` | Returns unsigned version 5 deployment calldata from the event configuration. Send it through the organizer wallet with no destination address. |
+| `POST /organizer/register-event` | Accepts the configuration and `hash`. Verifies the organizer, deployed code, token, event and category names, and the instance service fee from the receipt and transaction, then saves the event in SQLite. |
+| `GET /events/{address}/admin` | Roles, gas, cursor, queue metrics, pending reservation, and refund funding. Version 5 adds `escrow` with `held`, `primaryProceeds`, `importBacking`, `serviceFeeBps`, `serviceFeeRecipient`, `fee`, and `releasable`. |
 | `PUT /events/{address}/admin/details` | Updates public event metadata. Supply a venue, description, matchup or performance (`program`), and either an exact `startsAt` in Unix seconds or a venue-local calendar date (`sessionDate`, YYYY-MM-DD). Optional `admission` lists `{ seating, access }` in contract category order. Omitted fields retain their values. |
 | `PUT /events/{address}/admin/access` | Sets `restricted` to require an organizer invitation. |
 | `DELETE /events/{address}/admin/access` | Removes an invitation for `wallet`. Active on-chain offers keep their existing deadlines. |
 | `POST /events/{address}/admin/import` | Accepts `wallets` as an ordered array of `{ wallet, reference? }`. An optional `tierId` enrolls each wallet in that order. A duplicate attendee reference with a different wallet rolls back the import. |
 | `GET /events/{address}/admin/report` | Reconciles payments, payouts, check-ins, reservations, cancellation funding, and refunds. Use `?format=csv` for rows with ticket and category IDs. |
 
-To issue replacement tickets on version 4, send `{ action: "import-tickets", wallet, csv }` to `POST /events/{address}/prepare`. Use the organizer wallet and 1 to 50 newline-separated `wallet,category` rows with an optional header. Category names are matched case-insensitively. A number such as `#1` selects the category by position. The returned transaction issues every row or reverts. The service normalizes row order so re-submitting the same rows cannot issue duplicates. Confirmed receipts include `imports`, and organizer CSV reports show import rows without a payment amount. The organizer must void original tickets with the previous issuer before importing.
+To issue replacement tickets on version 4 or later, send `{ action: "import-tickets", wallet, csv }` to `POST /events/{address}/prepare`. Use the organizer wallet and 1 to 50 newline-separated `wallet,category` rows with an optional header. Category names are matched case-insensitively. A number such as `#1` selects the category by position. The returned transaction issues every row or reverts. The service normalizes row order so re-submitting the same rows cannot issue duplicates. Confirmed receipts include `imports`, and organizer CSV reports show import rows without a payment amount. The organizer must void original tickets with the previous issuer before importing. On version 5, the organizer also deposits the face value of the batch, so preparation starts with a tUSD8 approval when the allowance is short.
 
 ## Gas-sponsored resale
 
 For version 2 events with a relayer, request typed data with `POST /events/{address}/resale-authorization` and `{ ticketId, offerId }` under the reserved wallet's SIWE session. Sign `ReceiveWithAuthorization` with tUSD8's domain. Send `{ ticketId, offerId, validAfter, validBefore, signature }` to `POST /events/{address}/relay`. Save the returned `hash` and check confirmations as for a wallet transaction. The contract binds the authorization to the buyer, event, ticket, listing, offer, original price, seller and expiry. Reconciliation verifies both tUSD8 transfer legs.
+
+## Gas-free primary checkout
+
+On version 5 events with a relayer, a buyer needs tUSD8 and no tQDAY. Under the buyer's SIWE session, send `{ tierId, purchaseId }` to `POST /events/{address}/primary-authorization`. It returns `ReceiveWithAuthorization` typed data for tUSD8, or `existingTicket` when that purchase ID already settled. Sign it and send `{ tierId, purchaseId, validAfter, validBefore, signature }` to `POST /events/{address}/relay`. Save the returned `hash` and wait for confirmations as for a wallet transaction.
+
+The authorization nonce binds the chain, event, category, buyer, purchase ID, and price. It expires after 10 minutes and never after primary sale close. Anyone can submit it, and the ticket always goes to the signer. The wallet-paid `buy` action shares the purchase ID record, so one purchase ID can settle once by either path. Receipts list the payment from the buyer to the event contract, and `feePayer` shows the relayer.
+
+### Relayer limits
+
+The relayer signs exactly two calls: `acceptOfferWithAuthorization` and `buyPrimaryWithAuthorization`, both to registered event contracts. It simulates each call before signing and stops above the gas price cap. A wallet can start `SEATRELIST_RELAY_WALLET_DAILY` sponsored transactions in a rolling 24 hours (default 4). All wallets together can start `SEATRELIST_RELAY_DAILY` (default 100). A refusal returns 429 with a message to pay the network fee from the wallet instead. Retrying a purchase ID or offer that already has a transaction returns that transaction and does not count again.
 
 ## Hosting and operations
 
@@ -121,6 +180,10 @@ Use `SEATRELIST_` for new configuration. The service and CLI also accept the pre
 | `SEATRELIST_CONFIRMATIONS` | `2`. Confirmation policy for indexing. |
 | `SEATRELIST_OFFER_SECONDS` | `90`. The contract clamps the available window by the resale deadline and maximum configured duration. |
 | `SEATRELIST_GAS_PRICE_CAP` | `10000000000` wei per gas. |
+| `SEATRELIST_RELAY_WALLET_DAILY` | `4`. Sponsored transactions one wallet can start in 24 hours. |
+| `SEATRELIST_RELAY_DAILY` | `100`. Sponsored transactions all wallets can start in 24 hours. |
+| `SEATRELIST_SERVICE_FEE_BPS` | `0`. Fee written into new version 5 events, at most 100 basis points, taken from ticket sales when escrow releases. Resale and refunds carry no fee. |
+| `SEATRELIST_SERVICE_FEE_RECIPIENT` | Required when the service fee is above zero. Registration rejects an event whose fee or recipient differs. |
 
 Deploy config is a JSON object with `name`, `token`, `treasury`, `operator`, `gates` as an address array, `categories` as an ordered array of `{ name, price, capacity }`, and positive `saleSeconds`, `resaleSeconds`, `checkInSeconds` and `maxOfferSeconds`. Optional `details` has the same fields as the organizer metadata route. Prices use decimal strings with at most six decimal places. The deployer becomes organizer. The check-in window begins when resale closes. The browser deployment endpoint uses the instance payment token.
 

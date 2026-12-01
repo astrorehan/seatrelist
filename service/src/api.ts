@@ -3,17 +3,19 @@ import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import {
   BaseError, ContractFunctionRevertedError, TransactionReceiptNotFoundError,
-  encodeFunctionData, erc20Abi, formatEther, isHash, isHex, verifyTypedData, zeroAddress, type Address,
+  encodeFunctionData, erc20Abi, formatEther, isHash, isHex, keccak256, verifyTypedData, zeroAddress, type Address,
 } from "viem";
+import { generatePrivateKey } from "viem/accounts";
 import { Auth } from "./auth.js";
 import { renderAppPage, renderDocsPage } from "./product-header.js";
 import { serveMcp } from "./mcp.js";
-import { AEVUM_CHAIN_ID, AEVUM_RPC, address, contract, eventDetails, eventState, json, sameAddress, uint, type ChainClient, type Deployment } from "./chain.js";
+import { AEVUM_CHAIN_ID, AEVUM_RPC, address, contract, eventDetails, eventSnapshot, eventState, json, sameAddress, uint, type ChainClient, type Deployment } from "./chain.js";
 import { seatRelistAbi } from "./generated/seatRelist.js";
 import { eventRoles, gatesFor, importRows, ticketImportRows, verifiedEvent } from "./organizer.js";
 import { Projection, type QueueStatus } from "./projection.js";
 import { pushSubscription, type Push } from "./push.js";
-import { tokenAuthorization, type Relay } from "./relay.js";
+import { enrollmentReceipt, queueAuditSigner } from "./queue-audit.js";
+import { RelayRefusal, tokenAuthorization, type Relay } from "./relay.js";
 import { buildReport, inspectReceipt, reportCsv } from "./report.js";
 import type { Store } from "./store.js";
 import { walletTickets } from "./tickets.js";
@@ -21,7 +23,7 @@ import { parseEventSetup, prepareCheckIn, prepareDeployment } from "./transactio
 import type { Worker } from "./worker.js";
 
 class HttpError extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
+  constructor(readonly status: number, message: string, readonly code?: string) { super(message); }
 }
 
 const contractErrors: Record<string, string> = {
@@ -171,6 +173,28 @@ function validated<T>(read: () => T): T {
   }
 }
 
+function getPurchaseId(input: unknown) {
+  if (typeof input !== "string" || !isHash(input) || /^0x0+$/.test(input)) throw new HttpError(400, "Purchase ID must be a nonzero bytes32");
+  return input.toLowerCase() as `0x${string}`;
+}
+
+// Checks shared by wallet-paid and gas-free primary checkout. A settled purchase ID returns its ticket.
+async function primaryCheckout(client: ChainClient, event: Deployment, buyer: Address, tierId: bigint, purchaseId: `0x${string}`) {
+  const target = contract(event);
+  const [tier, treasury, state, priorTicket] = await Promise.all([
+    client.readContract({ ...target, functionName: "getTier", args: [tierId] }),
+    client.readContract({ ...target, functionName: "treasury" }),
+    eventState(client, event),
+    client.readContract({ ...target, functionName: "primaryPurchaseTicket", args: [buyer, purchaseId] }),
+  ]);
+  if (priorTicket) return { tier, existingTicket: priorTicket };
+  if (state.cancelled || state.time >= state.saleClose || tier.sold >= tier.capacity) {
+    throw new HttpError(409, "Primary sale is closed or sold out");
+  }
+  if (sameAddress(treasury, buyer)) throw new HttpError(409, "Use an attendee wallet to buy tickets");
+  return { tier, existingTicket: undefined };
+}
+
 async function prepare(client: ChainClient, event: Deployment, input: Record<string, unknown>) {
   const buyer = getBuyer(input.wallet);
   const target = contract(event);
@@ -192,21 +216,9 @@ async function prepare(client: ChainClient, event: Deployment, input: Record<str
 
   if (input.action === "buy") {
     const tierId = getTier(event, input.tierId);
-    const purchaseId = input.purchaseId;
-    if (typeof purchaseId !== "string" || !isHash(purchaseId) || /^0x0+$/.test(purchaseId)) {
-      throw new HttpError(400, "Purchase ID must be a nonzero bytes32");
-    }
-    const [tier, treasury, state, priorTicket] = await Promise.all([
-      client.readContract({ ...target, functionName: "getTier", args: [tierId] }),
-      client.readContract({ ...target, functionName: "treasury" }),
-      eventState(client, event),
-      client.readContract({ ...target, functionName: "primaryPurchaseTicket", args: [buyer, purchaseId] }),
-    ]);
-    if (priorTicket) return { requests, existingTicket: priorTicket };
-    if (state.cancelled || state.time >= state.saleClose || tier.sold >= tier.capacity) {
-      throw new HttpError(409, "Primary sale is closed or sold out");
-    }
-    if (sameAddress(treasury, buyer)) throw new HttpError(409, "Use an attendee wallet to buy tickets");
+    const purchaseId = getPurchaseId(input.purchaseId);
+    const { tier, existingTicket } = await primaryCheckout(client, event, buyer, tierId, purchaseId);
+    if (existingTicket) return { requests, existingTicket };
     await approveIfNeeded(tier.price);
     requests.push({
       to: event.address,
@@ -268,11 +280,20 @@ async function prepare(client: ChainClient, event: Deployment, input: Record<str
       throw new HttpError(400, "The treasury wallet cannot receive a replacement ticket");
     }
     const args = [rows] as const;
-    await client.simulateContract({ ...target, account: buyer, functionName: "importTickets", args });
-    requests.push({
-      to: event.address, label: "Issue replacement tickets",
-      data: encodeFunctionData({ abi: seatRelistAbi, functionName: "importTickets", args }),
-    });
+    const data = encodeFunctionData({ abi: seatRelistAbi, functionName: "importTickets", args });
+    if ((event.version ?? 1) >= 5) {
+      // The contract hashes abi.encode(rows), which is the calldata after the selector. Report a repeat batch
+      // before the deposit checks, which would otherwise hide it behind a balance or allowance error.
+      const batch = keccak256(`0x${data.slice(10)}`);
+      if (await client.readContract({ ...target, functionName: "importIssued", args: [batch] })) {
+        throw new HttpError(409, contractErrors.ImportAlreadyIssued, "ImportAlreadyIssued");
+      }
+      const prices = await Promise.all(event.categories.map((_, index) =>
+        client.readContract({ ...target, functionName: "getTier", args: [BigInt(index + 1)] }).then(({ price }) => price)));
+      await approveIfNeeded(rows.reduce((sum, { tierId }) => sum + prices[Number(tierId) - 1], 0n));
+    }
+    if (!requests.length) await client.simulateContract({ ...target, account: buyer, functionName: "importTickets", args });
+    requests.push({ to: event.address, label: "Issue replacement tickets", data });
   } else if (input.action === "gate-role" || input.action === "queue-operator") {
     let data: `0x${string}`;
     const wallet = getBuyer(input.roleWallet);
@@ -286,6 +307,8 @@ async function prepare(client: ChainClient, event: Deployment, input: Record<str
     requests.push({ to: event.address, label: "Update event roles", data });
   } else if (input.action === "fund-cancellation" || input.action === "cancel-event") {
     requireVersion(event, 2);
+    const escrow = (event.version ?? 1) >= 5;
+    if (escrow && input.action === "fund-cancellation") throw new HttpError(409, "This event already holds refunds in escrow");
     const [roles, state, amount] = await Promise.all([
       eventRoles(client, event), eventState(client, event),
       client.readContract({ ...target, functionName: "refundableAmount" }),
@@ -293,12 +316,24 @@ async function prepare(client: ChainClient, event: Deployment, input: Record<str
     const fundingOnly = input.action === "fund-cancellation";
     if (!sameAddress(buyer, fundingOnly ? roles.treasury : roles.organizer)) throw new HttpError(403, "Connect the authorized wallet");
     if (state.cancelled || state.time >= state.checkInOpen) throw new HttpError(409, "Cancellation is closed");
-    if (amount > 0n && sameAddress(buyer, roles.treasury)) await approveIfNeeded(amount);
+    if (!escrow && amount > 0n && sameAddress(buyer, roles.treasury)) await approveIfNeeded(amount);
     if (!fundingOnly) {
       const data = encodeFunctionData({ abi: seatRelistAbi, functionName: "cancelEvent" });
       if (!requests.length) await client.simulateContract({ ...target, account: buyer, functionName: "cancelEvent" });
-      requests.push({ to: event.address, label: "Cancel event and fund refunds", data });
+      requests.push({ to: event.address, label: escrow ? "Cancel event and open refunds" : "Cancel event and fund refunds", data });
     }
+  } else if (input.action === "release-proceeds") {
+    requireVersion(event, 5);
+    const [state, held] = await Promise.all([
+      eventState(client, event), client.readContract({ ...target, functionName: "refundableAmount" }),
+    ]);
+    if (state.cancelled) throw new HttpError(409, "A cancelled event keeps its escrow for refunds");
+    if (state.time < state.checkInOpen) throw new HttpError(409, "Proceeds release when check-in opens");
+    if (held === 0n) throw new HttpError(409, "There are no proceeds to release");
+    await client.simulateContract({ ...target, account: buyer, functionName: "releaseProceeds" });
+    requests.push({
+      to: event.address, label: "Release proceeds", data: encodeFunctionData({ abi: seatRelistAbi, functionName: "releaseProceeds" }),
+    });
   } else throw new HttpError(400, "Unknown checkout action");
   if ((input.action === "buy" || input.action === "accept") && requests.length === 1) {
     await client.call({ account: buyer, to: event.address, data: requests[0].data });
@@ -316,6 +351,7 @@ interface Services {
 }
 
 export function api(client: ChainClient, store: Store, deployments: Deployment[], origin: URL, services: Services = {}) {
+  const auditSigner = queueAuditSigner(store.queueAuditKey(generatePrivateKey));
   const primaryAuth = new Auth(origin, deployments[0].chainId, store);
   const legacyOrigin = services.legacyOrigin;
   const legacy = legacyOrigin && { origin: legacyOrigin, auth: new Auth(legacyOrigin, deployments[0].chainId, store) };
@@ -330,6 +366,23 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       throw error;
     });
     cachedStates.set(event.address, { until: Date.now() + 2_000, value });
+    return value;
+  }
+
+  // Find events shows every category's price and stock. Serve it in one cached read per event.
+  const cachedSummaries = new Map<string, { until: number; value: Promise<unknown> }>();
+  function summary(event: Deployment) {
+    const cached = cachedSummaries.get(event.address);
+    if (cached && cached.until > Date.now()) return cached.value;
+    const value = eventSnapshot(client, event).then(({ state, operator, tiers }) => {
+      const worker = services.worker?.availability(event, operator) ?? "disabled";
+      return {
+        ...state, chainTime: state.time, worker,
+        tiers: tiers.map((tier, index) => ({ tierId: index + 1, ...tier, ...state, chainTime: state.time, worker })),
+      };
+    });
+    value.catch(() => { if (cachedSummaries.get(event.address)?.value === value) cachedSummaries.delete(event.address); });
+    cachedSummaries.set(event.address, { until: Date.now() + 10_000, value });
     return value;
   }
 
@@ -348,6 +401,14 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
     return false;
   }
 
+  async function withQueueReceipt(event: Deployment, tierId: string, status: QueueStatus): Promise<QueueStatus> {
+    const cursor = status.entryId === null ? undefined : store.cursor(event.address);
+    if (cursor) store.startQueueAudit(event.address, cursor.block);
+    const enrollment = status.entryId === null ? undefined : store.auditEnrollment(event.address, tierId, status.entryId);
+    const scope = { chainId: event.chainId, event: event.address, tierId };
+    return { ...status, receipt: enrollment ? await auditSigner.receipt(enrollmentReceipt(scope, enrollment)) : null };
+  }
+
   async function joinWaitlist(event: Deployment, tierId: bigint, buyer: Address, afterEntryId?: unknown,
     state?: Awaited<ReturnType<typeof eventState>>) {
     state ??= await eventState(client, event);
@@ -364,11 +425,14 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       if (services.worker?.availability(event, operator) !== "ready") {
         throw new HttpError(503, "Automatic offers are paused for this event. Try again later.");
       }
-      const freshEntry = new Projection(store, event).status(tier, buyer);
-      if (freshEntry.entryId !== previous.entryId || freshEntry.state !== previous.state) return freshEntry;
-      store.enqueue(event.address, tier, buyer, latest.cursor.block, previous.entryId ?? undefined);
+      const fresh = new Projection(store, event);
+      const freshEntry = fresh.status(tier, buyer);
+      if (freshEntry.entryId !== previous.entryId || freshEntry.state !== previous.state) return withQueueReceipt(event, tier, freshEntry);
+      if (!fresh.cursor) throw new HttpError(503, "Waitlist is catching up to the chain");
+      store.startQueueAudit(event.address, fresh.cursor.block);
+      store.enqueue(event.address, tier, buyer, fresh.cursor.block, previous.entryId ?? undefined);
     }
-    return new Projection(store, event).status(tier, buyer);
+    return withQueueReceipt(event, tier, new Projection(store, event).status(tier, buyer));
   }
 
   async function prepareStandby(event: Deployment, tierId: bigint, buyer: Address, entryId: unknown, validBefore: bigint, existingRef?: `0x${string}`) {
@@ -418,7 +482,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
     }
     const state = await eventState(client, event);
     const status = new Projection(store, event).status(String(tierId), buyer, state.cancelled || state.time >= state.resaleClose);
-    return queueResponse(client, store, event, tierId, buyer, status, state);
+    return queueResponse(client, store, event, tierId, buyer, await withQueueReceipt(event, String(tierId), status), state);
   }
 
   return createServer(async (request, response) => {
@@ -588,7 +652,21 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
             (event.version ?? 1) >= 2 ? client.readContract({ ...target, blockNumber: state.block, functionName: "refundableAmount" }) : null,
           ]);
           let refundFunding;
-          if (refundableAmount !== null && !state.cancelled && state.time < state.checkInOpen) {
+          let escrow;
+          if ((event.version ?? 1) >= 5 && refundableAmount !== null) {
+            const read = { ...target, blockNumber: state.block };
+            const [primaryProceeds, serviceFeeBps, serviceFeeRecipient] = await Promise.all([
+              client.readContract({ ...read, functionName: "primaryProceeds" }),
+              client.readContract({ ...read, functionName: "serviceFeeBps" }),
+              client.readContract({ ...read, functionName: "serviceFeeRecipient" }),
+            ]);
+            escrow = {
+              held: refundableAmount, primaryProceeds, importBacking: refundableAmount - primaryProceeds, serviceFeeBps, serviceFeeRecipient,
+              fee: primaryProceeds * BigInt(serviceFeeBps) / 10_000n,
+              releasable: !state.cancelled && state.time >= state.checkInOpen && refundableAmount > 0n,
+            };
+            if (!state.cancelled && state.time < state.checkInOpen) refundFunding = { authorized: true, hasFunds: true, escrow: true };
+          } else if (refundableAmount !== null && !state.cancelled && state.time < state.checkInOpen) {
             const token = { address: event.token, abi: erc20Abi, blockNumber: state.block };
             const [allowance, balance] = refundableAmount === 0n ? [0n, 0n] : await Promise.all([
               client.readContract({ ...token, functionName: "allowance", args: [roles.treasury, event.address] }),
@@ -597,7 +675,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
             refundFunding = { authorized: allowance >= refundableAmount, hasFunds: balance >= refundableAmount };
           }
           return send(response, {
-            ...roles, state, refundableAmount, refundFunding, canManage: organizer, canFund: treasury,
+            ...roles, state, refundableAmount, refundFunding, escrow, canManage: organizer, canFund: treasury,
             gates: gatesFor(store, event), restricted, wallets: organizer ? [...wallets] : [],
             operatorGas: formatEther(gas), cursor: store.cursor(event.address) ?? null,
             worker: services.worker?.availability(event, roles.operator) ?? "disabled",
@@ -645,6 +723,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
             const cursor = store.cursor(event.address);
             if (!cursor) throw new HttpError(503, "Waitlist is catching up to the chain");
             enrol = { tier: String(getTier(event, input.tierId)), block: cursor.block };
+            store.startQueueAudit(event.address, cursor.block);
           }
           return send(response, validated(() => store.importWallets(event.address, rows, enrol)));
         }
@@ -657,13 +736,31 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         const input = await readBody(request);
         return send(response, await services.relay.authorize(event, buyer, getUint(input.ticketId), getUint(input.offerId)));
       }
-      if (section === "relay" && !id && request.method === "POST") {
-        requireVersion(event, 2);
-        if (!services.relay) throw new HttpError(503, "Gas-sponsored resale is disabled");
+      if (section === "primary-authorization" && !id && request.method === "POST") {
+        requireVersion(event, 5);
+        if (!services.relay) throw new HttpError(503, "Gas-free checkout is disabled");
         const buyer = walletSession(request);
         const input = await readBody(request);
-        const hash = await services.relay.submit(event, buyer, getUint(input.ticketId), getUint(input.offerId),
-          getUint(input.validAfter), getUint(input.validBefore), getSignature(input.signature));
+        const tierId = getTier(event, input.tierId);
+        const purchaseId = getPurchaseId(input.purchaseId);
+        const { tier, existingTicket } = await primaryCheckout(client, event, buyer, tierId, purchaseId);
+        if (existingTicket) return send(response, { existingTicket });
+        const balance = await client.readContract({ address: event.token, abi: erc20Abi, functionName: "balanceOf", args: [buyer] });
+        if (balance < tier.price) throw new HttpError(409, "Insufficient tUSD8 balance");
+        return send(response, await services.relay.authorizePrimary(event, buyer, tierId, purchaseId));
+      }
+      if (section === "relay" && !id && request.method === "POST") {
+        requireVersion(event, 2);
+        if (!services.relay) throw new HttpError(503, "Gas-sponsored checkout is disabled");
+        const buyer = walletSession(request);
+        const input = await readBody(request);
+        const signed = [getUint(input.validAfter), getUint(input.validBefore), getSignature(input.signature)] as const;
+        if (input.purchaseId === undefined) {
+          const hash = await services.relay.submit(event, buyer, getUint(input.ticketId), getUint(input.offerId), ...signed);
+          return send(response, { hash });
+        }
+        requireVersion(event, 5);
+        const hash = await services.relay.submitPrimary(event, buyer, getTier(event, input.tierId), getPurchaseId(input.purchaseId), ...signed);
         return send(response, { hash });
       }
       if (section === "wallets" && id && extra.join("/") === "tickets" && request.method === "GET") {
@@ -711,6 +808,9 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
           cancelled: state.cancelled, refunded, resaleOpen: !state.cancelled && state.time < state.resaleClose,
         });
       }
+      if (request.method === "GET" && section === "summary" && !id && !extra.length) {
+        return send(response, await summary(event));
+      }
       if (section !== "tiers" || !id) throw new HttpError(404, "Unknown route");
       const tierId = getTier(event, id);
       if (request.method === "GET" && !extra.length) {
@@ -727,14 +827,26 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       if (extra.join("/") === "queue/me/standby") {
         return send(response, await standbyRequest(request, event, tierId, walletSession(request)));
       }
+      if (request.method === "GET" && extra.join("/") === "queue/audit") {
+        const after = Number(getUint(url.searchParams.get("after") ?? "0"));
+        const limit = Number(getUint(url.searchParams.get("limit") ?? "50"));
+        if (!Number.isSafeInteger(after) || limit < 1 || limit > 100) throw new HttpError(400, "Invalid audit page");
+        const tier = String(tierId);
+        const page = store.auditPage(event.address, tier, after, limit);
+        if (!page) throw new HttpError(503, "Waitlist audit is catching up to the chain");
+        const { deployBlock, deployTx, chainId } = event;
+        const checkpoint = await auditSigner.checkpoint({ ...page.head, chainId, deployBlock, deployTx, event: event.address, tierId: tier });
+        return send(response, { checkpoint, records: page.records, nextAfter: page.nextAfter });
+      }
       if (extra.join("/") !== "queue/me") throw new HttpError(404, "Unknown route");
       const buyer = walletSession(request);
-      const view = new Projection(store, event);
       const tier = tierId.toString();
       const state = request.method === "PUT" || url.searchParams.has("fresh") ? await eventState(client, event) : await lifecycle(event);
       const closed = state.cancelled || state.time >= state.resaleClose;
+      const view = new Projection(store, event);
       const status = view.status(tier, buyer, closed);
-      if (request.method === "GET") return send(response, await queueResponse(client, store, event, tierId, buyer, status, state));
+      if (request.method === "GET") return send(response, await queueResponse(client, store, event, tierId, buyer,
+        await withQueueReceipt(event, tier, status), state));
       if (request.method === "PUT") {
         const { afterEntryId } = await readBody(request);
         const joined = await joinWaitlist(event, tierId, buyer, afterEntryId, state);
@@ -747,9 +859,10 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         }
       } else throw new HttpError(405, "Method not allowed");
       return send(response, await queueResponse(client, store, event, tierId, buyer,
-        new Projection(store, event).status(tier, buyer, closed), state));
+        await withQueueReceipt(event, tier, new Projection(store, event).status(tier, buyer, closed)), state));
     } catch (error) {
-      if (error instanceof HttpError) return send(response, { error: error.message }, error.status);
+      if (error instanceof HttpError && error.code) return send(response, { error: error.message, code: error.code }, error.status);
+      if (error instanceof HttpError || error instanceof RelayRefusal) return send(response, { error: error.message }, error.status);
       if (error instanceof BaseError) {
         const revert = error.walk((cause) => cause instanceof ContractFunctionRevertedError);
         if (revert instanceof ContractFunctionRevertedError && revert.data?.errorName) {
