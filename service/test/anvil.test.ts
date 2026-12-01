@@ -13,6 +13,7 @@ import { generatePrivateKey, mnemonicToAccount } from "viem/accounts";
 import { address, contract, publicClient } from "../src/chain.js";
 import { seatRelistAbi } from "../src/generated/seatRelist.js";
 import { Projection } from "../src/projection.js";
+import { verifiedEvent } from "../src/organizer.js";
 import { auditRecordHash, emptyAuditHead, enrollmentReceipt, queueAuditSigner } from "../src/queue-audit.js";
 import { verifyQueueAudit } from "../src/queue-verify.js";
 import { tokenAuthorization } from "../src/relay.js";
@@ -34,7 +35,10 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
   await new Promise<void>((resolve) => socket.close(() => resolve()));
 
   const path = await mkdtemp(join(tmpdir(), "seatrelist-local-test-"));
-  const anvil = spawn("anvil", ["--port", String(bound.port), "--hardfork", "shanghai", "--silent"], {
+  const anvil = spawn("anvil", [
+    "--port", String(bound.port), "--hardfork", "shanghai", "--gas-price", "1000000000",
+    "--block-base-fee-per-gas", "1", "--silent",
+  ], {
     windowsHide: true, stdio: "ignore",
   });
   let spawnError: Error | undefined;
@@ -72,6 +76,9 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
       categories: [{ name: "General", price: "2", capacity: 1 }, { name: "Supporter", price: "3", capacity: 2 }],
       saleSeconds: 30, resaleSeconds: 100, checkInSeconds: 300, maxOfferSeconds: 15,
     });
+    const registered = await verifiedEvent(client, admin.address, token, deployment.deployTx, deployment.name,
+      deployment.categories, deployment.details);
+    assert.deepEqual(registered, { ...deployment, details: undefined });
     const target = contract(deployment);
     const dbPath = join(path, "queue.sqlite");
     store = new Store(dbPath);
@@ -94,6 +101,11 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     await write(client, seller, {
       to: deployment.address, data: encodeFunctionData({ abi: seatRelistAbi, functionName: "buyPrimary", args: [1n, purchaseId] }),
     });
+    const importBacking = 6_000_000n;
+    await write(client, admin, { to: token, data: encodeFunctionData({
+      abi: mock.abi, functionName: "mint", args: [admin.address, importBacking],
+    }) });
+    await approveUSD8(client, admin, deployment, importBacking);
     const server = api(client, store, [deployment], new URL("http://127.0.0.1"));
     server.listen(0, "127.0.0.1");
     await once(server, "listening");
@@ -177,6 +189,7 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     assert.equal(imported.tickets[0].tierId, "2");
     assert.equal(imported.history.find(({ kind }) => kind === "import")?.amount, undefined);
     assert.equal(report.primaryUSD8, "2");
+    assert.equal(report.payments[0].to, deployment.address);
     assert.equal(report.resaleUSD8, "2");
     assert.equal(report.payments[1].to, seller.address);
     assert.equal(report.evidence.flatMap((entry) => entry.offers).length, 2);

@@ -2,8 +2,27 @@
 pragma solidity 0.8.28;
 
 import {Test} from "forge-std/Test.sol";
-import {SeatRelist} from "../src/SeatRelist.sol";
+import {IERC1271} from "@openzeppelin/contracts/interfaces/IERC1271.sol";
+import {IERC4906} from "@openzeppelin/contracts/interfaces/IERC4906.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {IERC721} from "@openzeppelin/contracts/token/ERC721/IERC721.sol";
+import {IERC5192, SeatRelist} from "../src/SeatRelist.sol";
 import {MockUSD8} from "./MockUSD8.sol";
+
+contract PermitWallet is IERC1271 {
+    bytes32 public approvedDigest;
+
+    function approveDigest(bytes32 digest) external {
+        approvedDigest = digest;
+    }
+
+    function isValidSignature(bytes32 digest, bytes calldata signature) external view returns (bytes4) {
+        if (digest == approvedDigest && keccak256(signature) == keccak256(hex"cafe")) {
+            return this.isValidSignature.selector;
+        }
+        return 0xffffffff;
+    }
+}
 
 contract SeatRelistTest is Test {
     uint256 private constant PRICE = 2_000_000;
@@ -12,11 +31,18 @@ contract SeatRelistTest is Test {
     uint64 private constant RESALE_CLOSE = START + 200;
     uint64 private constant GATE_OPEN = START + 220;
     uint64 private constant GATE_CLOSE = START + 500;
+    uint16 private constant FEE_BPS = 100;
+    string private constant EVENT_NAME = unicode'Harbor "Cup" \\ Café';
+    string private constant GENERAL_NAME = 'General "Floor"';
+    bytes32 private constant RECEIVE_TYPEHASH = keccak256(
+        "ReceiveWithAuthorization(address from,address to,uint256 value,uint256 validAfter,uint256 validBefore,bytes32 nonce)"
+    );
 
     MockUSD8 private token;
     SeatRelist private relay;
     address private organizer = makeAddr("organizer");
     address private treasury = makeAddr("treasury");
+    address private feeRecipient = makeAddr("feeRecipient");
     address private queue = makeAddr("queue");
     address private gate = makeAddr("gate");
     address private secondGate = makeAddr("gate2");
@@ -39,7 +65,8 @@ contract SeatRelistTest is Test {
 
     function testPrimaryPurchaseAndDirectResale() public {
         uint256 ticket = _listedGeneral();
-        assertEq(token.balanceOf(treasury), PRICE);
+        assertEq(token.balanceOf(address(relay)), PRICE);
+        assertEq(token.balanceOf(treasury), 0);
         _reserve(ticket, 1, 0, bob, START + 15);
 
         vm.prank(alice);
@@ -58,6 +85,8 @@ contract SeatRelistTest is Test {
         relay.acceptOffer(ticket, 2);
         vm.prank(carol);
         token.approve(address(relay), PRICE);
+        vm.expectEmit(address(relay));
+        emit IERC721.Transfer(alice, carol, ticket);
         vm.prank(carol);
         relay.acceptOffer(ticket, 2);
 
@@ -67,8 +96,12 @@ contract SeatRelistTest is Test {
         assertFalse(afterSale.listed);
         assertEq(token.balanceOf(alice), 100e6);
         assertEq(token.balanceOf(carol), 100e6 - PRICE);
-        assertEq(token.balanceOf(treasury), PRICE);
-        assertEq(token.balanceOf(address(relay)), 0);
+        assertEq(token.balanceOf(treasury), 0);
+        assertEq(token.balanceOf(feeRecipient), 0);
+        assertEq(token.balanceOf(address(relay)), PRICE);
+        assertEq(relay.ownerOf(ticket), carol);
+        assertEq(relay.balanceOf(alice), 0);
+        assertEq(relay.balanceOf(carol), 1);
         vm.prank(carol);
         vm.expectRevert(SeatRelist.OfferUnavailable.selector);
         relay.acceptOffer(ticket, 2);
@@ -78,13 +111,22 @@ contract SeatRelistTest is Test {
         SeatRelist.ImportedTicket[] memory rows = new SeatRelist.ImportedTicket[](2);
         rows[0] = SeatRelist.ImportedTicket(alice, 1);
         rows[1] = SeatRelist.ImportedTicket(bob, 2);
+        _fundImport(5_000_000);
+        vm.expectEmit(address(relay));
+        emit IERC721.Transfer(address(0), alice, 1);
+        vm.expectEmit(address(relay));
+        emit IERC5192.Locked(1);
+        vm.expectEmit(address(relay));
+        emit IERC721.Transfer(address(0), bob, 2);
         vm.prank(organizer);
         relay.importTickets(rows);
         assertEq(relay.getTier(1).sold, 1);
         assertEq(relay.getTier(2).sold, 1);
-        assertEq(relay.getTicket(2).holder, bob);
+        assertEq(relay.ownerOf(2), bob);
         assertEq(token.balanceOf(treasury), 0);
+        assertEq(token.balanceOf(address(relay)), 5_000_000);
         assertEq(relay.refundableAmount(), 5_000_000);
+        assertEq(relay.primaryProceeds(), 0);
 
         vm.prank(organizer);
         vm.expectRevert(SeatRelist.ImportAlreadyIssued.selector);
@@ -114,11 +156,15 @@ contract SeatRelistTest is Test {
         SeatRelist.ImportedTicket[] memory rows = new SeatRelist.ImportedTicket[](2);
         rows[0] = SeatRelist.ImportedTicket(bob, 2);
         rows[1] = SeatRelist.ImportedTicket(carol, 1);
+        _fundImport(5_000_000);
         vm.prank(organizer);
         vm.expectRevert(SeatRelist.SoldOut.selector);
         relay.importTickets(rows);
         assertEq(relay.getTier(2).sold, 0);
         assertEq(relay.refundableAmount(), PRICE);
+        assertEq(token.balanceOf(address(relay)), PRICE);
+        assertEq(token.balanceOf(organizer), 5_000_000);
+        assertEq(relay.balanceOf(bob), 0);
         assertEq(relay.nextTicketId(), 2);
         assertFalse(relay.importIssued(keccak256(abi.encode(rows))));
     }
@@ -150,19 +196,18 @@ contract SeatRelistTest is Test {
         vm.stopPrank();
     }
 
-    function testCancellationFundsImportedFaceValueForCurrentHolder() public {
+    function testImportedFaceValueIsFundedAtIssueAndRefundableWithoutTreasury() public {
         SeatRelist.ImportedTicket[] memory rows = new SeatRelist.ImportedTicket[](1);
         rows[0] = SeatRelist.ImportedTicket(alice, 1);
         vm.prank(organizer);
-        relay.importTickets(rows);
-        vm.prank(organizer);
         vm.expectRevert();
-        relay.cancelEvent();
-        assertFalse(relay.cancelled());
-        token.mint(treasury, PRICE);
-        vm.prank(treasury);
-        token.approve(address(relay), PRICE);
+        relay.importTickets(rows);
+        assertFalse(relay.importIssued(keccak256(abi.encode(rows))));
+        assertEq(relay.nextTicketId(), 1);
+        assertEq(relay.refundableAmount(), 0);
+        _fundImport(PRICE);
         vm.startPrank(organizer);
+        relay.importTickets(rows);
         relay.cancelEvent();
         vm.expectRevert(SeatRelist.EventIsCancelled.selector);
         relay.importTickets(rows);
@@ -174,6 +219,9 @@ contract SeatRelistTest is Test {
         vm.stopPrank();
         assertEq(token.balanceOf(alice), 100e6 + PRICE);
         assertEq(relay.refundableAmount(), 0);
+        assertEq(token.balanceOf(address(relay)), 0);
+        assertEq(token.allowance(treasury, address(relay)), 0);
+        assertEq(token.balanceOf(treasury), 0);
     }
 
     function testRevertedFundingLeavesOwnershipAndOfferIntact() public {
@@ -194,7 +242,7 @@ contract SeatRelistTest is Test {
         assertEq(token.balanceOf(carol), 100e6);
     }
 
-    function testCancellationRequiresFullFundingAndRefundsNewHolderOnce() public {
+    function testCancellationUsesEscrowAndRefundsCurrentHolderOnce() public {
         uint256 ticket = _listedGeneral();
         _reserve(ticket, 1, 0, carol, START + 15);
         vm.startPrank(carol);
@@ -202,27 +250,35 @@ contract SeatRelistTest is Test {
         relay.acceptOffer(ticket, 1);
         vm.stopPrank();
 
-        vm.prank(treasury);
-        token.approve(address(relay), PRICE - 1);
-        vm.prank(organizer);
-        vm.expectRevert();
-        relay.cancelEvent();
-        assertFalse(relay.cancelled());
-
-        vm.prank(treasury);
-        token.approve(address(relay), PRICE);
+        vm.warp(GATE_OPEN - 1);
+        vm.expectEmit(address(relay));
+        emit SeatRelist.EventCancelled(treasury, PRICE);
+        vm.expectEmit(address(relay));
+        emit IERC4906.BatchMetadataUpdate(1, 1);
         vm.prank(organizer);
         relay.cancelEvent();
         assertTrue(relay.cancelled());
         assertEq(token.balanceOf(address(relay)), PRICE);
+        assertEq(relay.primaryProceeds(), 0);
+        assertEq(relay.tokenURI(ticket), _expectedGeneralURI("Cancelled"));
+        vm.warp(GATE_OPEN);
+        vm.expectRevert(SeatRelist.EventIsCancelled.selector);
+        relay.releaseProceeds();
         vm.prank(alice);
         vm.expectRevert(SeatRelist.Unauthorized.selector);
         relay.claimRefund(ticket);
+        vm.expectEmit(address(relay));
+        emit IERC721.Transfer(carol, address(0), ticket);
         vm.prank(carol);
         relay.claimRefund(ticket);
         assertEq(token.balanceOf(carol), 100e6);
         assertEq(relay.refundableAmount(), 0);
         assertEq(token.balanceOf(address(relay)), 0);
+        assertEq(token.balanceOf(feeRecipient), 0);
+        assertEq(relay.balanceOf(carol), 0);
+        assertEq(relay.getTicket(ticket).holder, carol);
+        assertTrue(relay.refundClaimed(ticket));
+        _expectMissingToken(ticket);
         vm.prank(carol);
         vm.expectRevert(SeatRelist.RefundUnavailable.selector);
         relay.claimRefund(ticket);
@@ -236,6 +292,281 @@ contract SeatRelistTest is Test {
         vm.prank(organizer);
         vm.expectRevert(SeatRelist.CancellationClosed.selector);
         relay.cancelEvent();
+    }
+
+    function testReleasePaysOnlyFixedRecipientsAtCancellationCutoff() public {
+        _buy(alice, 1, keccak256("primary"));
+        uint256 importBacking = 3_000_000;
+        _fundImport(importBacking);
+        SeatRelist.ImportedTicket[] memory rows = new SeatRelist.ImportedTicket[](1);
+        rows[0] = SeatRelist.ImportedTicket(bob, 2);
+        vm.prank(organizer);
+        relay.importTickets(rows);
+        token.mint(address(relay), 345);
+
+        vm.warp(GATE_OPEN - 1);
+        vm.prank(treasury);
+        vm.expectRevert(SeatRelist.ReleaseTooEarly.selector);
+        relay.releaseProceeds();
+        assertEq(relay.refundableAmount(), PRICE + importBacking);
+        assertEq(relay.primaryProceeds(), PRICE);
+
+        vm.warp(GATE_OPEN);
+        uint256 fee = PRICE / 100;
+        vm.expectEmit(address(relay));
+        emit SeatRelist.EscrowReleased(treasury, feeRecipient, PRICE, importBacking, fee);
+        vm.prank(carol);
+        relay.releaseProceeds();
+        assertEq(token.balanceOf(treasury), PRICE + importBacking - fee);
+        assertEq(token.balanceOf(feeRecipient), fee);
+        assertEq(token.balanceOf(carol), 100e6);
+        assertEq(token.balanceOf(address(relay)), 345);
+        assertEq(relay.refundableAmount(), 0);
+        assertEq(relay.primaryProceeds(), 0);
+        assertEq(relay.ownerOf(1), alice);
+        assertEq(relay.ownerOf(2), bob);
+
+        vm.expectRevert(SeatRelist.NoProceeds.selector);
+        relay.releaseProceeds();
+        vm.prank(alice);
+        vm.expectRevert(SeatRelist.RefundUnavailable.selector);
+        relay.claimRefund(1);
+    }
+
+    function testReleaseRestoresEscrowIfTreasuryPayoutFails() public {
+        _buy(alice, 1, keccak256("primary"));
+        vm.warp(GATE_OPEN);
+        uint256 fee = PRICE / 100;
+        vm.mockCallRevert(address(token), abi.encodeCall(IERC20.transfer, (treasury, PRICE - fee)), hex"");
+        vm.expectRevert();
+        relay.releaseProceeds();
+
+        assertEq(token.balanceOf(feeRecipient), 0);
+        assertEq(token.balanceOf(address(relay)), PRICE);
+        assertEq(relay.primaryProceeds(), PRICE);
+        assertEq(relay.refundableAmount(), PRICE);
+        vm.clearMockedCalls();
+        relay.releaseProceeds();
+        assertEq(token.balanceOf(feeRecipient), fee);
+    }
+
+    function testExactDepositsRequiredEvenWithSurplusBalance() public {
+        token.mint(address(relay), PRICE);
+        bytes32 purchaseId = keccak256("no payment");
+        vm.mockCall(
+            address(token), abi.encodeCall(IERC20.transferFrom, (alice, address(relay), PRICE)), abi.encode(true)
+        );
+        vm.prank(alice);
+        vm.expectRevert(SeatRelist.IncorrectPayment.selector);
+        relay.buyPrimary(1, purchaseId);
+        assertEq(relay.primaryPurchaseTicket(alice, purchaseId), 0);
+        assertEq(relay.refundableAmount(), 0);
+        assertEq(relay.balanceOf(alice), 0);
+        assertEq(token.balanceOf(address(relay)), PRICE);
+    }
+
+    function testFuzzFeeRoundsDownOnPrimaryOnly(uint256 paidSeed, uint256 importSeed, uint16 feeSeed) public {
+        uint256 paid = bound(paidSeed, 1, type(uint256).max / 4);
+        uint256 backing = bound(importSeed, 1, type(uint256).max / 4);
+        uint16 bps = uint16(bound(feeSeed, 0, FEE_BPS));
+        SeatRelist.EventConfig memory config = _config();
+        config.serviceFeeBps = bps;
+        config.serviceFeeRecipient = bps == 0 ? address(0) : feeRecipient;
+        SeatRelist.TierConfig[] memory categories = new SeatRelist.TierConfig[](2);
+        categories[0] = SeatRelist.TierConfig(paid, 1, GENERAL_NAME);
+        categories[1] = SeatRelist.TierConfig(backing, 1, "Supporter");
+        relay = new SeatRelist(config, categories, new address[](0));
+
+        token.mint(alice, paid);
+        _buy(alice, 1, keccak256("paid"));
+        SeatRelist.ImportedTicket[] memory rows = new SeatRelist.ImportedTicket[](1);
+        rows[0] = SeatRelist.ImportedTicket(bob, 2);
+        _fundImport(backing);
+        vm.prank(organizer);
+        relay.importTickets(rows);
+
+        vm.warp(GATE_OPEN);
+        relay.releaseProceeds();
+        uint256 expectedFee = paid / 10_000 * bps + (paid % 10_000) * bps / 10_000;
+        assertEq(token.balanceOf(feeRecipient), expectedFee);
+        assertEq(token.balanceOf(treasury), paid + backing - expectedFee);
+        assertEq(token.balanceOf(address(relay)), 0);
+    }
+
+    function testConstructorValidatesFeeAndMetadata() public {
+        SeatRelist.EventConfig memory config = _config();
+        config.serviceFeeBps = FEE_BPS + 1;
+        vm.expectRevert(SeatRelist.InvalidConfiguration.selector);
+        _deploy(config);
+        config.serviceFeeBps = FEE_BPS;
+        config.serviceFeeRecipient = address(0);
+        vm.expectRevert(SeatRelist.InvalidConfiguration.selector);
+        _deploy(config);
+        config.serviceFeeBps = 0;
+        config.name = string(hex"1f");
+        vm.expectRevert(SeatRelist.InvalidConfiguration.selector);
+        _deploy(config);
+    }
+
+    function testLockedERC721ViewsAndMetadata() public {
+        assertEq(relay.productVersion(), 5);
+        assertTrue(relay.supportsInterface(0x01ffc9a7));
+        assertTrue(relay.supportsInterface(0x80ac58cd));
+        assertTrue(relay.supportsInterface(0x5b5e139f));
+        assertTrue(relay.supportsInterface(0xb45a3c0e));
+        assertTrue(relay.supportsInterface(0x49064906));
+        assertFalse(relay.supportsInterface(0xffffffff));
+        assertEq(relay.name(), EVENT_NAME);
+        assertEq(relay.symbol(), "SEAT");
+        assertEq(relay.categoryName(1), GENERAL_NAME);
+
+        _expectMissingToken(1);
+        vm.expectRevert(SeatRelist.InvalidAddress.selector);
+        relay.balanceOf(address(0));
+        vm.prank(alice);
+        token.approve(address(relay), PRICE);
+        vm.expectEmit(address(relay));
+        emit IERC721.Transfer(address(0), alice, 1);
+        vm.expectEmit(address(relay));
+        emit IERC5192.Locked(1);
+        vm.prank(alice);
+        uint256 ticket = relay.buyPrimary(1, keccak256("mint"));
+        assertTrue(relay.locked(ticket));
+        assertEq(relay.ownerOf(ticket), alice);
+        assertEq(relay.balanceOf(alice), 1);
+        assertEq(relay.getApproved(ticket), address(0));
+        assertFalse(relay.isApprovedForAll(alice, bob));
+        assertEq(relay.tokenURI(ticket), _expectedGeneralURI("Issued"));
+
+        vm.startPrank(alice);
+        vm.expectRevert(SeatRelist.TicketLocked.selector);
+        relay.approve(bob, ticket);
+        vm.expectRevert(SeatRelist.TicketLocked.selector);
+        relay.setApprovalForAll(bob, true);
+        vm.expectRevert(SeatRelist.TicketLocked.selector);
+        relay.transferFrom(alice, bob, ticket);
+        vm.expectRevert(SeatRelist.TicketLocked.selector);
+        relay.safeTransferFrom(alice, bob, ticket);
+        vm.expectRevert(SeatRelist.TicketLocked.selector);
+        relay.safeTransferFrom(alice, bob, ticket, hex"1122");
+        vm.stopPrank();
+        assertEq(relay.ownerOf(ticket), alice);
+    }
+
+    function testSponsoredPrimarySettlesInEscrowAndSharesPurchaseId() public {
+        bytes32 purchaseId = keccak256("sponsored primary");
+        (bytes32 nonce, uint256 amount) = relay.primaryAuthorization(1, carol, purchaseId);
+        (bytes32 standbyBefore,,) = relay.standbyAuthorization(1, carol, purchaseId);
+        SeatRelist.PaymentAuthorization memory signed = _signPayment(relay, nonce, amount, 0, SALE_CLOSE);
+        vm.deal(carol, 0);
+        vm.prank(bob);
+        uint256 ticketId = relay.buyPrimaryWithAuthorization(1, purchaseId, carol, signed);
+
+        assertEq(relay.ownerOf(ticketId), carol);
+        assertEq(relay.primaryPurchaseTicket(carol, purchaseId), ticketId);
+        assertTrue(token.authorizationState(carol, nonce));
+        assertEq(token.allowance(carol, address(relay)), 0);
+        assertEq(token.balanceOf(carol), 100e6 - PRICE);
+        assertEq(token.balanceOf(address(relay)), PRICE);
+        assertEq(relay.primaryProceeds(), PRICE);
+        assertEq(relay.refundableAmount(), PRICE);
+        (bytes32 standbyAfter,,) = relay.standbyAuthorization(1, carol, purchaseId);
+        assertNotEq(standbyAfter, standbyBefore);
+
+        vm.expectRevert(abi.encodeWithSelector(SeatRelist.PurchaseAlreadySettled.selector, ticketId));
+        relay.buyPrimaryWithAuthorization(1, purchaseId, carol, signed);
+        vm.prank(carol);
+        vm.expectRevert(abi.encodeWithSelector(SeatRelist.PurchaseAlreadySettled.selector, ticketId));
+        relay.buyPrimary(2, purchaseId);
+
+        bytes32 directId = keccak256("direct first");
+        uint256 directTicket = _buy(carol, 2, directId);
+        (bytes32 directNonce, uint256 directAmount) = relay.primaryAuthorization(2, carol, directId);
+        signed = _signPayment(relay, directNonce, directAmount, 0, SALE_CLOSE);
+        vm.expectRevert(abi.encodeWithSelector(SeatRelist.PurchaseAlreadySettled.selector, directTicket));
+        relay.buyPrimaryWithAuthorization(2, directId, carol, signed);
+        assertFalse(token.authorizationState(carol, directNonce));
+    }
+
+    function testSponsoredPrimaryBindsSignedTerms() public {
+        SeatRelist other = _deploy();
+        bytes32 purchaseId = keccak256("bound");
+        (bytes32 nonce, uint256 amount) = relay.primaryAuthorization(1, carol, purchaseId);
+        assertEq(
+            nonce,
+            keccak256(
+                abi.encode(
+                    keccak256("SeatRelist.Primary"), block.chainid, address(relay), uint256(1), carol, purchaseId, PRICE
+                )
+            )
+        );
+        SeatRelist.PaymentAuthorization memory signed = _signPayment(relay, nonce, amount, 0, SALE_CLOSE);
+        vm.expectRevert();
+        other.buyPrimaryWithAuthorization(1, purchaseId, carol, signed);
+        vm.expectRevert();
+        relay.buyPrimaryWithAuthorization(2, purchaseId, carol, signed);
+        vm.expectRevert();
+        relay.buyPrimaryWithAuthorization(1, purchaseId, alice, signed);
+        vm.expectRevert();
+        relay.buyPrimaryWithAuthorization(1, keccak256("wrong"), carol, signed);
+        uint256 chainId = vm.getChainId();
+        vm.chainId(chainId + 1);
+        (bytes32 otherChainNonce,) = relay.primaryAuthorization(1, carol, purchaseId);
+        assertNotEq(otherChainNonce, nonce);
+        vm.expectRevert();
+        relay.buyPrimaryWithAuthorization(1, purchaseId, carol, signed);
+        vm.chainId(chainId);
+        assertFalse(token.authorizationState(carol, nonce));
+        assertEq(relay.nextTicketId(), 1);
+        assertEq(other.nextTicketId(), 1);
+        assertEq(relay.refundableAmount(), 0);
+        relay.buyPrimaryWithAuthorization(1, purchaseId, carol, signed);
+        assertEq(relay.ownerOf(1), carol);
+    }
+
+    function testSponsoredPrimaryRejectsUnavailableOrExpiredOrdersWithoutCharging() public {
+        bytes32 purchaseId = keccak256("sale boundary");
+        (bytes32 nonce, uint256 amount) = relay.primaryAuthorization(1, carol, purchaseId);
+        SeatRelist.PaymentAuthorization memory signed = _signPayment(relay, nonce, amount, 0, SALE_CLOSE + 1);
+        vm.expectRevert(SeatRelist.InvalidExpiry.selector);
+        relay.buyPrimaryWithAuthorization(1, purchaseId, carol, signed);
+        signed = _signPayment(relay, nonce, amount, 0, START + 10);
+        vm.warp(START + 10);
+        vm.expectRevert();
+        relay.buyPrimaryWithAuthorization(1, purchaseId, carol, signed);
+        assertFalse(token.authorizationState(carol, nonce));
+        assertEq(relay.nextTicketId(), 1);
+        assertEq(token.balanceOf(address(relay)), 0);
+
+        _buy(alice, 1, keccak256("last seat"));
+        signed = _signPayment(relay, nonce, amount, 0, SALE_CLOSE);
+        vm.expectRevert(SeatRelist.SoldOut.selector);
+        relay.buyPrimaryWithAuthorization(1, purchaseId, carol, signed);
+        vm.warp(SALE_CLOSE);
+        vm.expectRevert(SeatRelist.PrimarySaleClosed.selector);
+        relay.buyPrimaryWithAuthorization(1, purchaseId, carol, signed);
+        assertEq(token.balanceOf(carol), 100e6);
+        assertFalse(token.authorizationState(carol, nonce));
+    }
+
+    function testSponsoredPrimaryCanRetryAfterInsufficientFunds() public {
+        bytes32 purchaseId = keccak256("retry");
+        (bytes32 nonce, uint256 amount) = relay.primaryAuthorization(1, carol, purchaseId);
+        SeatRelist.PaymentAuthorization memory signed = _signPayment(relay, nonce, amount, 0, SALE_CLOSE);
+        vm.prank(carol);
+        token.transfer(bob, 100e6);
+        vm.expectRevert();
+        relay.buyPrimaryWithAuthorization(1, purchaseId, carol, signed);
+        assertFalse(token.authorizationState(carol, nonce));
+        assertEq(relay.primaryPurchaseTicket(carol, purchaseId), 0);
+        assertEq(relay.getTier(1).sold, 0);
+        assertEq(relay.refundableAmount(), 0);
+
+        token.mint(carol, amount);
+        assertEq(relay.buyPrimaryWithAuthorization(1, purchaseId, carol, signed), 1);
+        assertTrue(token.authorizationState(carol, nonce));
+        assertEq(relay.balanceOf(carol), 1);
+        assertEq(token.balanceOf(address(relay)), amount);
     }
 
     function testCapAndPurchaseIdAndCategoryIsolation() public {
@@ -307,9 +638,50 @@ contract SeatRelistTest is Test {
         vm.expectRevert(SeatRelist.CheckInClosed.selector);
         relay.checkIn(ticket, 1, alice, 1, GATE_CLOSE, sig);
         vm.warp(GATE_OPEN);
+        vm.expectEmit(address(relay));
+        emit IERC4906.MetadataUpdate(ticket);
         vm.prank(gate);
         relay.checkIn(ticket, 1, alice, 1, GATE_CLOSE, sig);
         assertTrue(relay.getTicket(ticket).checkedIn);
+        assertEq(relay.tokenURI(ticket), _expectedGeneralURI("Checked in"));
+    }
+
+    function testCheckInAcceptsERC1271AndRejectsInvalidReturns() public {
+        PermitWallet wallet = new PermitWallet();
+        address holder = address(wallet);
+        SeatRelist.ImportedTicket[] memory rows = new SeatRelist.ImportedTicket[](1);
+        rows[0] = SeatRelist.ImportedTicket(holder, 1);
+        _fundImport(PRICE);
+        vm.prank(organizer);
+        relay.importTickets(rows);
+
+        bytes32 digest = relay.checkInDigest(1, 1, holder, gate, 1, GATE_CLOSE);
+        wallet.approveDigest(digest);
+        bytes memory signature = hex"cafe";
+        vm.warp(GATE_OPEN);
+        vm.prank(secondGate);
+        vm.expectRevert(SeatRelist.InvalidCheckInPermit.selector);
+        relay.checkIn(1, 1, holder, 1, GATE_CLOSE, signature);
+        vm.prank(gate);
+        vm.expectRevert(SeatRelist.InvalidCheckInPermit.selector);
+        relay.checkIn(1, 1, holder, 1, GATE_CLOSE, hex"acce");
+
+        bytes memory callData = abi.encodeCall(IERC1271.isValidSignature, (digest, signature));
+        vm.mockCallRevert(holder, callData, hex"");
+        vm.prank(gate);
+        vm.expectRevert(SeatRelist.InvalidCheckInPermit.selector);
+        relay.checkIn(1, 1, holder, 1, GATE_CLOSE, signature);
+        vm.clearMockedCalls();
+        vm.mockCall(holder, callData, hex"16");
+        vm.prank(gate);
+        vm.expectRevert(SeatRelist.InvalidCheckInPermit.selector);
+        relay.checkIn(1, 1, holder, 1, GATE_CLOSE, signature);
+        vm.clearMockedCalls();
+        assertFalse(relay.getTicket(1).checkedIn);
+        vm.prank(gate);
+        relay.checkIn(1, 1, holder, 1, GATE_CLOSE, signature);
+        assertTrue(relay.getTicket(1).checkedIn);
+        assertEq(relay.ownerOf(1), holder);
     }
 
     function testCheckInBindsOwnerVersionGateContractAndEpoch() public {
@@ -374,8 +746,12 @@ contract SeatRelistTest is Test {
             holder = buyer;
             assertEq(relay.getTicket(ticket).holder, holder);
             assertEq(relay.getTicket(ticket).ownershipVersion, i + 2);
-            assertEq(token.balanceOf(address(relay)), 0);
-            assertEq(token.balanceOf(treasury), PRICE);
+            assertEq(token.balanceOf(address(relay)), PRICE);
+            assertEq(token.balanceOf(treasury), 0);
+            assertEq(token.balanceOf(feeRecipient), 0);
+            assertEq(relay.ownerOf(ticket), holder);
+            assertEq(relay.balanceOf(holder), 1);
+            assertEq(relay.balanceOf(holder == alice ? carol : alice), 0);
             assertEq(token.balanceOf(alice) + token.balanceOf(carol), 200e6 - PRICE);
         }
     }
@@ -399,12 +775,15 @@ contract SeatRelistTest is Test {
         vm.prank(queue);
         relay.reserveStandbyOffer(first, 1, 0, carol, START + 10, order, signed);
         assertTrue(token.authorizationState(carol, nonce));
+        assertEq(relay.ownerOf(first), carol);
+        assertEq(relay.balanceOf(alice), 1);
+        assertEq(relay.balanceOf(carol), 1);
         assertEq(relay.getTicket(first).holder, carol);
         assertEq(relay.getTicket(first).ownershipVersion, 2);
         assertFalse(relay.getTicket(first).listed);
         assertEq(token.balanceOf(alice), 100e6 - amount);
         assertEq(token.balanceOf(carol), 100e6 - amount);
-        assertEq(token.balanceOf(address(relay)), 0);
+        assertEq(token.balanceOf(address(relay)), amount * 2);
         assertEq(token.allowance(carol, address(relay)), 0);
 
         vm.startPrank(queue);
@@ -423,8 +802,14 @@ contract SeatRelistTest is Test {
         bytes32 order = keccak256("revoked");
         SeatRelist.PaymentAuthorization memory signed = _standby(1, order, START + 20);
         (bytes32 nonce,,) = relay.standbyAuthorization(1, carol, order);
+        vm.expectEmit(address(relay));
+        emit SeatRelist.StandbyRevoked(1, carol, nonce);
         vm.prank(carol);
-        relay.revokeStandby(1, order, nonce);
+        assertEq(uint8(relay.revokeStandby(1, order, nonce)), uint8(SeatRelist.StandbyRevocation.Revoked));
+        vm.expectEmit(address(relay));
+        emit SeatRelist.StandbyRevocationSkipped(1, carol, nonce, SeatRelist.StandbyRevocation.AlreadyRevoked);
+        vm.prank(carol);
+        assertEq(uint8(relay.revokeStandby(1, order, nonce)), uint8(SeatRelist.StandbyRevocation.AlreadyRevoked));
         vm.prank(queue);
         vm.expectRevert(SeatRelist.StandbyRevokedByBuyer.selector);
         relay.reserveStandbyOffer(ticket, 1, 0, carol, START + 10, order, signed);
@@ -463,31 +848,94 @@ contract SeatRelistTest is Test {
         (bytes32 unchanged,,) = relay.standbyAuthorization(2, carol, order);
         assertNotEq(updated, original);
         assertEq(unchanged, otherTier);
+        vm.expectEmit(address(relay));
+        emit SeatRelist.StandbyRevocationSkipped(1, carol, original, SeatRelist.StandbyRevocation.StaleNonce);
+        vm.prank(carol);
+        assertEq(uint8(relay.revokeStandby(1, order, original)), uint8(SeatRelist.StandbyRevocation.StaleNonce));
+        (,, bool revoked) = relay.standbyAuthorization(1, carol, order);
+        assertFalse(revoked);
     }
 
     function _standby(uint256 tier, bytes32 order, uint64 until)
-        private view returns (SeatRelist.PaymentAuthorization memory)
+        private
+        view
+        returns (SeatRelist.PaymentAuthorization memory)
     {
         (bytes32 nonce, uint256 amount,) = relay.standbyAuthorization(tier, carol, order);
-        bytes32 typeHash = keccak256(
-            "ReceiveWithAuthorization(address from,address to,uint256 value,uint256 validAfter,uint256 validBefore,bytes32 nonce)"
-        );
-        bytes32 payload = keccak256(abi.encode(typeHash, carol, address(relay), amount, 0, until, nonce));
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(carolKey, keccak256(abi.encodePacked("\x19\x01", token.DOMAIN_SEPARATOR(), payload)));
-        return SeatRelist.PaymentAuthorization(0, until, v, r, s);
+        return _signPayment(relay, nonce, amount, 0, until);
+    }
+
+    function _signPayment(SeatRelist eventContract, bytes32 nonce, uint256 amount, uint64 after_, uint64 before_)
+        private
+        view
+        returns (SeatRelist.PaymentAuthorization memory)
+    {
+        bytes32 payload =
+            keccak256(abi.encode(RECEIVE_TYPEHASH, carol, address(eventContract), amount, after_, before_, nonce));
+        (uint8 v, bytes32 r, bytes32 s) =
+            vm.sign(carolKey, keccak256(abi.encodePacked("\x19\x01", token.DOMAIN_SEPARATOR(), payload)));
+        return SeatRelist.PaymentAuthorization(after_, before_, v, r, s);
+    }
+
+    function _config() private view returns (SeatRelist.EventConfig memory) {
+        return SeatRelist.EventConfig({
+            paymentToken: address(token),
+            organizer: organizer,
+            treasury: treasury,
+            queueOperator: queue,
+            saleClose: SALE_CLOSE,
+            resaleClose: RESALE_CLOSE,
+            checkInOpen: GATE_OPEN,
+            checkInClose: GATE_CLOSE,
+            maxOfferDuration: 60,
+            name: EVENT_NAME,
+            serviceFeeRecipient: feeRecipient,
+            serviceFeeBps: FEE_BPS
+        });
     }
 
     function _deploy() private returns (SeatRelist) {
-        SeatRelist.EventConfig memory config = SeatRelist.EventConfig(
-            address(token), organizer, treasury, queue, SALE_CLOSE, RESALE_CLOSE, GATE_OPEN, GATE_CLOSE, 60
-        );
+        return _deploy(_config());
+    }
+
+    function _deploy(SeatRelist.EventConfig memory config) private returns (SeatRelist) {
         SeatRelist.TierConfig[] memory categories = new SeatRelist.TierConfig[](2);
-        categories[0] = SeatRelist.TierConfig(PRICE, 1);
-        categories[1] = SeatRelist.TierConfig(3_000_000, 2);
+        categories[0] = SeatRelist.TierConfig(PRICE, 1, GENERAL_NAME);
+        categories[1] = SeatRelist.TierConfig(3_000_000, 2, "Supporter");
         address[] memory gates = new address[](2);
         gates[0] = gate;
         gates[1] = secondGate;
         return new SeatRelist(config, categories, gates);
+    }
+
+    function _fundImport(uint256 amount) private {
+        token.mint(organizer, amount);
+        vm.prank(organizer);
+        token.approve(address(relay), amount);
+    }
+
+    function _expectedGeneralURI(string memory status) private pure returns (string memory) {
+        string memory json = string.concat(
+            unicode'{"name":"Harbor \\"Cup\\" \\\\ Café #1","description":"SeatRelist admission ticket","attributes":[',
+            unicode'{"trait_type":"Event","value":"Harbor \\"Cup\\" \\\\ Café"},',
+            '{"trait_type":"Category","value":"General \\"Floor\\""},',
+            '{"trait_type":"Ticket number","value":"1"},',
+            '{"trait_type":"Status","value":"',
+            status,
+            '"}]}'
+        );
+        return string.concat("data:application/json;base64,", vm.toBase64(json));
+    }
+
+    function _expectMissingToken(uint256 ticket) private {
+        vm.expectRevert(SeatRelist.InvalidTicket.selector);
+        relay.ownerOf(ticket);
+        vm.expectRevert(SeatRelist.InvalidTicket.selector);
+        relay.locked(ticket);
+        vm.expectRevert(SeatRelist.InvalidTicket.selector);
+        relay.tokenURI(ticket);
+        vm.expectRevert(SeatRelist.InvalidTicket.selector);
+        relay.getApproved(ticket);
     }
 
     function _buy(address buyer, uint256 tier, bytes32 id) private returns (uint256 ticket) {
