@@ -50,6 +50,10 @@
 
       <div class="hero-layout container">
         <div class="hero-header">
+          <p class="hero-network">
+            <span class="status-dot green" aria-hidden="true"></span>
+            <span>Live on QDay Aevum Testnet</span>
+          </p>
           <h1 id="hero-heading">Ticketing with fair resale built in.</h1>
           <p class="hero-lead">Sell your event tickets through SeatRelist. After a category sells out, fans who can't attend can get their money back when the next buyer on your waitlist takes their seat. The contract enforces the original price and transfers the ticket and payout together.</p>
           <div class="hero-actions">
@@ -59,30 +63,153 @@
           <p class="hero-wallet-note" id="hero-wallet-note">Recorded on QDay Aevum Testnet. <a class="text-link" href="/assets/standby-checkout.mp4">Watch the 2:39 walkthrough</a></p>
         </div>
 
-        <div class="hero-stage">
+        <div class="hero-stage" data-phone-stage="3">
+          <div class="hero-stage-ring" aria-hidden="true"></div>
           <a class="hero-phone" href="/app?demo=standby#receipts" aria-label="Inspect the standby purchase">
+            <div class="phone-hardware-notch" aria-hidden="true"></div>
             <div class="phone-screen">
               <div class="ps-bar">
-                <strong>Standby receipt</strong>
+                <span class="ps-title-stack" aria-hidden="true">
+                  <strong class="ps-stage-title" data-stage-label="0">Waitlist queue</strong>
+                  <strong class="ps-stage-title" data-stage-label="1">Standby permission</strong>
+                  <strong class="ps-stage-title" data-stage-label="2">Offline settlement</strong>
+                  <strong class="ps-stage-title" data-stage-label="3">Standby receipt</strong>
+                </span>
                 <span class="ps-status"><span class="status-dot green" aria-hidden="true"></span> Testnet</span>
               </div>
+
+              <div class="ps-story-progress" aria-hidden="true">
+                <span class="ps-progress-seg" data-seg="0"><span></span></span>
+                <span class="ps-progress-seg" data-seg="1"><span></span></span>
+                <span class="ps-progress-seg" data-seg="2"><span></span></span>
+                <span class="ps-progress-seg" data-seg="3"><span></span></span>
+              </div>
+
               <div class="ps-cover">
-                <strong>Lantern Sessions</strong>
+                <div class="ps-cover-head">
+                  <strong>Lantern Sessions</strong>
+                  <span class="ps-cover-pill" aria-hidden="true">
+                    <span data-stage-badge="0">Sold out</span>
+                    <span data-stage-badge="1">2.00 max</span>
+                    <span data-stage-badge="2">Settling</span>
+                    <span data-stage-badge="3">Owned</span>
+                  </span>
+                </div>
                 <span>Ticket #1 · General</span>
               </div>
-              <div class="ps-price-box">
-                <span class="ps-kicker">Seller payout</span>
-                <div class="ps-price-row">
-                  <span class="ps-amount text-amount">2.00</span>
-                  <span class="ps-token"><img src="/assets/usd8.png" alt="" width="17" height="17"> tUSD8</span>
+
+              <div class="ps-viewport">
+                <div class="ps-scene" data-scene="0" aria-hidden="true">
+                  <div class="ps-panel">
+                    <div class="ps-panel-head">
+                      <span class="ps-kicker">FIFO Waitlist</span>
+                      <span class="ps-chip-cobalt">Face value locked</span>
+                    </div>
+                    <div class="ps-queue-list">
+                      <div class="ps-queue-row is-you">
+                        <span class="ps-rank text-mono">#1</span>
+                        <span class="ps-queue-who">You · <span class="text-mono muted">0x2682…</span></span>
+                        <span class="ps-queue-tag">Next up</span>
+                      </div>
+                      <div class="ps-queue-row">
+                        <span class="ps-rank text-mono">#2</span>
+                        <span class="ps-queue-who text-mono muted">0x71f0…9a14</span>
+                        <span class="muted">Waiting</span>
+                      </div>
+                      <div class="ps-queue-row">
+                        <span class="ps-rank text-mono">#3</span>
+                        <span class="ps-queue-who text-mono muted">0x94c1…4e08</span>
+                        <span class="muted">Waiting</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="ps-offers">
+                    <span class="ps-kicker">Price ceiling</span>
+                    <div class="ps-offer"><span>Original price</span><span class="text-mono">2.00 tUSD8</span></div>
+                    <div class="ps-offer"><span>Resale markup</span><span class="ps-accepted">0% enforced</span></div>
+                  </div>
                 </div>
-                <span class="muted">Original price · Paid directly to seller</span>
+
+                <div class="ps-scene" data-scene="1" aria-hidden="true">
+                  <div class="ps-panel">
+                    <div class="ps-panel-head">
+                      <span class="ps-kicker">One-use permission</span>
+                      <span class="ps-chip-mono text-mono">EIP-3009</span>
+                    </div>
+                    <div class="ps-price-row">
+                      <span class="ps-amount text-amount">2.00</span>
+                      <span class="ps-token"><img src="/assets/usd8.png" alt="" width="17" height="17"> tUSD8</span>
+                    </div>
+                    <div class="ps-sig-track">
+                      <span class="ps-sig-beam"></span>
+                      <svg class="icon ps-sig-check" aria-hidden="true"><use href="/assets/icons.svg#check"></use></svg>
+                      <span class="text-mono">0xf99b…bd536</span>
+                      <span class="ps-sig-state">Signed</span>
+                    </div>
+                  </div>
+                  <div class="ps-offers">
+                    <span class="ps-kicker">Wallet guardrails</span>
+                    <div class="ps-offer"><span>Valid window</span><span class="text-mono">60 min</span></div>
+                    <div class="ps-offer"><span>Revocable</span><span class="ps-accepted">Until matched</span></div>
+                  </div>
+                </div>
+
+                <div class="ps-scene" data-scene="2" aria-hidden="true">
+                  <div class="ps-panel ps-swap-panel">
+                    <div class="ps-panel-head">
+                      <span class="ps-kicker">Atomic swap</span>
+                      <span class="ps-chip-cobalt">Buyer offline</span>
+                    </div>
+                    <div class="ps-swap-diagram">
+                      <div class="ps-swap-node">
+                        <span class="ps-node-dot amber"></span>
+                        <div>
+                          <strong>Seller</strong>
+                          <span class="text-mono muted">0x96d4…2812</span>
+                        </div>
+                        <span class="ps-swap-delta amber text-mono">+2.00</span>
+                      </div>
+                      <div class="ps-swap-bridge">
+                        <span class="ps-bridge-rail rail-a"><span></span></span>
+                        <span class="ps-bridge-core">
+                          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#lock"></use></svg>
+                        </span>
+                        <span class="ps-bridge-rail rail-b"><span></span></span>
+                      </div>
+                      <div class="ps-swap-node">
+                        <span class="ps-node-dot cobalt"></span>
+                        <div>
+                          <strong>You</strong>
+                          <span class="text-mono muted">0x2682…ec39</span>
+                        </div>
+                        <span class="ps-swap-delta cobalt text-mono">Ticket #1</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="ps-offers">
+                    <span class="ps-kicker">Gas sponsorship</span>
+                    <div class="ps-offer"><span>Network fee</span><span class="muted">Queue operator</span></div>
+                    <div class="ps-offer"><span>Settlement</span><span class="ps-accepted">Same transaction</span></div>
+                  </div>
+                </div>
+
+                <div class="ps-scene is-active" data-scene="3">
+                  <div class="ps-price-box">
+                    <span class="ps-kicker">Seller payout</span>
+                    <div class="ps-price-row">
+                      <span class="ps-amount text-amount">2.00</span>
+                      <span class="ps-token"><img src="/assets/usd8.png" alt="" width="17" height="17"> tUSD8</span>
+                    </div>
+                    <span class="muted">Original price · Paid directly to seller</span>
+                  </div>
+                  <div class="ps-offers">
+                    <span class="ps-kicker">Block 4,420,007</span>
+                    <div class="ps-offer"><span>Gas paid by</span><span class="muted">Queue operator</span></div>
+                    <div class="ps-offer"><span>Ticket #1</span><span class="ps-accepted"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#check"></use></svg> Transferred</span></div>
+                  </div>
+                </div>
               </div>
-              <div class="ps-offers">
-                <span class="ps-kicker">Block 4,420,007</span>
-                <div class="ps-offer"><span>Gas paid by</span><span class="muted">Queue operator</span></div>
-                <div class="ps-offer"><span>Ticket #1</span><span class="ps-accepted"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#check"></use></svg> Transferred</span></div>
-              </div>
+
               <span class="ps-cta">Inspect standby receipt <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></span>
             </div>
           </a>
@@ -90,43 +217,241 @@
       </div>
     </section>
 
-    <section class="how-wrap container" id="how-it-works" aria-labelledby="how-heading">
-      <div class="how-chapter chapter-dark">
-        <h2 class="text-title" id="how-heading" tabindex="-1">How standby checkout works</h2>
-        <ol class="how-steps">
-          <li>
-            <span class="how-icon candy-cobalt"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg></span>
-            <h3>Join the waitlist</h3>
-            <p>Choose a sold-out category within your tUSD8 budget. Sign in with your wallet to take a place in the queue.</p>
+    <section class="how-section container" id="how-it-works" aria-labelledby="how-heading">
+      <div class="how-head">
+        <div>
+          <h2 class="text-title" id="how-heading" tabindex="-1">How standby checkout works</h2>
+          <p class="how-lead">Three deterministic steps from a sold-out category to a verified seat in your wallet.</p>
+        </div>
+        <span class="how-counter text-mono" aria-hidden="true"><strong data-how-index>01</strong> / 03</span>
+      </div>
+
+      <div class="how-split" data-active-step="0">
+        <ol class="how-rail">
+          <li class="how-rail-item is-active" data-step-item="0">
+            <button class="how-step-trigger" type="button" data-step="0" aria-pressed="true">
+              <span class="how-rail-track" aria-hidden="true"><span class="how-rail-fill"></span></span>
+              <span class="how-step-meta">
+                <span class="how-step-num text-mono">01</span>
+                <span class="how-step-badge"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg></span>
+                <span class="how-step-title">Join the waitlist</span>
+              </span>
+              <span class="how-step-copy">Choose a sold-out category within your tUSD8 budget. Sign in with your wallet to take a place in the queue.</span>
+            </button>
           </li>
-          <li>
-            <span class="how-icon candy-cobalt"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#coins"></use></svg></span>
-            <h3>Authorize one ticket</h3>
-            <p>Review the category, exact price and deadline. Sign the one-use payment permission in your wallet. You can revoke it before it is used.</p>
+          <li class="how-rail-item" data-step-item="1">
+            <button class="how-step-trigger" type="button" data-step="1" aria-pressed="false">
+              <span class="how-rail-track" aria-hidden="true"><span class="how-rail-fill"></span></span>
+              <span class="how-step-meta">
+                <span class="how-step-num text-mono">02</span>
+                <span class="how-step-badge"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#coins"></use></svg></span>
+                <span class="how-step-title">Authorize one ticket</span>
+              </span>
+              <span class="how-step-copy">Review the category, exact price and deadline. Sign the one-use payment permission in your wallet. You can revoke it before it is used.</span>
+            </button>
           </li>
-          <li>
-            <span class="how-icon candy-cobalt"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"></use></svg></span>
-            <h3>Get the ticket offline</h3>
-            <p>When a holder lists a seat and your turn arrives, the queue worker pays gas. The receipt shows the seller’s payout and your ticket. Enable notifications to get a purchase alert.</p>
+          <li class="how-rail-item" data-step-item="2">
+            <button class="how-step-trigger" type="button" data-step="2" aria-pressed="false">
+              <span class="how-rail-track" aria-hidden="true"><span class="how-rail-fill"></span></span>
+              <span class="how-step-meta">
+                <span class="how-step-num text-mono">03</span>
+                <span class="how-step-badge"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"></use></svg></span>
+                <span class="how-step-title">Get the ticket offline</span>
+              </span>
+              <span class="how-step-copy">When a holder lists a seat and your turn arrives, the queue worker pays gas. The receipt shows the seller’s payout and your ticket. Enable notifications to get a purchase alert.</span>
+            </button>
           </li>
         </ol>
+
+        <div class="how-stage" aria-hidden="true">
+          <div class="how-stage-chrome">
+            <span class="how-stage-dot"></span>
+            <span class="text-mono">Lantern Sessions · Standby engine</span>
+            <span class="how-stage-pill text-mono" data-how-stage-label>Queue FIFO</span>
+          </div>
+
+          <div class="how-stage-viewport">
+            <div class="how-panel is-active" data-stage-panel="0">
+              <div class="how-cat-card">
+                <div>
+                  <span class="how-mini-kicker text-mono">Category</span>
+                  <strong>General Admission</strong>
+                  <span class="how-mini-sub">200 of 200 seats claimed</span>
+                </div>
+                <div class="how-cat-right">
+                  <span class="how-price-tag text-mono">2.00 tUSD8</span>
+                  <span class="how-status-tag">Waitlist open</span>
+                </div>
+              </div>
+
+              <div class="how-queue-board">
+                <div class="how-board-row is-first">
+                  <span class="how-pos text-mono">#1</span>
+                  <span class="how-addr">Your wallet <span class="text-mono">0x2682…ec39</span></span>
+                  <span class="how-pill-live">Next match</span>
+                </div>
+                <div class="how-board-row">
+                  <span class="how-pos text-mono">#2</span>
+                  <span class="how-addr text-mono">0x71f0…9a14</span>
+                  <span class="how-pill-dim">Queued</span>
+                </div>
+                <div class="how-board-row">
+                  <span class="how-pos text-mono">#3</span>
+                  <span class="how-addr text-mono">0x94c1…4e08</span>
+                  <span class="how-pill-dim">Queued</span>
+                </div>
+              </div>
+
+              <div class="how-stage-foot">
+                <span><svg class="icon"><use href="/assets/icons.svg#lock"></use></svg> Original face value locked</span>
+                <span class="text-mono">0% markup</span>
+              </div>
+            </div>
+
+            <div class="how-panel" data-stage-panel="1">
+              <div class="how-auth-slip">
+                <div class="how-slip-top">
+                  <div class="how-slip-head">
+                    <span class="how-mini-kicker text-mono">One-use payment permission</span>
+                    <span class="how-chip-outline text-mono">EIP-3009</span>
+                  </div>
+                  <div class="how-slip-amount">
+                    <strong class="text-amount">2.00</strong>
+                    <span class="how-token-pill"><img src="/assets/usd8.png" alt="" width="18" height="18"> tUSD8</span>
+                  </div>
+                  <dl class="how-slip-grid">
+                    <div><dt>Category</dt><dd>General</dd></div>
+                    <div><dt>Deadline</dt><dd class="text-mono">60 min</dd></div>
+                    <div><dt>Quantity</dt><dd>1 ticket</dd></div>
+                  </dl>
+                </div>
+
+                <div class="ticket-seam how-slip-seam"></div>
+
+                <div class="how-slip-bottom">
+                  <div class="how-sig-wave">
+                    <svg class="how-wave-svg" viewBox="0 0 260 36" fill="none">
+                      <path class="how-wave-base" d="M4 22 C 28 6, 44 30, 72 18 S 116 4, 144 20 S 194 32, 224 14 L 256 18"/>
+                      <path class="how-wave-pulse" pathLength="100" d="M4 22 C 28 6, 44 30, 72 18 S 116 4, 144 20 S 194 32, 224 14 L 256 18"/>
+                    </svg>
+                    <span class="how-signed-badge"><svg class="icon"><use href="/assets/icons.svg#check"></use></svg> Wallet signed</span>
+                  </div>
+                  <div class="how-stage-foot">
+                    <span>Revocable before fill</span>
+                    <span class="text-mono">No funds escrowed</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="how-panel" data-stage-panel="2">
+              <div class="how-settle-flow">
+                <div class="how-settle-nodes">
+                  <div class="how-node-card">
+                    <span class="how-mini-kicker text-mono">Seller</span>
+                    <strong>Lists Ticket #1</strong>
+                    <span class="how-node-gain amber text-mono">+2.00 tUSD8</span>
+                  </div>
+                  <div class="how-worker-hub">
+                    <span class="how-worker-ring"></span>
+                    <span class="how-worker-core"><svg class="icon"><use href="/assets/icons.svg#bolt"></use></svg></span>
+                    <span class="how-mini-kicker text-mono">Queue worker</span>
+                    <span class="how-mini-sub">Pays gas</span>
+                  </div>
+                  <div class="how-node-card is-highlight">
+                    <span class="how-mini-kicker text-mono">You · Offline</span>
+                    <strong>Receives seat</strong>
+                    <span class="how-node-gain emerald text-mono">Ticket #1</span>
+                  </div>
+                </div>
+
+                <div class="how-settle-tracks">
+                  <div class="how-beam-row">
+                    <span class="text-mono">2.00 tUSD8 → Seller</span>
+                    <span class="how-beam-track amber"><span></span></span>
+                  </div>
+                  <div class="how-beam-row">
+                    <span class="text-mono">Ticket #1 → Buyer</span>
+                    <span class="how-beam-track cobalt"><span></span></span>
+                  </div>
+                </div>
+
+                <div class="how-alert-toast">
+                  <span class="how-toast-icon"><svg class="icon"><use href="/assets/icons.svg#bell"></use></svg></span>
+                  <div>
+                    <strong>Ticket #1 is yours</strong>
+                    <span>Settled in Block 4,420,007 · Receipt verified</span>
+                  </div>
+                  <span class="how-toast-time text-mono">Now</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
+    </section>
+
+    <section class="proof-section container" id="demo" aria-labelledby="demo-heading">
+      <h2 class="text-title" id="demo-heading" tabindex="-1">When a manual offer expires.</h2>
+      <p class="proof-summary">The original buyer (<span class="text-mono" data-proof="seller">0x96d4…2812</span>) paid <span data-proof="primary-price">2.00 tUSD8</span> and received <span data-proof="resale-price">2.00 tUSD8</span> back as the seller. The next buyer (<span class="text-mono" data-proof="buyer">0x2682…ec39</span>) received ticket #1 and checked in once on QDay Aevum Testnet.</p>
+
+      <ol class="proof-grid">
+        <li>
+          <a class="proof-card proof-purchase" href="/app?demo=primary#receipts">
+            <span class="proof-card-top">Original purchase <span class="proof-icon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg></span></span>
+            <span class="proof-card-body">
+              <strong class="proof-value text-amount" data-proof="primary-price">2.00 tUSD8</strong>
+              <span class="proof-caption">The original buyer paid the event treasury.</span>
+            </span>
+            <span class="proof-card-link">Purchase block <span class="text-mono" data-proof="primary-block">4,313,874</span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></span>
+          </a>
+        </li>
+        <li>
+          <a class="proof-card proof-resale" href="/app?demo=resale#receipts">
+            <span class="proof-card-top">Resale to the next buyer <span class="proof-icon"><img src="/assets/usd8.png" alt="" width="22" height="22" loading="lazy"></span></span>
+            <span class="proof-card-body">
+              <strong class="proof-value text-amount" data-proof="resale-price">2.00 tUSD8</strong>
+              <span class="proof-caption">Offer #2 paid the seller and moved ticket #1 to the next buyer.</span>
+            </span>
+            <span class="proof-card-link">Resale block <span class="text-mono" data-proof="resale-block">4,313,921</span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></span>
+          </a>
+        </li>
+        <li>
+          <a class="proof-card proof-check-in" href="/app?demo=check-in#receipts">
+            <span class="proof-card-top">Gate check-in <span class="proof-icon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"></use></svg></span></span>
+            <span class="proof-card-body">
+              <strong class="proof-value">One admission</strong>
+              <span class="proof-caption">The gate verified the new holder’s signature.</span>
+            </span>
+            <span class="proof-card-link">Check-in block <span class="text-mono" data-proof="check-in-block">4,314,017</span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></span>
+          </a>
+        </li>
+      </ol>
+
+      <p class="proof-note muted">Offer #1 expired without a charge.</p>
+      <ul class="proof-links">
+        <li><a class="text-link" href="/app?demo=first-offer#receipts">Offer #1 reservation <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a></li>
+        <li><a class="text-link" href="/app?demo=second-offer#receipts">Offer #2 reservation <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a></li>
+        <li><a class="text-link" href="/app?demo=ticket#gate">Inspect ticket #1 <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a></li>
+      </ul>
     </section>
 
     <section class="agent-search container" id="agent-search" aria-labelledby="agent-search-heading">
       <header class="agent-search-header">
         <p class="text-label">Model Context Protocol</p>
-        <h2 class="text-title" id="agent-search-heading" tabindex="-1">Ask your agent to find a ticket within your budget.</h2>
+        <h2 class="agent-title" id="agent-search-heading" tabindex="-1">Ask your agent to find a ticket within your budget.</h2>
       </header>
 
-      <p>Try “Find one General ticket for Lantern Sessions for up to 2 tUSD8, valid for the next hour.” Your agent checks the contract price and prepares the request. You review the exact amount and deadline in your wallet.</p>
+      <p class="agent-prompt-sample">“Find one General ticket for Lantern Sessions for up to 2 tUSD8, valid for the next hour.”</p>
+      <p class="agent-subcopy">Your agent checks the contract price and prepares the request. You review the exact amount and deadline in your wallet.</p>
 
       <div class="agent-diagram">
         <svg class="agent-connections" aria-hidden="true">
           <defs>
             <linearGradient id="agent-signal-gradient" gradientUnits="userSpaceOnUse" x2="100%" y2="0%">
-              <stop stop-color="var(--primary)"></stop>
-              <stop offset="1" stop-color="#759dff"></stop>
+              <stop offset="0%" stop-color="#436eff" stop-opacity=".75"></stop>
+              <stop offset="50%" stop-color="#7fa4ff"></stop>
+              <stop offset="100%" stop-color="#cfe0ff"></stop>
             </linearGradient>
           </defs>
         </svg>
@@ -186,51 +511,6 @@
         <p class="agent-connect-note" id="agent-connect-note" role="status">Add it to a client that supports Streamable HTTP MCP.</p>
         <input class="agent-url" type="text" aria-label="MCP server URL" readonly hidden>
       </div>
-    </section>
-
-    <section class="proof-section container" id="demo" aria-labelledby="demo-heading">
-      <h2 class="text-title" id="demo-heading" tabindex="-1">When a manual offer expires.</h2>
-      <p class="proof-summary">The original buyer (<span class="text-mono" data-proof="seller">0x96d4…2812</span>) paid <span data-proof="primary-price">2.00 tUSD8</span> and received <span data-proof="resale-price">2.00 tUSD8</span> back as the seller. The next buyer (<span class="text-mono" data-proof="buyer">0x2682…ec39</span>) received ticket #1 and checked in once on QDay Aevum Testnet.</p>
-
-      <ol class="proof-grid">
-        <li>
-          <a class="proof-card proof-purchase candy-amber" href="/app?demo=primary#receipts">
-            <span class="proof-card-top">Original purchase <span class="proof-icon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg></span></span>
-            <span class="proof-card-body">
-              <strong class="proof-value text-amount" data-proof="primary-price">2.00 tUSD8</strong>
-              <span class="proof-caption">The original buyer paid the event treasury.</span>
-            </span>
-            <span class="proof-card-link">Purchase block <span class="text-mono" data-proof="primary-block">4,313,874</span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></span>
-          </a>
-        </li>
-        <li>
-          <a class="proof-card candy-cobalt" href="/app?demo=resale#receipts">
-            <span class="proof-card-top">Resale to the next buyer <span class="proof-icon"><img src="/assets/usd8.png" alt="" width="22" height="22" loading="lazy"></span></span>
-            <span class="proof-card-body">
-              <strong class="proof-value text-amount" data-proof="resale-price">2.00 tUSD8</strong>
-              <span class="proof-caption">Offer #2 paid the seller and moved ticket #1 to the next buyer.</span>
-            </span>
-            <span class="proof-card-link">Resale block <span class="text-mono" data-proof="resale-block">4,313,921</span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></span>
-          </a>
-        </li>
-        <li>
-          <a class="proof-card proof-check-in" href="/app?demo=check-in#receipts">
-            <span class="proof-card-top">Gate check-in <span class="proof-icon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"></use></svg></span></span>
-            <span class="proof-card-body">
-              <strong class="proof-value">One admission</strong>
-              <span class="proof-caption">The gate verified the new holder’s signature.</span>
-            </span>
-            <span class="proof-card-link">Check-in block <span class="text-mono" data-proof="check-in-block">4,314,017</span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></span>
-          </a>
-        </li>
-      </ol>
-
-      <p class="proof-note muted">Offer #1 expired without a charge.</p>
-      <ul class="proof-links">
-        <li><a class="text-link" href="/app?demo=first-offer#receipts">Offer #1 reservation <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a></li>
-        <li><a class="text-link" href="/app?demo=second-offer#receipts">Offer #2 reservation <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a></li>
-        <li><a class="text-link" href="/app?demo=ticket#gate">Inspect ticket #1 <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a></li>
-      </ul>
     </section>
 
     <section class="next-section container" aria-labelledby="next-heading">
@@ -303,14 +583,60 @@
 
     <section class="demo-banner chapter-dark container" aria-labelledby="standby-demo-heading">
       <div class="demo-banner-art" aria-hidden="true">
-        <svg class="icon demo-banner-watermark"><use href="/assets/icons.svg#ticket"></use></svg>
-        <span></span><span></span><span></span><span></span><span></span><span></span>
+        <div class="demo-banner-aura"></div>
+
+        <svg class="demo-banner-ticket" viewBox="0 0 360 220" fill="none">
+          <defs>
+            <linearGradient id="banner-ticket-beam" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#3b62f6" stop-opacity="0"></stop>
+              <stop offset="50%" stop-color="#7fa4ff" stop-opacity=".95"></stop>
+              <stop offset="100%" stop-color="#fffaf5" stop-opacity="1"></stop>
+            </linearGradient>
+            <linearGradient id="banner-ticket-fill" x1="15%" y1="0%" x2="85%" y2="100%">
+              <stop offset="0%" stop-color="#486dff" stop-opacity=".14"></stop>
+              <stop offset="100%" stop-color="#15214c" stop-opacity=".03"></stop>
+            </linearGradient>
+          </defs>
+          <path class="ticket-surface" d="M36 24 H324 A18 18 0 0 1 342 42 V80 A30 30 0 0 0 342 140 V178 A18 18 0 0 1 324 196 H36 A18 18 0 0 1 18 178 V140 A30 30 0 0 0 18 80 V42 A18 18 0 0 1 36 24 Z"/>
+          <path class="ticket-outline" d="M36 24 H324 A18 18 0 0 1 342 42 V80 A30 30 0 0 0 342 140 V178 A18 18 0 0 1 324 196 H36 A18 18 0 0 1 18 178 V140 A30 30 0 0 0 18 80 V42 A18 18 0 0 1 36 24 Z"/>
+          <path class="ticket-beam" pathLength="100" d="M36 24 H324 A18 18 0 0 1 342 42 V80 A30 30 0 0 0 342 140 V178 A18 18 0 0 1 324 196 H36 A18 18 0 0 1 18 178 V140 A30 30 0 0 0 18 80 V42 A18 18 0 0 1 36 24 Z"/>
+          <path class="ticket-perf" d="M236 32 V188"/>
+          <path class="ticket-perf-glow" pathLength="100" d="M236 32 V188"/>
+          <rect class="ticket-stub-line" x="58" y="62" width="128" height="10" rx="5"/>
+          <rect class="ticket-stub-line" x="58" y="88" width="84" height="7" rx="3.5"/>
+          <rect class="ticket-stub-line" x="266" y="64" width="38" height="7" rx="3.5"/>
+          <rect class="ticket-stub-line" x="266" y="82" width="26" height="7" rx="3.5"/>
+        </svg>
+
+        <div class="demo-banner-stars">
+          <span class="star-streak"></span>
+          <span class="star-streak"></span>
+          <span class="star-streak"></span>
+          <span class="star-streak"></span>
+          <span class="star-streak"></span>
+          <span class="star-streak"></span>
+          <span class="star-streak"></span>
+          <span class="star-streak"></span>
+          <i class="star-twinkle"></i>
+          <i class="star-twinkle"></i>
+          <i class="star-twinkle"></i>
+          <i class="star-twinkle"></i>
+          <i class="star-twinkle"></i>
+          <i class="star-twinkle"></i>
+          <i class="star-twinkle"></i>
+          <i class="star-twinkle"></i>
+          <i class="star-twinkle"></i>
+          <i class="star-twinkle"></i>
+          <i class="star-twinkle"></i>
+          <i class="star-twinkle"></i>
+        </div>
       </div>
+
       <div class="demo-banner-content">
         <div class="demo-banner-icons" aria-hidden="true">
           <span class="demo-banner-badge"><svg class="icon"><use href="/assets/icons.svg#ticket"></use></svg></span>
           <span class="demo-banner-badge"><img src="/assets/usd8.png" alt="" width="24" height="24" loading="lazy"></span>
-          <svg class="icon"><use href="/assets/icons.svg#arrow-right"></use></svg>
+          <svg class="icon demo-banner-arrow"><use href="/assets/icons.svg#arrow-right"></use></svg>
           <span class="demo-banner-badge"><svg class="icon"><use href="/assets/icons.svg#shield"></use></svg></span>
         </div>
         <h2 id="standby-demo-heading">See a sold-out ticket change hands.</h2>
@@ -320,24 +646,65 @@
     </section>
   </main>
 
-  <footer class="landing-footer container">
-    <div class="footer-brand-col">
-      <a class="brand" href="/"><img class="brand-icon" src="/assets/seatrelist.svg?v=2" alt="" width="30" height="30"> SeatRelist</a>
-      <a class="footer-challenge" href="https://qday.io/builder-challenge">Built for Aevum Builder Challenge #1</a>
+  <footer class="landing-footer">
+    <div class="footer-sky container">
+      <div class="footer-brand-col">
+        <a class="brand" href="/"><img class="brand-icon" src="/assets/seatrelist.svg?v=2" alt="" width="30" height="30"> SeatRelist</a>
+        <p class="footer-tagline">Fair ticketing and automatic face-value resale on QDay Aevum.</p>
+        <a class="footer-challenge" href="https://qday.io/builder-challenge">Built for Aevum Builder Challenge #1</a>
+      </div>
+
+      <nav class="footer-col" aria-label="Product">
+        <h2 class="text-label">Product</h2>
+        <a href="/app#discover">Browse testnet events</a>
+        <a href="/app?demo=resale#receipts">View a completed resale</a>
+        <a href="/app?demo=ticket#gate">Inspect ticket #1</a>
+        <a href="/docs">Protocol docs</a>
+      </nav>
+
+      <nav class="footer-col" aria-label="Technical details">
+        <h2 class="text-label">Technical details</h2>
+        <a href="https://explorer-test.qday.info/address/0x8f21B4E677Ed0d48d086750117e21930964bca04?tab=contract">Verified event contract</a>
+        <a href="https://qday.io/build">QDay Aevum Testnet · Chain 44005</a>
+        <a href="https://explorer-test.qday.info/token/0x456569838f1d43009A91ebA4263147Afd7233483">tUSD8 test token</a>
+        <div class="footer-wallets"><a href="https://metamask.io/">MetaMask</a><a href="https://rabby.io/">Rabby</a></div>
+      </nav>
+
+      <div class="footer-contract-col">
+        <span class="footer-chain-pill">
+          <span class="status-dot green" aria-hidden="true"></span>
+          <span class="text-mono">Aevum · 44005</span>
+        </span>
+        <button class="footer-address-copy" type="button" data-copy-address="0x8f21B4E677Ed0d48d086750117e21930964bca04" aria-label="Copy verified event contract address">
+          <span class="text-mono" data-copy-label>0x8f21…ca04</span>
+          <svg class="icon footer-copy-icon" aria-hidden="true"><use href="/assets/icons.svg#copy"></use></svg>
+          <svg class="icon footer-check-icon" aria-hidden="true"><use href="/assets/icons.svg#check"></use></svg>
+        </button>
+        <p class="footer-copy-status" role="status" aria-live="polite"></p>
+      </div>
     </div>
-    <nav class="footer-col" aria-label="Product">
-      <h2 class="text-label">Product</h2>
-      <a href="/app#discover">Browse testnet events</a>
-      <a href="/app?demo=resale#receipts">View a completed resale</a>
-      <a href="/app?demo=ticket#gate">Inspect ticket #1</a>
-    </nav>
-    <nav class="footer-col" aria-label="Technical details">
-      <h2 class="text-label">Technical details</h2>
-      <a href="https://explorer-test.qday.info/address/0x8f21B4E677Ed0d48d086750117e21930964bca04?tab=contract">Verified event contract</a>
-      <a href="https://qday.io/build">QDay Aevum Testnet · Chain 44005</a>
-      <a href="https://explorer-test.qday.info/token/0x456569838f1d43009A91ebA4263147Afd7233483">tUSD8 test token</a>
-      <div class="footer-wallets"><a href="https://metamask.io/">MetaMask</a><a href="https://rabby.io/">Rabby</a></div>
-    </nav>
+
+    <div class="footer-scene">
+      <div class="footer-scene-media" aria-hidden="true">
+        <img class="footer-scene-art" src="/assets/footer-venue.webp" alt="" width="1920" height="1080" loading="lazy" decoding="async">
+        <div class="footer-pavilion-glow"></div>
+        <div class="footer-fireflies">
+          <span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span>
+          <span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+
+      <div class="footer-colophon">
+        <p class="container">
+          Built for <a href="https://qday.io/builder-challenge">Aevum Builder Challenge #1</a> on QDay Aevum Testnet (Chain 44005).
+          Face-value resale and gas-sponsored standby checkout enforced on-chain ·
+          <a href="/docs">Documentation</a> ·
+          <a href="/app?demo=standby#receipts">Live receipt</a>
+        </p>
+      </div>
+    </div>
   </footer>
 </body>
 </html>

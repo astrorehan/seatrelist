@@ -82,6 +82,7 @@ const staticFiles = new Map<string, [string, string]>([
   ["/assets/icons.svg", ["assets/icons.svg", svg]],
   ["/assets/grain.svg", ["assets/grain.svg", svg]],
   ["/assets/hero-sky.webp", ["assets/hero-sky.webp", "image/webp"]],
+  ["/assets/footer-venue.webp", ["assets/footer-venue.webp", "image/webp"]],
   ["/assets/agent-field.webp", ["assets/agent-field.webp", "image/webp"]],
   ["/assets/agent-icons.svg", ["assets/agent-icons.svg", svg]],
   ["/assets/hermes-agent.png", ["assets/hermes-agent.png", "image/png"]],
