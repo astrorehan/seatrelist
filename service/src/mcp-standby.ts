@@ -92,7 +92,7 @@ export function registerStandbyTools(server: McpServer, origin: URL, services: S
 
   server.registerTool("join_waitlist", {
     title: "Join a testnet ticket waitlist",
-    description: "Use the signed-in wallet to join one category for free. Joining grants no payment permission. With an anonymous client, return a wallet sign-in link.",
+    description: "Use the signed-in wallet to join one category for free and get a signed queue receipt. Joining grants no payment permission. With an anonymous client, return a wallet sign-in link.",
     inputSchema: selection.extend({ afterEntryId: z.int().positive().optional().describe("Previous terminal entry ID, only when the user asks to rejoin") }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   }, input => toolResult(async () => {

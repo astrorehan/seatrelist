@@ -5,6 +5,7 @@ import {
   BaseError, ContractFunctionRevertedError, TransactionReceiptNotFoundError,
   encodeFunctionData, erc20Abi, formatEther, isHash, isHex, verifyTypedData, zeroAddress, type Address,
 } from "viem";
+import { generatePrivateKey } from "viem/accounts";
 import { Auth } from "./auth.js";
 import { renderAppPage, renderDocsPage } from "./product-header.js";
 import { serveMcp } from "./mcp.js";
@@ -13,6 +14,7 @@ import { seatRelistAbi } from "./generated/seatRelist.js";
 import { eventRoles, gatesFor, importRows, ticketImportRows, verifiedEvent } from "./organizer.js";
 import { Projection, type QueueStatus } from "./projection.js";
 import { pushSubscription, type Push } from "./push.js";
+import { enrollmentReceipt, queueAuditSigner } from "./queue-audit.js";
 import { tokenAuthorization, type Relay } from "./relay.js";
 import { buildReport, inspectReceipt, reportCsv } from "./report.js";
 import type { Store } from "./store.js";
@@ -316,6 +318,7 @@ interface Services {
 }
 
 export function api(client: ChainClient, store: Store, deployments: Deployment[], origin: URL, services: Services = {}) {
+  const auditSigner = queueAuditSigner(store.queueAuditKey(generatePrivateKey));
   const primaryAuth = new Auth(origin, deployments[0].chainId, store);
   const legacyOrigin = services.legacyOrigin;
   const legacy = legacyOrigin && { origin: legacyOrigin, auth: new Auth(legacyOrigin, deployments[0].chainId, store) };
@@ -365,6 +368,14 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
     return false;
   }
 
+  async function withQueueReceipt(event: Deployment, tierId: string, status: QueueStatus): Promise<QueueStatus> {
+    const cursor = status.entryId === null ? undefined : store.cursor(event.address);
+    if (cursor) store.startQueueAudit(event.address, cursor.block);
+    const enrollment = status.entryId === null ? undefined : store.auditEnrollment(event.address, tierId, status.entryId);
+    const scope = { chainId: event.chainId, event: event.address, tierId };
+    return { ...status, receipt: enrollment ? await auditSigner.receipt(enrollmentReceipt(scope, enrollment)) : null };
+  }
+
   async function joinWaitlist(event: Deployment, tierId: bigint, buyer: Address, afterEntryId?: unknown,
     state?: Awaited<ReturnType<typeof eventState>>) {
     state ??= await eventState(client, event);
@@ -381,11 +392,14 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       if (services.worker?.availability(event, operator) !== "ready") {
         throw new HttpError(503, "Automatic offers are paused for this event. Try again later.");
       }
-      const freshEntry = new Projection(store, event).status(tier, buyer);
-      if (freshEntry.entryId !== previous.entryId || freshEntry.state !== previous.state) return freshEntry;
-      store.enqueue(event.address, tier, buyer, latest.cursor.block, previous.entryId ?? undefined);
+      const fresh = new Projection(store, event);
+      const freshEntry = fresh.status(tier, buyer);
+      if (freshEntry.entryId !== previous.entryId || freshEntry.state !== previous.state) return withQueueReceipt(event, tier, freshEntry);
+      if (!fresh.cursor) throw new HttpError(503, "Waitlist is catching up to the chain");
+      store.startQueueAudit(event.address, fresh.cursor.block);
+      store.enqueue(event.address, tier, buyer, fresh.cursor.block, previous.entryId ?? undefined);
     }
-    return new Projection(store, event).status(tier, buyer);
+    return withQueueReceipt(event, tier, new Projection(store, event).status(tier, buyer));
   }
 
   async function prepareStandby(event: Deployment, tierId: bigint, buyer: Address, entryId: unknown, validBefore: bigint, existingRef?: `0x${string}`) {
@@ -435,7 +449,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
     }
     const state = await eventState(client, event);
     const status = new Projection(store, event).status(String(tierId), buyer, state.cancelled || state.time >= state.resaleClose);
-    return queueResponse(client, store, event, tierId, buyer, status, state);
+    return queueResponse(client, store, event, tierId, buyer, await withQueueReceipt(event, String(tierId), status), state);
   }
 
   return createServer(async (request, response) => {
@@ -662,6 +676,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
             const cursor = store.cursor(event.address);
             if (!cursor) throw new HttpError(503, "Waitlist is catching up to the chain");
             enrol = { tier: String(getTier(event, input.tierId)), block: cursor.block };
+            store.startQueueAudit(event.address, cursor.block);
           }
           return send(response, validated(() => store.importWallets(event.address, rows, enrol)));
         }
@@ -747,14 +762,26 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       if (extra.join("/") === "queue/me/standby") {
         return send(response, await standbyRequest(request, event, tierId, walletSession(request)));
       }
+      if (request.method === "GET" && extra.join("/") === "queue/audit") {
+        const after = Number(getUint(url.searchParams.get("after") ?? "0"));
+        const limit = Number(getUint(url.searchParams.get("limit") ?? "50"));
+        if (!Number.isSafeInteger(after) || limit < 1 || limit > 100) throw new HttpError(400, "Invalid audit page");
+        const tier = String(tierId);
+        const page = store.auditPage(event.address, tier, after, limit);
+        if (!page) throw new HttpError(503, "Waitlist audit is catching up to the chain");
+        const { deployBlock, deployTx, chainId } = event;
+        const checkpoint = await auditSigner.checkpoint({ ...page.head, chainId, deployBlock, deployTx, event: event.address, tierId: tier });
+        return send(response, { checkpoint, records: page.records, nextAfter: page.nextAfter });
+      }
       if (extra.join("/") !== "queue/me") throw new HttpError(404, "Unknown route");
       const buyer = walletSession(request);
-      const view = new Projection(store, event);
       const tier = tierId.toString();
       const state = request.method === "PUT" || url.searchParams.has("fresh") ? await eventState(client, event) : await lifecycle(event);
       const closed = state.cancelled || state.time >= state.resaleClose;
+      const view = new Projection(store, event);
       const status = view.status(tier, buyer, closed);
-      if (request.method === "GET") return send(response, await queueResponse(client, store, event, tierId, buyer, status, state));
+      if (request.method === "GET") return send(response, await queueResponse(client, store, event, tierId, buyer,
+        await withQueueReceipt(event, tier, status), state));
       if (request.method === "PUT") {
         const { afterEntryId } = await readBody(request);
         const joined = await joinWaitlist(event, tierId, buyer, afterEntryId, state);
@@ -767,7 +794,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         }
       } else throw new HttpError(405, "Method not allowed");
       return send(response, await queueResponse(client, store, event, tierId, buyer,
-        new Projection(store, event).status(tier, buyer, closed), state));
+        await withQueueReceipt(event, tier, new Projection(store, event).status(tier, buyer, closed)), state));
     } catch (error) {
       if (error instanceof HttpError) return send(response, { error: error.message }, error.status);
       if (error instanceof BaseError) {

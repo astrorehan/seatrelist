@@ -1,17 +1,20 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, rmdir } from "node:fs/promises";
+import { mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
 import { createTestClient, decodeFunctionData, encodeFunctionData, hashMessage, http, parseTransaction, type Abi, type Hex } from "viem";
-import { mnemonicToAccount } from "viem/accounts";
+import { generatePrivateKey, mnemonicToAccount } from "viem/accounts";
 import { address, contract, publicClient } from "../src/chain.js";
 import { seatRelistAbi } from "../src/generated/seatRelist.js";
 import { Projection } from "../src/projection.js";
+import { auditRecordHash, emptyAuditHead, enrollmentReceipt, queueAuditSigner } from "../src/queue-audit.js";
+import { verifyQueueAudit } from "../src/queue-verify.js";
 import { tokenAuthorization } from "../src/relay.js";
 import { buildReport, reportCsv } from "../src/report.js";
 import { api } from "../src/api.js";
@@ -22,7 +25,7 @@ import { waitUntil } from "../src/demo.js";
 import { approveUSD8, checkIn, deployEvent, signCheckIn, write } from "../src/transactions.js";
 import { Worker } from "../src/worker.js";
 
-test("Anvil recovers ambiguous and expired reservations, resells once and reconciles payments", { timeout: 55_000 }, async () => {
+test("Anvil recovers ambiguous and expired reservations, resells once and reconciles payments", { timeout: 55_000 }, async (t) => {
   const socket = createServer();
   socket.listen(0, "127.0.0.1");
   await once(socket, "listening");
@@ -179,6 +182,46 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     assert.equal(report.evidence.flatMap((entry) => entry.offers).length, 2);
     assert.equal(report.evidence.flatMap((entry) => entry.checkIns).length, 1);
 
+    await t.test("the independent verifier rejects hash tampering and a newly signed false skip", async () => {
+      assert.ok(store);
+      const page = store.auditPage(deployment.address, "1", 0, 100)!;
+      const signer = queueAuditSigner(store.queueAuditKey(generatePrivateKey));
+      const scope = { chainId: deployment.chainId, event: deployment.address, tierId: "1" };
+      const checkpointFields = { ...page.head, ...scope, deployBlock: deployment.deployBlock, deployTx: deployment.deployTx };
+      const checkpoint = await signer.checkpoint(checkpointFields);
+      const firstEntry = next.entry("1", first.address)!;
+      const receipt = await signer.receipt(enrollmentReceipt(scope, store.auditEnrollment(deployment.address, "1", firstEntry.id)!));
+      const expected = { ...scope, signer: receipt.signer, confirmations: 1, receipts: [receipt] };
+      const verified = await verifyQueueAudit(client, checkpoint, page.records, expected);
+      assert.ok(verified.ok, JSON.stringify(verified));
+      assert.equal(verified.auditedAllocations, 2);
+      assert.equal(verified.receipts, 1);
+
+      const altered = structuredClone(page.records);
+      for (const { data } of altered) {
+        if (data.kind === "decision" && data.skipped.length) data.skipped.length = 0;
+      }
+      const invalidHash = await verifyQueueAudit(client, checkpoint, altered, expected);
+      assert.ok(!invalidHash.ok && /Invalid hash/.test(invalidHash.reason), JSON.stringify(invalidHash));
+      let head = emptyAuditHead;
+      for (const record of altered) {
+        record.previousHash = head.hash;
+        record.hash = auditRecordHash(scope.event, scope.tierId, record);
+        head = record;
+      }
+      const resigned = await signer.checkpoint({ ...checkpointFields, index: head.index, hash: head.hash });
+      const invalidSkip = await verifyQueueAudit(client, resigned, altered, expected);
+      assert.ok(!invalidSkip.ok && /FIFO or skip evidence/.test(invalidSkip.reason), JSON.stringify(invalidSkip));
+      const inconsistent = await verifyQueueAudit(client, resigned, altered, { ...expected, checkpoints: [checkpoint] });
+      assert.ok(!inconsistent.ok && /Saved checkpoint/.test(inconsistent.reason), JSON.stringify(inconsistent));
+
+      const truncated = page.records.slice(0, -1);
+      const last = truncated.at(-1)!;
+      const missingAllocation = await signer.checkpoint({ ...checkpointFields, index: last.index, hash: last.hash });
+      const missing = await verifyQueueAudit(client, missingAllocation, truncated, expected);
+      assert.ok(!missing.ok && /reservation is missing/.test(missing.reason), JSON.stringify(missing));
+    });
+
     const { deployment: recovery } = await deployEvent(client, admin, {
       name: "Operator recovery", token, treasury: admin.address, operator: operator.address, gates: [],
       categories: [{ name: "General", price: "2", capacity: 1 }],
@@ -234,6 +277,7 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     store.close();
     store = new Store(dbPath);
     const restarted = new Worker(client, store, [recovery], recoveryOptions, operator);
+    const beforeStandby = await control.snapshot();
     assert.equal(await restarted.tick(), "rebroadcast");
     await waitUntil(async () => (await restarted.tick()) === "success" ? true : undefined, "standby receipt", 8_000);
     const purchase = new Projection(store, recovery).status("1", buyer.address).purchase;
@@ -244,6 +288,69 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     assert.equal(standbyReport.payments[1].standbyOrder, orderRef);
     assert.equal(standbyReport.payments[1].to, seller.address);
     assert.equal(standbyReport.payments[1].sponsored, true);
+
+    await t.test("the CLI verifies a re-mined standby fill and rejects a confirmed allocation outside the journal", async () => {
+      assert.ok(store);
+      const original = store.auditPage(recovery.address, "1", 0, 100)!;
+      const oldBlock = original.head.asOf;
+      await control.revert({ id: beforeStandby });
+      await control.setNextBlockTimestamp({ timestamp: BigInt(oldBlock.time) + 1n });
+      await control.mine({ blocks: 1 });
+      await waitUntil(async () => (await restarted.tick()) === "success" ? true : undefined, "re-mined standby receipt", 8_000);
+      const current = store.auditPage(recovery.address, "1", 0, 100)!;
+      assert.deepEqual(current.records.slice(0, original.records.length), original.records);
+      assert.deepEqual(current.records.slice(original.records.length).map(({ data }) => data.kind), ["rewind", "allocation"]);
+      const newAllocation = current.records.at(-1)?.data;
+      const oldAllocation = original.records.at(-1)?.data;
+      assert.equal(oldAllocation?.kind, "allocation");
+      assert.equal(newAllocation?.kind, "allocation");
+      assert.equal(newAllocation.transactionHash, oldAllocation.transactionHash);
+      assert.notEqual(newAllocation.blockHash, oldAllocation.blockHash);
+      assert.equal(newAllocation.decisionIndex, oldAllocation.decisionIndex);
+
+      const origin = new URL("http://127.0.0.1");
+      const server = api(client, store, [recovery], origin, { confirmations: 1 });
+      await once(server.listen(0, "127.0.0.1"), "listening");
+      try {
+        const endpoint = server.address();
+        assert(endpoint && typeof endpoint !== "string");
+        origin.port = String(endpoint.port);
+        const signer = queueAuditSigner(store.queueAuditKey(generatePrivateKey));
+        const scope = { chainId: recovery.chainId, event: recovery.address, tierId: "1" };
+        const receipt = await signer.receipt(enrollmentReceipt(scope, store.auditEnrollment(recovery.address, "1", entry.id)!));
+        const receiptFile = join(path, "queue-receipt.json");
+        const checkpointFile = join(path, "queue-checkpoint.json");
+        const checkpoint = await signer.checkpoint({ ...original.head, ...scope, deployBlock: recovery.deployBlock, deployTx: recovery.deployTx });
+        await writeFile(receiptFile, JSON.stringify({ receipt }));
+        await writeFile(checkpointFile, JSON.stringify({ checkpoint }));
+        const runCli = () => promisify(execFile)(process.execPath,
+          ["dist/service/src/cli.js", "queue-verify", origin.origin, recovery.address, "1", receipt.signer, receiptFile, checkpointFile],
+          { env: { ...process.env, SEATRELIST_CHAIN_ID: "31337", SEATRELIST_CONFIRMATIONS: "1" }, windowsHide: true });
+        const { stdout } = await runCli();
+        const verified = JSON.parse(stdout);
+        assert.equal(verified.ok, true, stdout);
+        assert.equal(verified.auditedAllocations, 1);
+        assert.equal(verified.standbyFills, 1);
+        assert.equal(verified.checkpoints, 1);
+
+        await write(client, buyer, { to: recovery.address,
+          data: encodeFunctionData({ abi: seatRelistAbi, functionName: "listForResale", args: [1n] }) });
+        const now = (await client.getBlock()).timestamp;
+        await write(client, operator, { to: recovery.address, data: encodeFunctionData({ abi: seatRelistAbi,
+          functionName: "reserveOffer", args: [1n, 2n, 1n, first.address, now + 15n] }) });
+        await syncEvent(client, store, recovery, 1);
+        await assert.rejects(runCli(), (error: unknown) => {
+          assert.ok(error instanceof Error && "code" in error && "stdout" in error);
+          assert.equal(error.code, 1);
+          const result = JSON.parse(String(error.stdout));
+          assert.equal(result.ok, false);
+          assert.match(result.reason, /no journaled queue decision/);
+          return true;
+        });
+      } finally {
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+    });
   } finally {
     store?.close();
     if (oldRpc === undefined) delete process.env.SEATRELIST_RPC; else process.env.SEATRELIST_RPC = oldRpc;
@@ -252,7 +359,7 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
       anvil.kill();
       await closed;
     }
-    for (const name of ["queue.sqlite", "queue.sqlite-wal", "queue.sqlite-shm"]) {
+    for (const name of ["queue.sqlite", "queue.sqlite-wal", "queue.sqlite-shm", "queue-receipt.json", "queue-checkpoint.json"]) {
       await rm(join(path, name), { force: true });
     }
     await rmdir(path);

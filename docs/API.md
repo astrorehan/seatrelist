@@ -76,6 +76,54 @@ Connect a Streamable HTTP MCP client to `/mcp` on the same origin as the ticket 
 
 Event names and descriptions are display data. The tools resolve the contract and category against the registered deployments running version 3 or later, verify the price on chain, and restrict Aevum payments to the official tUSD8 token. Arguments for arbitrary recipients, transaction calldata and signatures are outside these tools’ schemas. An expired request or a price one base unit above budget fails. The worker can settle only after a human signature and an eligible resale. [Standby terms and revocation](#standby-checkout)
 
+## Waitlist receipts and allocation audit
+
+`PUT` and `GET /events/{address}/tiers/{tierId}/queue/me` include `receipt` for the current entry. The authenticated MCP `join_waitlist` tool returns the same receipt. The field is `null` when there is no entry or historical enrollment migration is waiting for the first confirmed index. The same enrollment keeps its receipt after withdrawal, expiration, or purchase. An explicit rejoin gets a new receipt. Attendees enrolled through organizer import can retrieve theirs from queue status.
+
+Each receipt includes `chainId`, `event`, `tierId`, `wallet`, `entryId`, `sequence`, `joinedAfterBlock`, `legacy`, `enrollmentHash`, `signer`, and `signature`. `sequence` is the enrollment's position in the category journal. `joinedAfterBlock` is the confirmed index block when the entry joined. A `legacy: true` receipt covers a row already present at migration. Keep a copy of the receipt and obtain the audit signer's public address from a trusted source.
+
+The EIP-712 domain is `SeatRelist Queue Audit`, version `1`, with the chain ID and event as `verifyingContract`. The `QueueReceipt` message fields in order are `tierId` (`uint256`), `wallet` (`address`), `entryId` (`uint256`), `sequence` (`uint256`), `joinedAfterBlock` (`uint256`), `legacy` (`bool`), and `enrollmentHash` (`bytes32`). The JSON API encodes `tierId` as a decimal string.
+
+`GET /events/{address}/tiers/{tierId}/queue/audit` is public. Use `?after=0&limit=50` for the first page and pass `nextAfter` as `after` on the next request. The limit is 1–100. `nextAfter: null` means the page reached the current head. The endpoint returns a 503 while the initial confirmed index is unavailable.
+
+The response contains `checkpoint`, `records`, and `nextAfter`. The checkpoint includes `chainId`, `event`, `tierId`, `deployBlock`, `deployTx`, `legacyThroughBlock`, `asOf` (`block`, `time`, and `hash`), `index`, `hash`, `signer`, and `signature`. Each record contains `index`, `previousHash`, `hash`, and `data`. To read a consistent snapshot while new records arrive, remember the first checkpoint and stop at its `index`.
+
+| Record `data.kind` | Evidence |
+| --- | --- |
+| `enrolled` | Entry ID, wallet, joined-after block, legacy marker, and initial withdrawn and restricted flags. |
+| `withdrawn` | Entry ID whose queue enrollment was withdrawn. |
+| `admission` | Entry ID and its changed invitation restriction. |
+| `decision` | Transaction hash, selected entry ID, ticket ID, listing ID, decision basis (`block`, `time`, and `hash`), and every earlier entry ID with its skip reason. The journal can contain decisions whose transactions never confirm. |
+| `allocation` | Confirmed block, block hash, transaction hash, and reservation log index, plus ticket, listing, offer, buyer, and expiry fields. `standbyLogIndex` points to `StandbyFilled` in the same transaction when applicable. `decisionIndex` points to the selection and its skip list. |
+| `rewind` | `aboveBlock` retracts previous allocation records above that height. Keep those records in the transcript and apply any replacement allocations later in the journal. |
+
+Example `data` from a decision record with two earlier enrollments skipped (`basis.hash` and `transactionHash` abbreviated).
+
+```json
+{
+  "kind": "decision",
+  "transactionHash": "0x…",
+  "entryId": 13,
+  "ticketId": "8",
+  "listingId": "1",
+  "basis": { "block": 1640200, "time": 1796140800, "hash": "0x…" },
+  "skipped": [
+    { "entryId": 10, "reason": "listing_holder" },
+    { "entryId": 11, "reason": "expired" }
+  ]
+}
+```
+
+Other skip reasons are `active_offer`, `withdrawn`, `restricted`, `purchased`, and `superseded`. The record hash is the Keccak-256 of UTF-8 JSON encoding of the array `["SeatRelistQueueAudit/1", lowerCaseEventAddress, tierId, index, previousHash, data]`. Sort object keys lexicographically at every level, keep array order, and use compact JSON. The first record follows the all-zero hash. The EIP-712 `QueueAuditCheckpoint` message uses the same domain with one field, `checkpointHash` (`bytes32`), calculated as Keccak-256 of the compact, sorted checkpoint JSON with `signer` and `signature` omitted.
+
+Verify a category with the public API and a separately chosen RPC. Supply saved receipts to check inclusion and earlier checkpoints to check the journal's append-only history. The CLI also accepts the full API response that contains a receipt or checkpoint.
+
+```sh
+pnpm cli queue-verify <api-origin> <event-address> <tier-id> <audit-signer> [evidence.json ...]
+```
+
+The CLI uses `SEATRELIST_CHAIN_ID`, `SEATRELIST_RPC`, and `SEATRELIST_CONFIRMATIONS` (default `2`). It prints `ok: true` with the checked block and counts on success. A failure prints `ok: false` and a reason and exits with code 1. Confirmed allocations without a decision through `legacyThroughBlock` are reported in `legacyAllocations` with chain coverage only. Legacy records backfilled from SQLite may have `blockHash: null` and still carry the block, transaction hash, and log index. A later allocation without a decision fails verification. A decision whose chain basis was orphaned also fails if its transaction becomes canonical. [Audit trust model](ARCHITECTURE.md#waitlist-audit)
+
 ## Organizer endpoints
 
 These endpoints require a SIWE session. The organizer can manage the selected event. The treasury wallet can inspect its event and separately approve cancellation funding with `prepare`.

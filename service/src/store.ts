@@ -4,11 +4,14 @@ import { dirname } from "node:path";
 import type { StatementSync } from "node:sqlite";
 import type { Address, Hash, Hex } from "viem";
 import { json, parseDeployment, type Deployment, type EventDetails } from "./chain.js";
+import { QueueChain, type AuditEntry } from "./projection.js";
+import { auditRecordHash, confirmedAllocations, emptyAuditHead, type AuditData, type AuditRecord, type Enrollment } from "./queue-audit.js";
 
 export interface ChainEvent {
   block: number;
   index: number;
   tx: Hash;
+  blockHash?: Hash;
   name: string;
   args: Record<string, unknown>;
 }
@@ -62,6 +65,12 @@ export interface Job {
   createdAt?: number;
 }
 
+interface DecisionBasis {
+  basis: Checkpoint;
+  ticketId: string;
+  listingId: string;
+}
+
 export interface SqlConnection {
   exec(sql: string): void;
   prepare(sql: string): Pick<StatementSync, "get" | "all" | "run">;
@@ -102,6 +111,8 @@ export class Store {
         PRIMARY KEY (event, tx, log_index)
       );
       CREATE INDEX IF NOT EXISTS chain_events_order ON chain_events(event, block, log_index);
+      CREATE INDEX IF NOT EXISTS chain_events_issuance ON chain_events(event, CAST(json_extract(args, '$.ticketId') AS TEXT))
+        WHERE name IN ('PrimaryPurchased', 'TicketImported');
       CREATE TABLE IF NOT EXISTS queue_entries (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         event TEXT NOT NULL,
@@ -112,6 +123,22 @@ export class Store {
         current INTEGER NOT NULL DEFAULT 1
       );
       CREATE UNIQUE INDEX IF NOT EXISTS queue_one_current ON queue_entries(event, tier, buyer) WHERE current = 1;
+      CREATE INDEX IF NOT EXISTS queue_entries_order ON queue_entries(event, id);
+      CREATE TABLE IF NOT EXISTS queue_audit_key (id INTEGER PRIMARY KEY CHECK(id = 1), key TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS queue_audit_scope (event TEXT PRIMARY KEY, legacy_through_block INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS queue_audit_log (
+        event TEXT NOT NULL,
+        tier TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        previous_hash TEXT NOT NULL,
+        hash TEXT NOT NULL,
+        data TEXT NOT NULL,
+        enrollment_id INTEGER,
+        decision_tx TEXT,
+        PRIMARY KEY (event, tier, position)
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS queue_audit_enrollment ON queue_audit_log(enrollment_id) WHERE enrollment_id IS NOT NULL;
+      CREATE UNIQUE INDEX IF NOT EXISTS queue_audit_decision ON queue_audit_log(decision_tx) WHERE decision_tx IS NOT NULL;
       CREATE TABLE IF NOT EXISTS standby_orders (
         entry_id INTEGER PRIMARY KEY,
         order_ref TEXT NOT NULL,
@@ -236,7 +263,12 @@ export class Store {
   commitPage(event: Address, checkpoint: Checkpoint, logs: ChainEvent[]) {
     this.transaction(() => {
       const insert = this.db.prepare("INSERT OR IGNORE INTO chain_events VALUES (?, ?, ?, ?, ?, ?)");
-      for (const log of logs) insert.run(event, log.block, log.index, log.tx, log.name, json(log.args));
+      const allocations: ChainEvent[] = [];
+      for (const log of logs) {
+        if (insert.run(event, log.block, log.index, log.tx, log.name, json(log.args)).changes &&
+            (log.name === "OfferReserved" || log.name === "StandbyFilled")) allocations.push(log);
+      }
+      if (this.auditStart(event) !== undefined) this.recordAllocations(event, allocations);
       this.db.prepare("INSERT OR REPLACE INTO chain_cursors VALUES (?, ?, ?, ?)")
         .run(event, checkpoint.block, checkpoint.time, checkpoint.hash);
     });
@@ -248,7 +280,105 @@ export class Store {
       this.db.prepare("DELETE FROM chain_cursors WHERE event = ? AND block > ?").run(event, above);
       this.db.prepare("UPDATE offer_jobs SET outcome = NULL, resolved_block = NULL WHERE event = ? AND resolved_block > ?")
         .run(event, above);
+      for (const { tier } of this.db.prepare("SELECT DISTINCT tier FROM queue_audit_log WHERE event = ?").all(event)) {
+        this.appendAudit(event, String(tier), { kind: "rewind", aboveBlock: above });
+      }
     });
+  }
+
+  auditStart(event: Address): number | undefined {
+    return this.db.prepare("SELECT legacy_through_block AS block FROM queue_audit_scope WHERE event = ?")
+      .get(event)?.block as number | undefined;
+  }
+
+  startQueueAudit(event: Address, legacyThroughBlock: number) {
+    if (this.auditStart(event) !== undefined) return;
+    this.transaction(() => {
+      if (!this.db.prepare("INSERT OR IGNORE INTO queue_audit_scope VALUES (?, ?)").run(event, legacyThroughBlock).changes) return;
+      for (const entry of this.auditEntries(event)) this.recordEnrollment(event, entry, true);
+      const rows = this.db.prepare(`SELECT block, log_index AS 'index', tx, name, args FROM chain_events
+        WHERE event = ? AND name IN ('OfferReserved', 'StandbyFilled') ORDER BY block, log_index`).all(event) as unknown as
+        (Omit<ChainEvent, "args"> & { args: string })[];
+      this.recordAllocations(event, rows.map((row) => ({ ...row, args: JSON.parse(row.args) })));
+    });
+  }
+
+  queueAuditKey(load: () => Hex): Hex {
+    const current = this.db.prepare("SELECT key FROM queue_audit_key WHERE id = 1").get();
+    if (current) return current.key as Hex;
+    this.db.prepare("INSERT OR IGNORE INTO queue_audit_key VALUES (1, ?)").run(load());
+    return this.queueAuditKey(load);
+  }
+
+  private auditHead(event: Address, tier: string) {
+    return (this.db.prepare(`SELECT position AS 'index', hash FROM queue_audit_log
+      WHERE event = ? AND tier = ? ORDER BY position DESC LIMIT 1`).get(event, tier) as
+      { index: number; hash: Hash } | undefined) ?? emptyAuditHead;
+  }
+
+  private appendAudit(event: Address, tier: string, data: AuditData) {
+    const head = this.auditHead(event, tier);
+    const record = { index: head.index + 1, previousHash: head.hash, data };
+    const hash = auditRecordHash(event, tier, record);
+    this.db.prepare("INSERT INTO queue_audit_log VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+      .run(event, tier, record.index, record.previousHash, hash, json(data),
+        data.kind === "enrolled" ? data.entryId : null, data.kind === "decision" ? data.transactionHash : null);
+  }
+
+  auditEnrollment(event: Address, tier: string, entryId: number) {
+    const row = this.db.prepare(`SELECT position AS 'index', previous_hash AS previousHash, hash, data
+      FROM queue_audit_log WHERE enrollment_id = ? AND event = ? AND tier = ?`).get(entryId, event, tier) as
+      (Omit<AuditRecord, "data"> & { data: string }) | undefined;
+    return row && { ...row, data: JSON.parse(row.data) as Enrollment };
+  }
+
+  auditPage(event: Address, tier: string, after: number, limit: number) {
+    return this.transaction(() => {
+      const asOf = this.cursor(event);
+      const legacyThroughBlock = this.auditStart(event);
+      if (!asOf || legacyThroughBlock === undefined) return;
+      const head = this.auditHead(event, tier);
+      const rows = this.db.prepare(`SELECT position AS 'index', previous_hash AS previousHash, hash, data
+        FROM queue_audit_log WHERE event = ? AND tier = ? AND position > ? ORDER BY position LIMIT ?`)
+        .all(event, tier, after, limit) as unknown as (Omit<AuditRecord, "data"> & { data: string })[];
+      const records = rows.map((row) => ({ ...row, data: JSON.parse(row.data) as AuditData }));
+      const last = records.at(-1)?.index ?? after;
+      return { head: { ...head, asOf, legacyThroughBlock }, records, nextAfter: last < head.index ? last : null };
+    });
+  }
+
+  private recordAllocations(event: Address, logs: ChainEvent[]) {
+    for (const allocation of confirmedAllocations(logs)) {
+      const issued = this.db.prepare(`SELECT json_extract(args, '$.tierId') AS tier FROM chain_events
+        WHERE event = ? AND name IN ('PrimaryPurchased', 'TicketImported') AND CAST(json_extract(args, '$.ticketId') AS TEXT) = ?`)
+        .get(event, allocation.ticketId);
+      if (issued?.tier == null) throw new Error("Allocation is missing its ticket issuance");
+      const tier = String(issued.tier);
+      const decision = this.db.prepare("SELECT position FROM queue_audit_log WHERE decision_tx = ? AND event = ? AND tier = ?")
+        .get(allocation.transactionHash, event, tier);
+      this.appendAudit(event, tier, { kind: "allocation", ...allocation, decisionIndex: decision ? Number(decision.position) : null });
+    }
+  }
+
+  private auditEntries(event: Address, tier?: string, through?: number): AuditEntry[] {
+    const entries = this.db.prepare(`SELECT id, tier, buyer, after_block AS afterBlock, withdrawn, current
+      FROM queue_entries WHERE event = ? AND (? IS NULL OR tier = ?) AND (? IS NULL OR id <= ?) ORDER BY id`)
+      .all(event, tier ?? null, tier ?? null, through ?? null, through ?? null) as unknown as (QueueEntry & { current: number })[];
+    const access = this.access(event);
+    return entries.map((entry) => ({ ...entry, restricted: access.restricted && !access.wallets.has(entry.buyer) }));
+  }
+
+  private recordEnrollment(event: Address, entry: Omit<AuditEntry, "current">, legacy: boolean) {
+    this.appendAudit(event, entry.tier, { kind: "enrolled", entryId: entry.id, wallet: entry.buyer,
+      joinedAfterBlock: entry.afterBlock, withdrawn: Boolean(entry.withdrawn), restricted: entry.restricted, legacy });
+  }
+
+  private auditAdmissionChanges(event: Address, before: ReturnType<Store["access"]>) {
+    for (const entry of this.auditEntries(event)) {
+      if (entry.current && entry.restricted !== (before.restricted && !before.wallets.has(entry.buyer))) {
+        this.appendAudit(event, entry.tier, { kind: "admission", entryId: entry.id, restricted: entry.restricted });
+      }
+    }
   }
 
   currentEntries(event: Address): QueueEntry[] {
@@ -260,11 +390,23 @@ export class Store {
   enqueue(event: Address, tier: string, buyer: Address, afterBlock: number, replace?: number) {
     this.transaction(() => {
       if (replace !== undefined) {
-        this.db.prepare("UPDATE queue_entries SET current = 0 WHERE event = ? AND id = ?").run(event, replace);
+        const old = this.db.prepare("UPDATE queue_entries SET current = 0 WHERE event = ? AND tier = ? AND buyer = ? AND id = ? AND current = 1")
+          .run(event, tier, buyer, replace);
+        if (!old.changes) return;
       }
-      this.db.prepare("INSERT INTO queue_entries(event, tier, buyer, after_block) VALUES (?, ?, ?, ?)")
-        .run(event, tier, buyer, afterBlock);
+      this.insertEntry(event, tier, buyer, afterBlock);
     });
+  }
+
+  private insertEntry(event: Address, tier: string, buyer: Address, afterBlock: number) {
+    const insertion = this.db.prepare("INSERT OR IGNORE INTO queue_entries(event, tier, buyer, after_block) VALUES (?, ?, ?, ?)")
+      .run(event, tier, buyer, afterBlock);
+    if (insertion.changes && this.auditStart(event) !== undefined) {
+      const access = this.db.prepare(`SELECT 1 FROM event_admission WHERE event = ? AND restricted = 1
+        AND NOT EXISTS (SELECT 1 FROM allowed_wallets WHERE event = ? AND wallet = ?)`).get(event, event, buyer);
+      this.recordEnrollment(event, { id: Number(insertion.lastInsertRowid), tier, buyer, afterBlock, withdrawn: 0, restricted: Boolean(access) }, false);
+    }
+    return Number(insertion.changes);
   }
 
   withdraw(entryId: number) {
@@ -273,7 +415,13 @@ export class Store {
         `UPDATE queue_entries SET withdrawn = 1 WHERE id = ? AND current = 1 AND withdrawn = 0
          AND NOT EXISTS (SELECT 1 FROM offer_jobs WHERE entry_id = ? AND outcome IS NULL)`,
       ).run(entryId, entryId);
-      if (result.changes) this.db.prepare("DELETE FROM standby_orders WHERE entry_id = ?").run(entryId);
+      if (result.changes) {
+        this.db.prepare("DELETE FROM standby_orders WHERE entry_id = ?").run(entryId);
+        const entry = this.db.prepare("SELECT event, tier FROM queue_entries WHERE id = ?").get(entryId)!;
+        if (this.auditStart(entry.event as Address) !== undefined) {
+          this.appendAudit(entry.event as Address, String(entry.tier), { kind: "withdrawn", entryId });
+        }
+      }
       return result.changes === 1;
     });
   }
@@ -331,13 +479,13 @@ export class Store {
     return log ? Number(log.block) : undefined;
   }
 
-  storeJob(job: Omit<Job, "id">, expectedStandbySignature?: Hex | null): boolean {
+  storeJob(job: Omit<Job, "id">, expectedStandbySignature?: Hex | null, target?: DecisionBasis): boolean {
     return this.transaction(() => {
       if (this.nextJob()) return false;
       if (expectedStandbySignature !== undefined &&
           (this.standbyOrder(job.entryId)?.signature ?? null) !== expectedStandbySignature) return false;
       const eligible = this.db.prepare(
-        `SELECT id FROM queue_entries q
+        `SELECT tier, after_block AS afterBlock FROM queue_entries q
          WHERE id = ? AND event = ? AND current = 1 AND withdrawn = 0
          AND (
            NOT EXISTS (SELECT 1 FROM event_admission a WHERE a.event = q.event AND a.restricted = 1)
@@ -345,6 +493,18 @@ export class Store {
          )`,
       ).get(job.entryId, job.event);
       if (!eligible) return false;
+      if (this.auditStart(job.event) !== undefined) {
+        const cursor = this.cursor(job.event);
+        if (!target || !cursor || cursor.block !== target.basis.block || cursor.hash !== target.basis.hash ||
+            Number(eligible.afterBlock) > cursor.block) return false;
+        const tier = String(eligible.tier);
+        const chain = new QueueChain(this.events(job.event));
+        const skipped = chain.decisionSkips(this.auditEntries(job.event, tier, job.entryId), job.entryId, tier,
+          target.ticketId, target.listingId, cursor.time);
+        if (!skipped) return false;
+        this.appendAudit(job.event, tier, { kind: "decision", ...target, basis: cursor,
+          transactionHash: job.hash, entryId: job.entryId, skipped });
+      }
       this.db.prepare("INSERT INTO offer_jobs(event, entry_id, signer, nonce, raw, tx_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run(job.event, job.entryId, job.signer, job.nonce, job.raw, job.hash, Date.now());
       return true;
@@ -381,28 +541,37 @@ export class Store {
   }
 
   setAccess(event: Address, restricted: boolean) {
-    this.db.prepare("INSERT OR REPLACE INTO event_admission VALUES (?, ?)").run(event, Number(restricted));
+    this.transaction(() => {
+      const before = this.auditStart(event) === undefined ? undefined : this.access(event);
+      this.db.prepare("INSERT OR REPLACE INTO event_admission VALUES (?, ?)").run(event, Number(restricted));
+      if (before && before.restricted !== restricted) this.auditAdmissionChanges(event, before);
+    });
   }
 
   importWallets(
     event: Address, rows: { wallet: Address; identity: string | null }[], enrol?: { tier: string; block: number },
   ) {
     return this.transaction(() => {
+      const before = this.auditStart(event) === undefined ? undefined : this.access(event);
       const invite = this.db.prepare(
         "INSERT INTO allowed_wallets VALUES (?, ?, ?) ON CONFLICT(event, wallet) DO UPDATE SET identity = COALESCE(excluded.identity, identity)",
       );
-      const add = this.db.prepare("INSERT OR IGNORE INTO queue_entries(event, tier, buyer, after_block) VALUES (?, ?, ?, ?)");
+      for (const { wallet, identity } of rows) invite.run(event, wallet, identity);
+      if (before?.restricted) this.auditAdmissionChanges(event, before);
       let enrolled = 0;
-      for (const { wallet, identity } of rows) {
-        invite.run(event, wallet, identity);
-        if (enrol) enrolled += Number(add.run(event, enrol.tier, wallet, enrol.block).changes);
+      if (enrol) {
+        for (const { wallet } of rows) enrolled += this.insertEntry(event, enrol.tier, wallet, enrol.block);
       }
       return { allowed: rows.length, enrolled };
     });
   }
 
   removeWallet(event: Address, wallet: Address) {
-    this.db.prepare("DELETE FROM allowed_wallets WHERE event = ? AND wallet = ?").run(event, wallet);
+    this.transaction(() => {
+      const before = this.auditStart(event) === undefined ? undefined : this.access(event);
+      const result = this.db.prepare("DELETE FROM allowed_wallets WHERE event = ? AND wallet = ?").run(event, wallet);
+      if (result.changes && before?.restricted) this.auditAdmissionChanges(event, before);
+    });
   }
 
   pushKeys(load: () => { publicKey: string; privateKey: string }): ReturnType<typeof load> {
