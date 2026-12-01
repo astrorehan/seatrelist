@@ -14,6 +14,8 @@ import {ECDSA} from "@openzeppelin/contracts/utils/cryptography/ECDSA.sol";
 import {EIP712} from "@openzeppelin/contracts/utils/cryptography/EIP712.sol";
 import {IERC165} from "@openzeppelin/contracts/utils/introspection/IERC165.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
+import {EnumerableSet} from "@openzeppelin/contracts/utils/structs/EnumerableSet.sol";
+import {WaitlistOrder} from "./WaitlistOrder.sol";
 
 interface IReceiveWithAuthorization {
     function receiveWithAuthorization(
@@ -32,6 +34,8 @@ interface IERC5192 {
 /// @notice One event and its ticket categories. All prices use the payment token's base units.
 contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5192 {
     using SafeERC20 for IERC20;
+    using EnumerableSet for EnumerableSet.UintSet;
+    using WaitlistOrder for WaitlistOrder.Queue;
 
     struct EventConfig {
         address paymentToken;
@@ -105,6 +109,16 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
         StaleNonce
     }
 
+    struct WaitlistEntry {
+        uint64 id;
+        bool waiting;
+    }
+
+    struct Invitation {
+        address wallet;
+        bytes32 referenceHash;
+    }
+
     error InvalidConfiguration();
     error InvalidAddress();
     error InvalidTier();
@@ -135,6 +149,11 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
     error ReleaseTooEarly();
     error NoProceeds();
     error IncorrectPayment();
+    error InvitationRequired();
+    error AttendeeAlreadyInvited();
+    error StaleWaitlistEntry();
+    error NoWaitlistBuyer();
+    error InvalidWaitlistAuthorization();
 
     event PrimaryPurchased(
         bytes32 indexed purchaseId, uint256 indexed ticketId, uint256 indexed tierId, address buyer, uint256 amount
@@ -170,10 +189,21 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
         uint256 importBacking,
         uint256 fee
     );
+    event WaitlistJoined(uint256 indexed tierId, uint64 indexed entryId, address indexed buyer);
+    event WaitlistLeft(uint256 indexed tierId, uint64 indexed entryId, address indexed buyer);
+    event WaitlistOfferAllocated(
+        uint256 indexed tierId, uint64 indexed entryId, uint256 indexed ticketId, uint64 offerId, address buyer
+    );
+    event WaitlistAccessChanged(bool restricted);
+    event WaitlistInvitationChanged(address indexed buyer, bool allowed, bytes32 referenceHash);
 
     bytes32 public constant CHECK_IN_TYPEHASH = keccak256(
         "CheckIn(uint256 ticketId,uint64 ownershipVersion,address holder,address gate,uint64 gateEpoch,uint64 deadline)"
     );
+    bytes32 public constant WAITLIST_UPDATE_TYPEHASH = keccak256(
+        "WaitlistUpdate(uint256 tierId,address buyer,bool join,uint64 entryId,uint64 deadline)"
+    );
+    uint256 private constant LISTING_TICKET_MASK = type(uint192).max;
 
     IERC20 public immutable paymentToken;
     address public immutable organizer;
@@ -215,6 +245,19 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
     mapping(uint256 tierId => mapping(address buyer => uint256)) private standbyEpoch;
     mapping(bytes32 nonce => bool) private revokedStandby;
     mapping(uint256 tierId => string) private categoryNames;
+
+    bool public waitlistRestricted;
+    uint64 private lastWaitlistEntryId;
+    mapping(uint256 tierId => mapping(address buyer => WaitlistEntry)) public waitlistEntries;
+    mapping(address buyer => bool) public waitlistInvited;
+    mapping(bytes32 referenceHash => address) public waitlistIdentityWallet;
+    mapping(address buyer => bytes32) private attendeeReferences;
+    mapping(address buyer => EnumerableSet.UintSet) private waitingTiers;
+    mapping(uint64 entryId => address) private queuedBuyers;
+    mapping(uint256 tierId => WaitlistOrder.Queue) private publicWaitlist;
+    mapping(uint256 tierId => WaitlistOrder.Queue) private invitedWaitlist;
+    mapping(uint256 tierId => mapping(address seller => WaitlistOrder.Queue)) private sellerListings;
+    mapping(uint256 tierId => WaitlistOrder.Queue) private earliestSellerListings;
 
     constructor(EventConfig memory config, TierConfig[] memory categories, address[] memory initialGates)
         EIP712("SeatRelist", "1")
@@ -373,6 +416,132 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
         }
     }
 
+    function setWaitlistRestricted(bool restricted) external {
+        if (msg.sender != organizer) revert Unauthorized();
+        waitlistRestricted = restricted;
+        emit WaitlistAccessChanged(restricted);
+    }
+
+    /// @notice Invite wallets in input order. A nonzero tier also enrolls wallets without a prior entry.
+    function importWaitlist(uint256 tierId, Invitation[] calldata invitations) external {
+        if (msg.sender != organizer) revert Unauthorized();
+        if (tierId != 0) {
+            _tier(tierId);
+            _requireResaleOpen();
+        }
+        for (uint256 index; index < invitations.length; ++index) {
+            Invitation calldata invitation = invitations[index];
+            address buyer = invitation.wallet;
+            if (buyer == address(0) || buyer == address(this)) revert InvalidAddress();
+            bytes32 previous = attendeeReferences[buyer];
+            bytes32 referenceHash = invitation.referenceHash == bytes32(0) ? previous : invitation.referenceHash;
+            if (referenceHash != previous) {
+                address invitedWallet = waitlistIdentityWallet[referenceHash];
+                if (invitedWallet != address(0) && invitedWallet != buyer) revert AttendeeAlreadyInvited();
+                if (previous != bytes32(0)) delete waitlistIdentityWallet[previous];
+                waitlistIdentityWallet[referenceHash] = buyer;
+                attendeeReferences[buyer] = referenceHash;
+            }
+            _setWaitlistInvitation(buyer, true, referenceHash);
+            if (tierId != 0 && waitlistEntries[tierId][buyer].id == 0) _joinWaitlist(tierId, buyer);
+        }
+    }
+
+    function removeWaitlistInvitation(address buyer) external {
+        if (msg.sender != organizer) revert Unauthorized();
+        bytes32 referenceHash = attendeeReferences[buyer];
+        if (referenceHash != bytes32(0)) {
+            delete waitlistIdentityWallet[referenceHash];
+            delete attendeeReferences[buyer];
+        }
+        _setWaitlistInvitation(buyer, false, bytes32(0));
+    }
+
+    function _setWaitlistInvitation(address buyer, bool allowed, bytes32 referenceHash) private {
+        if (waitlistInvited[buyer] != allowed) {
+            waitlistInvited[buyer] = allowed;
+            EnumerableSet.UintSet storage enrolled = waitingTiers[buyer];
+            for (uint256 index; index < enrolled.length(); ++index) {
+                uint256 tierId = enrolled.at(index);
+                uint64 entryId = waitlistEntries[tierId][buyer].id;
+                if (allowed) invitedWaitlist[tierId].insert(entryId);
+                else invitedWaitlist[tierId].remove(entryId);
+            }
+        }
+        emit WaitlistInvitationChanged(buyer, allowed, referenceHash);
+    }
+
+    function updateWaitlist(uint256 tierId, bool join, uint64 entryId) external {
+        _updateWaitlist(tierId, msg.sender, join, entryId);
+    }
+
+    function updateWaitlistWithAuthorization(
+        uint256 tierId, address buyer, bool join, uint64 entryId, uint64 deadline, bytes calldata signature
+    ) external {
+        if (block.timestamp >= deadline) revert InvalidWaitlistAuthorization();
+        bytes32 digest = _hashTypedDataV4(keccak256(abi.encode(WAITLIST_UPDATE_TYPEHASH, tierId, buyer, join, entryId, deadline)));
+        if (!_isValidHolderSignature(buyer, digest, signature)) revert InvalidWaitlistAuthorization();
+        _updateWaitlist(tierId, buyer, join, entryId);
+    }
+
+    function _updateWaitlist(uint256 tierId, address buyer, bool join, uint64 entryId) private {
+        _tier(tierId);
+        WaitlistEntry storage entry = waitlistEntries[tierId][buyer];
+        if (entry.id != entryId || entry.waiting == join) revert StaleWaitlistEntry();
+        if (join) {
+            _requireResaleOpen();
+            if (waitlistRestricted && !waitlistInvited[buyer]) revert InvitationRequired();
+            (uint256 activeTicket,) = activeOfferFor(tierId, buyer);
+            if (activeTicket != 0) revert BuyerHasActiveOffer(activeTicket);
+            _joinWaitlist(tierId, buyer);
+        } else {
+            _removeWaitlistEntry(tierId, buyer, entryId);
+            emit WaitlistLeft(tierId, entryId, buyer);
+        }
+    }
+
+    function _joinWaitlist(uint256 tierId, address buyer) private {
+        uint64 entryId = ++lastWaitlistEntryId;
+        waitlistEntries[tierId][buyer] = WaitlistEntry(entryId, true);
+        queuedBuyers[entryId] = buyer;
+        waitingTiers[buyer].add(tierId);
+        publicWaitlist[tierId].insert(entryId);
+        if (waitlistInvited[buyer]) invitedWaitlist[tierId].insert(entryId);
+        emit WaitlistJoined(tierId, entryId, buyer);
+    }
+
+    function _removeWaitlistEntry(uint256 tierId, address buyer, uint64 entryId) private {
+        waitlistEntries[tierId][buyer].waiting = false;
+        delete queuedBuyers[entryId];
+        waitingTiers[buyer].remove(tierId);
+        publicWaitlist[tierId].remove(entryId);
+        if (waitlistInvited[buyer]) invitedWaitlist[tierId].remove(entryId);
+    }
+
+    /// @notice The oldest eligible entry for this listing, or zero if no offer can be reserved.
+    function nextWaitlistBuyer(uint256 ticketId) external view returns (uint64 entryId, address buyer) {
+        Ticket storage ticket = _ticket(ticketId);
+        if (cancelled || block.timestamp >= resaleClose || !ticket.listed || _isActive(offers[ticketId])) {
+            return (0, address(0));
+        }
+        return _nextWaitlistBuyer(ticket);
+    }
+
+    function _nextWaitlistBuyer(Ticket storage ticket) private view returns (uint64 entryId, address buyer) {
+        WaitlistOrder.Queue storage queue = waitlistRestricted ? invitedWaitlist[ticket.tierId] : publicWaitlist[ticket.tierId];
+        entryId = uint64(queue.first());
+        buyer = queuedBuyers[entryId];
+        // Only skip the holder when no currently available ticket in this tier can go to them.
+        if (buyer == ticket.holder) {
+            WaitlistOrder.Queue storage sellers = earliestSellerListings[ticket.tierId];
+            uint256 earliest = sellers.first();
+            if (tickets[earliest & LISTING_TICKET_MASK].holder == buyer) earliest = sellers.second();
+            if (earliest != 0 && (earliest >> 192) <= block.timestamp) return (0, address(0));
+            entryId = uint64(queue.second());
+            buyer = queuedBuyers[entryId];
+        }
+    }
+
     modifier whenActive() {
         if (cancelled) revert EventIsCancelled();
         _;
@@ -486,6 +655,7 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
 
         ++ticket.listingId;
         ticket.listed = true;
+        _updateListingAvailability(ticket, 0, _listingKey(ticketId, 0));
         emit TicketListed(ticketId, ticket.listingId, ticket.holder);
     }
 
@@ -496,19 +666,18 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
         if (!ticket.listed || ticket.listingId != listingId) revert StaleListing();
         if (_isActive(offers[ticketId])) revert ActiveOfferExists();
 
-        _clearOffer(ticketId, ticket.tierId);
-        ticket.listed = false;
+        _removeListing(ticketId, ticket);
         emit ListingWithdrawn(ticketId, listingId);
     }
 
-    function reserveOffer(uint256 ticketId, uint64 listingId, uint64 lastOfferId, address buyer, uint64 expiresAt)
+    function reserveNextOffer(uint256 ticketId, uint64 listingId, uint64 lastOfferId, uint64 entryId, uint64 deadline)
         external whenActive
     {
-        _reserveOffer(ticketId, listingId, lastOfferId, buyer, expiresAt);
+        _reserveOffer(ticketId, listingId, lastOfferId, entryId, deadline);
     }
 
-    function _reserveOffer(uint256 ticketId, uint64 listingId, uint64 lastOfferId, address buyer, uint64 expiresAt)
-        private returns (uint64 offerId)
+    function _reserveOffer(uint256 ticketId, uint64 listingId, uint64 lastOfferId, uint64 entryId, uint64 deadline)
+        private returns (address buyer, uint64 offerId)
     {
         if (msg.sender != queueOperator) revert Unauthorized();
         if (block.timestamp >= resaleClose) revert ResaleClosed();
@@ -517,19 +686,50 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
             revert StaleListing();
         }
         if (_isActive(offers[ticketId])) revert ActiveOfferExists();
-        if (buyer == address(0) || buyer == ticket.holder || buyer == address(this)) revert InvalidAddress();
-        if (expiresAt <= block.timestamp || expiresAt > resaleClose || expiresAt - block.timestamp > maxOfferDuration) {
-            revert InvalidExpiry();
-        }
+        if (deadline <= block.timestamp) revert InvalidExpiry();
+        uint64 nextEntryId;
+        (nextEntryId, buyer) = _nextWaitlistBuyer(ticket);
+        if (nextEntryId == 0) revert NoWaitlistBuyer();
+        if (nextEntryId != entryId) revert StaleWaitlistEntry();
 
-        (uint256 activeTicket,) = activeOfferFor(ticket.tierId, buyer);
-        if (activeTicket != 0) revert BuyerHasActiveOffer(activeTicket);
+        _removeWaitlistEntry(ticket.tierId, buyer, entryId);
+        offerId = _createOffer(ticketId, ticket, buyer);
+        emit WaitlistOfferAllocated(ticket.tierId, entryId, ticketId, offerId, buyer);
+    }
 
+    function _createOffer(uint256 ticketId, Ticket storage ticket, address buyer) private returns (uint64 offerId) {
+        uint256 desiredExpiry = block.timestamp + maxOfferDuration;
+        uint64 expiresAt = desiredExpiry < resaleClose ? uint64(desiredExpiry) : resaleClose;
+        _updateListingAvailability(ticket, _listingKey(ticketId, offers[ticketId].expiresAt), _listingKey(ticketId, expiresAt));
         _clearOffer(ticketId, ticket.tierId);
         offerId = ++ticket.lastOfferId;
         offers[ticketId] = Offer(buyer, offerId, expiresAt);
         buyerOffers[ticket.tierId][buyer] = OfferReference(ticketId, offerId);
-        emit OfferReserved(ticketId, listingId, offerId, buyer, expiresAt);
+        emit OfferReserved(ticketId, ticket.listingId, offerId, buyer, expiresAt);
+    }
+
+    function _listingKey(uint256 ticketId, uint64 availableAt) private pure returns (uint256) {
+        assert(ticketId <= LISTING_TICKET_MASK);
+        return (uint256(availableAt) << 192) | ticketId;
+    }
+
+    function _updateListingAvailability(Ticket storage ticket, uint256 previous, uint256 next) private {
+        // Keep one key per seller in the tier heap so the two earliest keys have different holders.
+        WaitlistOrder.Queue storage listings = sellerListings[ticket.tierId][ticket.holder];
+        uint256 earliest = listings.first();
+        if (previous != 0) listings.remove(previous);
+        if (next != 0) listings.insert(next);
+        uint256 updated = listings.first();
+        if (updated == earliest) return;
+        WaitlistOrder.Queue storage sellers = earliestSellerListings[ticket.tierId];
+        if (earliest != 0) sellers.remove(earliest);
+        if (updated != 0) sellers.insert(updated);
+    }
+
+    function _removeListing(uint256 ticketId, Ticket storage ticket) private {
+        _updateListingAvailability(ticket, _listingKey(ticketId, offers[ticketId].expiresAt), 0);
+        _clearOffer(ticketId, ticket.tierId);
+        ticket.listed = false;
     }
 
     /// @notice A one-ticket tUSD8 authorization for any listing in this category.
@@ -540,7 +740,7 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
         amount = _tier(tierId).price;
         nonce = keccak256(abi.encode(
             keccak256("SeatRelist.Standby"), block.chainid, address(this), tierId, buyer,
-            amount, standbyEpoch[tierId][buyer], orderRef
+            amount, standbyEpoch[tierId][buyer], waitlistEntries[tierId][buyer].id, orderRef
         ));
         revoked = revokedStandby[nonce];
     }
@@ -561,14 +761,20 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
         return StandbyRevocation.Revoked;
     }
 
-    function reserveStandbyOffer(
-        uint256 ticketId, uint64 listingId, uint64 lastOfferId, address buyer, uint64 expiresAt,
+    function reserveNextStandbyOffer(
+        uint256 ticketId, uint64 listingId, uint64 lastOfferId, uint64 entryId, uint64 deadline,
         bytes32 orderRef, PaymentAuthorization calldata authorization
     ) external nonReentrant whenActive {
         if (authorization.validAfter >= authorization.validBefore || authorization.validBefore > resaleClose) {
             revert InvalidExpiry();
         }
-        uint64 offerId = _reserveOffer(ticketId, listingId, lastOfferId, buyer, expiresAt);
+        (address buyer, uint64 offerId) = _reserveOffer(ticketId, listingId, lastOfferId, entryId, deadline);
+        _fillStandby(ticketId, buyer, offerId, orderRef, authorization);
+    }
+
+    function _fillStandby(
+        uint256 ticketId, address buyer, uint64 offerId, bytes32 orderRef, PaymentAuthorization calldata authorization
+    ) private {
         Ticket storage ticket = tickets[ticketId];
         (bytes32 nonce,, bool revoked) = standbyAuthorization(ticket.tierId, buyer, orderRef);
         if (revoked) revert StandbyRevokedByBuyer();
@@ -691,10 +897,7 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
         uint256 amount = tiers[ticket.tierId].price;
         refundableAmount -= amount;
         --ownedBalance[msg.sender];
-        if (ticket.listed) {
-            ticket.listed = false;
-            _clearOffer(ticketId, ticket.tierId);
-        }
+        if (ticket.listed) _removeListing(ticketId, ticket);
         emit Transfer(msg.sender, address(0), ticketId);
         emit TicketRefunded(ticketId, ticket.tierId, msg.sender, amount);
         _pay(msg.sender, amount);
@@ -715,12 +918,11 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
     {
         seller = ticket.holder;
         amount = tiers[ticket.tierId].price;
-        _clearOffer(ticketId, ticket.tierId);
+        _removeListing(ticketId, ticket);
         ticket.holder = buyer;
         --ownedBalance[seller];
         ++ownedBalance[buyer];
         ++standbyEpoch[ticket.tierId][buyer];
-        ticket.listed = false;
         version = ++ticket.ownershipVersion;
         emit Transfer(seller, buyer, ticketId);
     }
@@ -753,10 +955,7 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
         if (!_isValidHolderSignature(holder, digest, signature)) revert InvalidCheckInPermit();
 
         ticket.checkedIn = true;
-        if (ticket.listed) {
-            ticket.listed = false;
-            _clearOffer(ticketId, ticket.tierId);
-        }
+        if (ticket.listed) _removeListing(ticketId, ticket);
         emit TicketCheckedIn(ticketId, holder, msg.sender, version);
         emit MetadataUpdate(ticketId);
     }
@@ -794,6 +993,11 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
     function _tier(uint256 tierId) private view returns (Tier storage tier) {
         tier = tiers[tierId];
         if (tier.capacity == 0) revert InvalidTier();
+    }
+
+    function _requireResaleOpen() private view {
+        if (cancelled) revert EventIsCancelled();
+        if (block.timestamp >= resaleClose) revert ResaleClosed();
     }
 
     function _ticket(uint256 ticketId) private view returns (Ticket storage ticket) {

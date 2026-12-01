@@ -73,28 +73,36 @@ contract TicketActions is Test {
         relay.listForResale(ticketId);
     }
 
-    function offer(uint256 seed, uint256 buyerSeed, bool standby) external {
-        if (_resaleClosed()) return;
+    function changeWaitlist(uint256 seed, uint256 tierSeed) external {
+        uint256 tierId = 1 + tierSeed % 2;
+        address buyer = attendees[seed % attendees.length];
+        (uint64 entryId, bool waiting) = relay.waitlistEntries(tierId, buyer);
+        if (!waiting) {
+            if (_resaleClosed()) return;
+            (uint256 activeTicket,) = relay.activeOfferFor(tierId, buyer);
+            if (activeTicket != 0) return;
+        }
+        vm.prank(buyer);
+        relay.updateWaitlist(tierId, !waiting, entryId);
+    }
+
+    function offer(uint256 seed, bool standby) external {
         uint256 ticketId = _ticketId(seed);
         if (ticketId == 0) return;
         SeatRelist.Ticket memory ticket = relay.getTicket(ticketId);
-        (, bool active) = relay.getOffer(ticketId);
-        address buyer = attendees[buyerSeed % attendees.length];
-        (uint256 otherTicket,) = relay.activeOfferFor(ticket.tierId, buyer);
-        if (!ticket.listed || active || buyer == ticket.holder || otherTicket != 0) return;
-        uint64 resaleClose = relay.resaleClose();
-        uint64 expiresAt = uint64(block.timestamp + 20);
-        if (expiresAt > resaleClose) expiresAt = resaleClose;
+        (uint64 entryId, address buyer) = relay.nextWaitlistBuyer(ticketId);
+        if (entryId == 0) return;
+        uint64 deadline = uint64(block.timestamp + 20);
         address queueOperator = relay.queueOperator();
         if (standby) {
             bytes32 order = bytes32(++purchaseSequence);
             (bytes32 nonce, uint256 amount,) = relay.standbyAuthorization(ticket.tierId, buyer, order);
-            SeatRelist.PaymentAuthorization memory authorization = _sign(buyer, nonce, amount, resaleClose);
+            SeatRelist.PaymentAuthorization memory authorization = _sign(buyer, nonce, amount, relay.resaleClose());
             vm.prank(queueOperator);
-            relay.reserveStandbyOffer(ticketId, ticket.listingId, ticket.lastOfferId, buyer, expiresAt, order, authorization);
+            relay.reserveNextStandbyOffer(ticketId, ticket.listingId, ticket.lastOfferId, entryId, deadline, order, authorization);
         } else {
             vm.prank(queueOperator);
-            relay.reserveOffer(ticketId, ticket.listingId, ticket.lastOfferId, buyer, expiresAt);
+            relay.reserveNextOffer(ticketId, ticket.listingId, ticket.lastOfferId, entryId, deadline);
         }
     }
 
@@ -200,7 +208,7 @@ contract SeatRelistInvariantTest is Test {
         categories[1] = SeatRelist.TierConfig(3_000_000, 2, "Supporter");
         relay = new SeatRelist(config, categories, new address[](0));
         actions = new TicketActions(relay, token);
-        bytes4[] memory selectors = new bytes4[](10);
+        bytes4[] memory selectors = new bytes4[](11);
         selectors[0] = TicketActions.buy.selector;
         selectors[1] = TicketActions.list.selector;
         selectors[2] = TicketActions.offer.selector;
@@ -211,6 +219,7 @@ contract SeatRelistInvariantTest is Test {
         selectors[7] = TicketActions.refund.selector;
         selectors[8] = TicketActions.release.selector;
         selectors[9] = TicketActions.donate.selector;
+        selectors[10] = TicketActions.changeWaitlist.selector;
         targetSelector(FuzzSelector(address(actions), selectors));
         targetContract(address(actions));
     }
@@ -254,6 +263,8 @@ contract SeatRelistInvariantTest is Test {
             (uint256 activeTicket, uint64 activeOffer) = relay.activeOfferFor(ticket.tierId, offer.buyer);
             assertEq(activeTicket, id);
             assertEq(activeOffer, offer.id);
+            (, bool waiting) = relay.waitlistEntries(ticket.tierId, offer.buyer);
+            assertFalse(waiting);
         }
 
         for (uint256 i; i < 4; ++i) {
@@ -264,5 +275,47 @@ contract SeatRelistInvariantTest is Test {
             }
             assertEq(relay.balanceOf(attendee), count);
         }
+    }
+
+    function invariant_oldestEligibleEntryIsNext() public view {
+        if (relay.cancelled() || block.timestamp >= relay.resaleClose()) return;
+        for (uint256 id = 1; id < relay.nextTicketId(); ++id) {
+            SeatRelist.Ticket memory ticket = relay.getTicket(id);
+            (, bool active) = relay.getOffer(id);
+            if (!ticket.listed || active) continue;
+            uint64 expectedId;
+            address expectedBuyer;
+            uint64 oldestId;
+            address oldestBuyer;
+            for (uint256 index; index < 4; ++index) {
+                address buyer = actions.attendees(index);
+                (uint64 entryId, bool waiting) = relay.waitlistEntries(ticket.tierId, buyer);
+                if (!waiting) continue;
+                if (oldestId == 0 || entryId < oldestId) {
+                    oldestId = entryId;
+                    oldestBuyer = buyer;
+                }
+                if (buyer != ticket.holder && (expectedId == 0 || entryId < expectedId)) {
+                    expectedId = entryId;
+                    expectedBuyer = buyer;
+                }
+            }
+            if (oldestBuyer == ticket.holder && _availableTo(ticket.tierId, oldestBuyer)) {
+                expectedId = 0;
+                expectedBuyer = address(0);
+            }
+            (uint64 nextId, address nextBuyer) = relay.nextWaitlistBuyer(id);
+            assertEq(nextId, expectedId);
+            assertEq(nextBuyer, expectedBuyer);
+        }
+    }
+
+    function _availableTo(uint256 tierId, address buyer) private view returns (bool) {
+        for (uint256 id = 1; id < relay.nextTicketId(); ++id) {
+            SeatRelist.Ticket memory ticket = relay.getTicket(id);
+            (, bool active) = relay.getOffer(id);
+            if (ticket.tierId == tierId && ticket.listed && !active && ticket.holder != buyer) return true;
+        }
+        return false;
     }
 }

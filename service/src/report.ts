@@ -18,6 +18,15 @@ export interface PaymentRow {
   standbyOrder?: Hash;
 }
 
+interface WaitlistRow {
+  kind: "joined" | "left" | "allocated";
+  tierId: bigint;
+  entryId: bigint;
+  buyer: Address;
+  ticketId?: bigint;
+  offerId?: bigint;
+}
+
 export async function inspectReceipt(client: ChainClient, deployment: Deployment, hash: Hash) {
   const receipt = await client.getTransactionReceipt({ hash });
   if (receipt.status !== "success") throw new Error(`Transaction ${hash} did not succeed`);
@@ -78,6 +87,13 @@ export async function inspectReceipt(client: ChainClient, deployment: Deployment
       .filter((log) => log.eventName === "TicketListed" || log.eventName === "ListingWithdrawn")
       .map(({ eventName, args }) => ({ kind: eventName === "TicketListed" ? "listed" : "withdrawn", ...args })),
     offers: seatLogs.filter((log) => log.eventName === "OfferReserved").map((log) => log.args),
+    waitlist: seatLogs.flatMap<WaitlistRow>((log) => {
+      if (log.eventName === "WaitlistOfferAllocated") return [{ kind: "allocated", ...log.args }];
+      if (log.eventName === "WaitlistJoined" || log.eventName === "WaitlistLeft") {
+        return [{ kind: log.eventName === "WaitlistJoined" ? "joined" : "left", ...log.args }];
+      }
+      return [];
+    }),
     checkIns: seatLogs.filter((log) => log.eventName === "TicketCheckedIn").map((log) => log.args),
     cancellations: seatLogs.filter((log) => log.eventName === "EventCancelled").map(({ args }) => {
       if (!usesEscrow && args.amount > 0n && tokenLogs.filter(({ args: transfer }) =>
@@ -102,7 +118,8 @@ export async function buildReport(client: ChainClient, store: Store, deployment:
   const cursor = store.cursor(deployment.address);
   const events = store.events(deployment.address);
   const hashes = [...new Set(events.filter((log) =>
-    ["PrimaryPurchased", "TicketImported", "OfferReserved", "TicketResold", "TicketCheckedIn", "EventCancelled", "TicketRefunded", "EscrowReleased"].includes(log.name)
+    ["PrimaryPurchased", "TicketImported", "OfferReserved", "TicketResold", "TicketCheckedIn", "EventCancelled",
+      "TicketRefunded", "EscrowReleased", "WaitlistJoined", "WaitlistLeft"].includes(log.name)
   ).map((log) => log.tx))];
   const evidence: Awaited<ReturnType<typeof inspectReceipt>>[] = [];
   for (const hash of hashes) evidence.push(await inspectReceipt(client, deployment, hash));
@@ -132,13 +149,16 @@ export function reportCsv(report: Awaited<ReturnType<typeof buildReport>>) {
     for (const { ticketId, tierId } of imports) tiers.set(String(ticketId), String(tierId));
   }
   const rows: Record<string, unknown>[] = [];
-  for (const { block, hash, payments, imports, offers, checkIns, cancellations, releases } of report.evidence) {
+  for (const { block, hash, payments, imports, offers, waitlist, checkIns, cancellations, releases } of report.evidence) {
     rows.push(...payments.map((row) => ({ ...row })));
     for (const { ticketId, tierId, holder } of imports) rows.push({ kind: "import", block, hash, ticketId, tierId, to: holder });
     for (const offer of offers) rows.push({
       kind: "reservation", block, hash, ticketId: offer.ticketId, tierId: tiers.get(String(offer.ticketId)),
       offerId: offer.offerId, to: offer.buyer, expiresAt: offer.expiresAt,
     });
+    for (const { kind, tierId, entryId, buyer, ticketId, offerId } of waitlist) {
+      rows.push({ kind: `waitlist-${kind}`, block, hash, tierId, entryId, to: buyer, ticketId, offerId });
+    }
     for (const entry of checkIns) rows.push({
       kind: "check-in", block, hash, ticketId: entry.ticketId, tierId: tiers.get(String(entry.ticketId)),
       from: entry.holder, to: entry.gate,
@@ -156,6 +176,6 @@ export function reportCsv(report: Awaited<ReturnType<typeof buildReport>>) {
       });
     }
   }
-  const columns = ["kind", "block", "hash", "ticketId", "offerId", "from", "to", "amount", "tUSD8", "tierId", "expiresAt", "sponsored", "standbyOrder"];
+  const columns = ["kind", "block", "hash", "ticketId", "offerId", "from", "to", "amount", "tUSD8", "tierId", "expiresAt", "sponsored", "standbyOrder", "entryId"];
   return columns.join(",") + "\n" + rows.map((row) => columns.map((column) => row[column] ?? "").join(",")).join("\n") + "\n";
 }

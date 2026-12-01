@@ -5,28 +5,36 @@ import { mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import { createTestClient, decodeFunctionData, encodeFunctionData, hashMessage, http, parseTransaction, type Abi, type Hex } from "viem";
+import { concatHex, createTestClient, decodeFunctionData, encodeFunctionData, hashMessage, http, parseTransaction, type Abi, type Hex } from "viem";
 import { generatePrivateKey, mnemonicToAccount } from "viem/accounts";
-import { address, contract, publicClient } from "../src/chain.js";
+import { address, contract, legacyReservationAbi, publicClient, type Deployment } from "../src/chain.js";
 import { seatRelistAbi } from "../src/generated/seatRelist.js";
 import { Projection } from "../src/projection.js";
 import { verifiedEvent } from "../src/organizer.js";
 import { auditRecordHash, emptyAuditHead, enrollmentReceipt, queueAuditSigner } from "../src/queue-audit.js";
 import { verifyQueueAudit } from "../src/queue-verify.js";
-import { tokenAuthorization } from "../src/relay.js";
+import { Relay, tokenAuthorization } from "../src/relay.js";
 import { buildReport, reportCsv } from "../src/report.js";
 import { api } from "../src/api.js";
 import { syncEvent } from "../src/indexer.js";
 import { walletTickets } from "../src/tickets.js";
 import { Store } from "../src/store.js";
 import { waitUntil } from "../src/demo.js";
-import { approveUSD8, checkIn, deployEvent, signCheckIn, write } from "../src/transactions.js";
+import { approveUSD8, checkIn, deployEvent, prepareDeployment, signCheckIn, write, type EventSetup } from "../src/transactions.js";
 import { Worker } from "../src/worker.js";
 
-test("Anvil recovers ambiguous and expired reservations, resells once and reconciles payments", { timeout: 55_000 }, async (t) => {
+const reservations = [...seatRelistAbi, ...legacyReservationAbi] as const;
+
+for (const onchain of [true, false]) {
+  const queue = onchain ? "on-chain FIFO" : "service-managed FIFO";
+  test(`Anvil recovers reservations, resells once and reconciles payments with ${queue}`, { timeout: 55_000 },
+    (t) => runAnvil(t, onchain));
+}
+
+async function runAnvil(t: TestContext, onchain: boolean) {
   const socket = createServer();
   socket.listen(0, "127.0.0.1");
   await once(socket, "listening");
@@ -60,7 +68,7 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     }
     const control = createTestClient({ chain: client.chain, transport: http(), mode: "anvil" });
     const mnemonic = "test test test test test test test test test test test junk";
-    const [admin, seller, first, buyer, operator, gate] = Array.from({ length: 6 }, (_, addressIndex) =>
+    const [admin, seller, first, buyer, operator, gate, sponsor] = Array.from({ length: 7 }, (_, addressIndex) =>
       mnemonicToAccount(mnemonic, { addressIndex }),
     );
     const mock = JSON.parse(await readFile("out/MockUSD8.sol/MockUSD8.json", "utf8")) as {
@@ -71,7 +79,20 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     for (const wallet of [seller, buyer]) {
       await write(client, admin, { to: token, data: encodeFunctionData({ abi: mock.abi, functionName: "mint", args: [wallet.address, 2_000_000n] }) });
     }
-    const { deployment } = await deployEvent(client, admin, {
+    async function deploy(setup: EventSetup): Promise<{ deployment: Deployment }> {
+      if (onchain) return deployEvent(client, admin, setup);
+      // The original V5 build uses the same constructor but the service-managed queue.
+      const bytecode = (await readFile("service/test/fixtures/seatrelist-v5-legacy.hex", "utf8")).trim() as Hex;
+      const { constructorData } = await prepareDeployment(client, admin.address, setup);
+      const receipt = await write(client, admin, { data: concatHex([bytecode, constructorData]) });
+      return { deployment: {
+        name: setup.name, address: address(receipt.contractAddress), chainId: client.chain.id, token,
+        deployBlock: Number(receipt.blockNumber), deployTx: receipt.transactionHash, version: 5,
+        categories: setup.categories.map(({ name }) => name),
+      } };
+    }
+
+    const { deployment } = await deploy({
       name: "Local demo", token, treasury: admin.address, operator: operator.address, gates: [gate.address],
       categories: [{ name: "General", price: "2", capacity: 1 }, { name: "Supporter", price: "3", capacity: 2 }],
       saleSeconds: 30, resaleSeconds: 100, checkInSeconds: 300, maxOfferSeconds: 15,
@@ -82,7 +103,7 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     const target = contract(deployment);
     const dbPath = join(path, "queue.sqlite");
     store = new Store(dbPath);
-    const options = { confirmations: 1, offerSeconds: 15, gasPriceCap: 10_000_000_000n };
+    const options = { confirmations: 1, offerSeconds: 15, gasPriceCap: 1_000_000_000_000n };
     const recorded: Hex[] = [];
     const networkFault: typeof client = {
       ...client,
@@ -93,9 +114,17 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
       },
     };
     let worker = new Worker(networkFault, store, [deployment], options, operator);
-    await worker.tick();
-    store.enqueue(deployment.address, "1", first.address, deployment.deployBlock);
-    store.enqueue(deployment.address, "1", buyer.address, deployment.deployBlock);
+    if (onchain) {
+      for (const wallet of [first, buyer]) {
+        await write(client, wallet, { to: deployment.address, data: encodeFunctionData({
+          abi: seatRelistAbi, functionName: "updateWaitlist", args: [1n, true, 0n],
+        }) });
+      }
+    } else {
+      await worker.tick();
+      store.enqueue(deployment.address, "1", first.address, deployment.deployBlock);
+      store.enqueue(deployment.address, "1", buyer.address, deployment.deployBlock);
+    }
     await approveUSD8(client, seller, deployment, 2_000_000n);
     const purchaseId = hashMessage("purchase");
     await write(client, seller, {
@@ -141,16 +170,29 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
       data: encodeFunctionData({ abi: seatRelistAbi, functionName: "listForResale", args: [BigInt(importedTicket.ticketId)] }),
     });
     await syncEvent(client, store, deployment, 1);
-    store.enqueue(deployment.address, "2", buyer.address, deployment.deployBlock);
-    assert.equal(new Projection(store, deployment).eligible()[0]?.listing.ticketId, importedTicket.ticketId);
-    const supporterEntry = store.currentEntries(deployment.address).find(({ tier }) => tier === "2");
-    assert(supporterEntry);
-    store.withdraw(supporterEntry.id);
+    if (onchain) {
+      await write(client, buyer, { to: deployment.address, data: encodeFunctionData({
+        abi: seatRelistAbi, functionName: "updateWaitlist", args: [2n, true, 0n],
+      }) });
+      const [supporterId, supporterBuyer] = await client.readContract({
+        ...target, functionName: "nextWaitlistBuyer", args: [BigInt(importedTicket.ticketId)],
+      });
+      assert.equal(supporterBuyer, buyer.address);
+      await write(client, buyer, { to: deployment.address, data: encodeFunctionData({
+        abi: seatRelistAbi, functionName: "updateWaitlist", args: [2n, false, supporterId],
+      }) });
+    } else {
+      store.enqueue(deployment.address, "2", buyer.address, deployment.deployBlock);
+      assert.equal(new Projection(store, deployment).eligible()[0]?.listing.ticketId, importedTicket.ticketId);
+      const supporterEntry = store.currentEntries(deployment.address).find(({ tier }) => tier === "2");
+      assert(supporterEntry);
+      store.withdraw(supporterEntry.id);
+    }
     const outdated = await signCheckIn(client, deployment, seller, gate.address, 1n);
     await write(client, seller, {
       to: deployment.address, data: encodeFunctionData({ abi: seatRelistAbi, functionName: "listForResale", args: [1n] }),
     });
-    assert.equal(await worker.tick(), "submitted");
+    assert.equal(await worker.tick(deployment.address), "submitted");
     assert.equal(store.nextJob()?.hash, recorded[0]);
     await control.mine({ blocks: 1 });
     store.close();
@@ -193,6 +235,11 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     assert.equal(report.resaleUSD8, "2");
     assert.equal(report.payments[1].to, seller.address);
     assert.equal(report.evidence.flatMap((entry) => entry.offers).length, 2);
+    if (onchain) {
+      const allocations = report.evidence.flatMap((entry) => entry.waitlist).filter(({ kind }) => kind === "allocated");
+      assert.deepEqual(allocations.map(({ entryId, buyer }) => [entryId, buyer]), [[1n, first.address], [2n, buyer.address]]);
+      assert.match(reportCsv(report), /waitlist-allocated,/);
+    }
     assert.equal(report.evidence.flatMap((entry) => entry.checkIns).length, 1);
 
     // Version 5 escrow holds ticket sales until check-in, then any wallet releases them net of the fixed service fee.
@@ -214,10 +261,17 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     await write(client, admin, { to: token, data: encodeFunctionData({
       abi: mock.abi, functionName: "mint", args: [first.address, 2_000_000n],
     }) });
-    await approveUSD8(client, first, escrowEvent, 2_000_000n);
-    await write(client, first, { to: escrowEvent.address, data: encodeFunctionData({
-      abi: seatRelistAbi, functionName: "buyPrimary", args: [1n, hashMessage("escrow-purchase")],
-    }) });
+    const relay = new Relay(client, store, sponsor, options.gasPriceCap, options.confirmations);
+    const escrowPurchaseId = hashMessage("escrow-purchase");
+    const terms = await relay.authorizePrimary(escrowEvent, first.address, 1n, escrowPurchaseId);
+    const escrowSignature = await first.signTypedData({ ...terms, domain: { ...terms.domain, chainId: 31337n } });
+    const nativeBefore = await client.getBalance({ address: first.address });
+    const sponsored = await relay.submitPrimary(escrowEvent, first.address, 1n, escrowPurchaseId,
+      terms.message.validAfter, terms.message.validBefore, escrowSignature);
+    const receipt = await client.waitForTransactionReceipt({ hash: sponsored });
+    assert.equal(receipt.status, "success");
+    assert.equal(address(receipt.from), sponsor.address);
+    assert.equal(await client.getBalance({ address: first.address }), nativeBefore);
     const balance = (wallet: `0x${string}`) => client.readContract({
       address: token, abi: mock.abi, functionName: "balanceOf", args: [wallet],
     }) as Promise<bigint>;
@@ -257,8 +311,32 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     assert.equal(escrowReport.releasedUSD8, "1.98");
     assert.equal(escrowReport.serviceFeeUSD8, "0.02");
     assert.match(reportCsv(escrowReport), /service-fee,/);
+    assert.equal(await balance(escrowEvent.address), 0n);
 
-    await t.test("the independent verifier rejects hash tampering and a newly signed false skip", async () => {
+    if (onchain) {
+      const { deployment: refundEvent } = await deployEvent(client, admin, {
+        name: "Escrow refund", token, treasury: admin.address, operator: operator.address, gates: [],
+        categories: [{ name: "General", price: "2", capacity: 1 }],
+        saleSeconds: 30, resaleSeconds: 60, checkInSeconds: 120, maxOfferSeconds: 15,
+      });
+      const sellerBefore = await balance(seller.address);
+      await approveUSD8(client, seller, refundEvent, 2_000_000n);
+      await write(client, seller, { to: refundEvent.address, data: encodeFunctionData({
+        abi: seatRelistAbi, functionName: "buyPrimary", args: [1n, hashMessage("refund-purchase")],
+      }) });
+      await write(client, admin, { to: refundEvent.address,
+        data: encodeFunctionData({ abi: seatRelistAbi, functionName: "cancelEvent" }) });
+      await write(client, seller, { to: refundEvent.address,
+        data: encodeFunctionData({ abi: seatRelistAbi, functionName: "claimRefund", args: [1n] }) });
+      await syncEvent(client, store, refundEvent, 1);
+      const refundReport = await buildReport(client, store, refundEvent);
+      assert.equal(refundReport.refundUSD8, "2");
+      assert.equal(refundReport.fundedUSD8, "0");
+      assert.equal(refundReport.payments.find(({ kind }) => kind === "refund")?.from, refundEvent.address);
+      assert.equal(await balance(seller.address), sellerBefore);
+    }
+
+    if (!onchain) await t.test("the independent verifier rejects hash tampering and a newly signed false skip", async () => {
       assert.ok(store);
       const page = store.auditPage(deployment.address, "1", 0, 100)!;
       const signer = queueAuditSigner(store.queueAuditKey(generatePrivateKey));
@@ -298,16 +376,20 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
       assert.ok(!missing.ok && /reservation is missing/.test(missing.reason), JSON.stringify(missing));
     });
 
-    const { deployment: recovery } = await deployEvent(client, admin, {
+    const { deployment: recovery } = await deploy({
       name: "Operator recovery", token, treasury: admin.address, operator: operator.address, gates: [],
       categories: [{ name: "General", price: "2", capacity: 1 }],
       saleSeconds: 45, resaleSeconds: 100, checkInSeconds: 120, maxOfferSeconds: 20,
     });
-    const recoveryOptions = { ...options, gasPriceCap: 1_000_000_000_000n };
     const unavailable = { ...client, async sendRawTransaction() { throw new Error("Offline before sending"); } };
-    const recoveringWorker = new Worker(unavailable, store, [recovery], recoveryOptions, operator);
+    const recoveringWorker = new Worker(unavailable, store, [recovery], options, operator);
+    if (onchain) {
+      await write(client, buyer, { to: recovery.address, data: encodeFunctionData({
+        abi: seatRelistAbi, functionName: "updateWaitlist", args: [1n, true, 0n],
+      }) });
+    }
     await recoveringWorker.tick();
-    store.enqueue(recovery.address, "1", buyer.address, recovery.deployBlock);
+    if (!onchain) store.enqueue(recovery.address, "1", buyer.address, recovery.deployBlock);
     const entry = new Projection(store, recovery).entry("1", buyer.address)!;
     const orderRef = store.standbyReference(entry.id);
     const validBefore = await client.readContract({ ...contract(recovery), functionName: "resaleClose" });
@@ -329,11 +411,12 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     assert.ok(job);
     const transaction = parseTransaction(job.raw);
     assert.ok(transaction.data);
-    const reserve = decodeFunctionData({ abi: seatRelistAbi, data: transaction.data });
+    const reserve = decodeFunctionData({ abi: reservations, data: transaction.data });
     // The buyer spent their tUSD8 at the first event. They still receive the regular FIFO offer.
-    assert.equal(reserve.functionName, "reserveOffer");
-    const restoredWorker = new Worker(client, store, [recovery], recoveryOptions, operator);
-    await assert.rejects(restoredWorker.releaseExpired(recovery), /original reservation deadline/);
+    assert.ok(reserve.functionName === "reserveNextOffer" || reserve.functionName === "reserveOffer");
+    assert.equal(reserve.functionName, onchain ? "reserveNextOffer" : "reserveOffer");
+    const restoredWorker = new Worker(client, store, [recovery], options, operator);
+    await assert.rejects(restoredWorker.releaseExpired(recovery), /original transaction deadline/);
     await control.setNextBlockTimestamp({ timestamp: reserve.args[4] });
     await control.mine({ blocks: 1 });
     const replacement = await restoredWorker.releaseExpired(recovery);
@@ -348,11 +431,11 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     assert.equal(await recoveringWorker.tick(), "submitted");
     const pendingStandby = store.nextJob(recovery.address)!;
     assert.equal(store.stopStandby(entry.id, orderRef), false);
-    assert.equal(decodeFunctionData({ abi: seatRelistAbi, data: parseTransaction(pendingStandby.raw).data! }).functionName,
-      "reserveStandbyOffer");
+    assert.equal(decodeFunctionData({ abi: reservations, data: parseTransaction(pendingStandby.raw).data! }).functionName,
+      onchain ? "reserveNextStandbyOffer" : "reserveStandbyOffer");
     store.close();
     store = new Store(dbPath);
-    const restarted = new Worker(client, store, [recovery], recoveryOptions, operator);
+    const restarted = new Worker(client, store, [recovery], options, operator);
     const beforeStandby = await control.snapshot();
     assert.equal(await restarted.tick(), "rebroadcast");
     await waitUntil(async () => (await restarted.tick()) === "success" ? true : undefined, "standby receipt", 8_000);
@@ -365,7 +448,7 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     assert.equal(standbyReport.payments[1].to, seller.address);
     assert.equal(standbyReport.payments[1].sponsored, true);
 
-    await t.test("the CLI verifies a re-mined standby fill and rejects a confirmed allocation outside the journal", async () => {
+    if (!onchain) await t.test("the CLI verifies a re-mined standby fill and rejects a confirmed allocation outside the journal", async () => {
       assert.ok(store);
       const original = store.auditPage(recovery.address, "1", 0, 100)!;
       const oldBlock = original.head.asOf;
@@ -412,7 +495,7 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
         await write(client, buyer, { to: recovery.address,
           data: encodeFunctionData({ abi: seatRelistAbi, functionName: "listForResale", args: [1n] }) });
         const now = (await client.getBlock()).timestamp;
-        await write(client, operator, { to: recovery.address, data: encodeFunctionData({ abi: seatRelistAbi,
+        await write(client, operator, { to: recovery.address, data: encodeFunctionData({ abi: legacyReservationAbi,
           functionName: "reserveOffer", args: [1n, 2n, 1n, first.address, now + 15n] }) });
         await syncEvent(client, store, recovery, 1);
         await assert.rejects(runCli(), (error: unknown) => {
@@ -440,4 +523,4 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     }
     await rmdir(path);
   }
-});
+}

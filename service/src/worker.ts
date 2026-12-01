@@ -9,14 +9,17 @@ import {
   parseSignature,
   TransactionReceiptNotFoundError,
   TransactionNotFoundError,
+  type Hex,
   type LocalAccount,
 } from "viem";
-import { contract, sameAddress, type ChainClient, type Deployment } from "./chain.js";
+import { contract, hasOnchainWaitlist, legacyReservationAbi, sameAddress, type ChainClient, type Deployment } from "./chain.js";
 import type { Address } from "viem";
 import { syncEvent } from "./indexer.js";
 import { Projection } from "./projection.js";
-import type { Job, StandbyOrder, Store } from "./store.js";
+import type { DecisionBasis, Job, QueueEntry, StandbyOrder, Store } from "./store.js";
 import { seatRelistAbi } from "./generated/seatRelist.js";
+
+const reservationAbi = [...seatRelistAbi, ...legacyReservationAbi] as const;
 
 export interface WorkerOptions {
   confirmations: number;
@@ -129,16 +132,18 @@ export class Worker {
   async releaseExpired(deployment: Deployment) {
     const job = this.store.nextJob(deployment.address);
     if (!job || !this.operator || !sameAddress(this.operator.address, job.signer)) {
-      throw new Error("The original queue signer and a pending reservation are required");
+      throw new Error("The original queue signer and a pending queue transaction are required");
     }
     const tx = parseTransaction(job.raw);
     if (!tx.data || tx.type !== "legacy") throw new Error("Unknown reservation transaction format");
-    const call = decodeFunctionData({ abi: seatRelistAbi, data: tx.data });
-    if (call.functionName !== "reserveOffer" && call.functionName !== "reserveStandbyOffer") {
-      throw new Error("Pending transaction is not a reservation");
+    const call = decodeFunctionData({ abi: reservationAbi, data: tx.data });
+    if (call.functionName !== "reserveOffer" && call.functionName !== "reserveStandbyOffer" &&
+        call.functionName !== "reserveNextOffer" && call.functionName !== "reserveNextStandbyOffer" &&
+        call.functionName !== "updateWaitlistWithAuthorization") {
+      throw new Error("Pending transaction is not a queue update or reservation");
     }
     const block = await this.client.getBlock({ blockTag: "latest" });
-    if (block.timestamp < call.args[4]) throw new Error("Wait until the original reservation deadline");
+    if (block.timestamp < call.args[4]) throw new Error("Wait until the original transaction deadline");
     const nonce = await this.client.getTransactionCount({ address: job.signer, blockNumber: block.number });
     if (nonce > job.nonce) return { state: "already-mined", hash: job.hash };
     const suggested = await this.client.getGasPrice();
@@ -153,10 +158,26 @@ export class Worker {
     return { state: "replacement-broadcast", hash };
   }
 
+  async relayWaitlistUpdate(
+    deployment: Deployment, args: readonly [bigint, Address, boolean, bigint, bigint, Hex],
+  ) {
+    const operator = this.operator;
+    if (!operator) return;
+    const functionName = "updateWaitlistWithAuthorization";
+    const data = encodeFunctionData({ abi: seatRelistAbi, functionName, args });
+    const pending = this.store.nextJob();
+    if (pending) {
+      if (pending.event === deployment.address && parseTransaction(pending.raw).data === data) return pending.hash;
+      return;
+    }
+    await this.client.simulateContract({ ...contract(deployment), account: operator.address, functionName, args });
+    return this.submit(deployment, operator, 0, data);
+  }
+
   private async reconcile(job: Job) {
     const cursor = this.store.cursor(job.event);
     if (!cursor) return "waiting-for-index";
-    const indexed = this.store.confirmedReservation(job.event, job.hash);
+    const indexed = this.store.confirmedQueueTransaction(job.event, job.hash);
     if (indexed !== undefined) {
       this.store.resolveJob(job.id, "mined", indexed);
       return "success";
@@ -190,7 +211,8 @@ export class Worker {
   private async reserveOne(deployment: Deployment, operator: LocalAccount) {
     const view = new Projection(this.store, deployment);
     if (!view.cursor) return false;
-    const proposals = view.eligible();
+    const onchain = hasOnchainWaitlist(deployment);
+    const proposals = onchain ? view.availableListings().map((listing) => ({ listing, candidates: [] })) : view.eligible();
     if (!proposals.length) return false;
     const target = contract(deployment);
     const [authorized, block, resaleClose, maxDuration, cancelled] = await Promise.all([
@@ -203,70 +225,97 @@ export class Worker {
     if (cancelled || !sameAddress(authorized, operator.address) || block.timestamp >= resaleClose) return false;
     const duration = BigInt(this.options.offerSeconds);
     const desired = block.timestamp + (duration < maxDuration ? duration : maxDuration);
-    const expiresAt = desired < resaleClose ? desired : resaleClose;
-    if (expiresAt - block.timestamp < 5n) return false;
+    const deadline = desired < resaleClose ? desired : resaleClose;
+    if (deadline - block.timestamp < 5n) return false;
 
-    for (const proposal of proposals) {
-      const { listing, candidates } = proposal;
+    for (const { listing, candidates } of proposals) {
       const ticketId = BigInt(listing.ticketId);
+      const snapshot = { ...target, blockNumber: block.number };
       const [ticket, [, offerActive]] = await Promise.all([
-        this.client.readContract({ ...target, functionName: "getTicket", args: [ticketId] }),
-        this.client.readContract({ ...target, functionName: "getOffer", args: [ticketId] }),
+        this.client.readContract({ ...snapshot, functionName: "getTicket", args: [ticketId] }),
+        this.client.readContract({ ...snapshot, functionName: "getOffer", args: [ticketId] }),
       ]);
       if (!ticket.listed || ticket.listingId !== BigInt(listing.listingId) || offerActive) continue;
 
-      // If the oldest candidate already has a more recent on-chain offer, wait for the index.
-      const first = candidates[0];
-      if (first.afterBlock > view.cursor.block) continue;
-      const [activeTicket] = await this.client.readContract({
-        ...target, functionName: "activeOfferFor", args: [ticket.tierId, first.buyer],
-      });
-      if (activeTicket !== 0n) continue;
+      let entry: QueueEntry | undefined = candidates[0];
+      if (onchain) {
+        const [entryId, buyer] = await this.client.readContract({ ...snapshot, functionName: "nextWaitlistBuyer", args: [ticketId] });
+        if (!entryId) continue;
+        entry = view.entry(String(ticket.tierId), buyer);
+        // Wait for the selected join to be indexed so the worker can attach that entry's standby order.
+        if (entry?.onchainId !== String(entryId)) continue;
+      } else {
+        if (!entry || entry.afterBlock > view.cursor.block) continue;
+        const [activeTicket] = await this.client.readContract({
+          ...snapshot, functionName: "activeOfferFor", args: [ticket.tierId, entry.buyer],
+        });
+        if (activeTicket !== 0n) continue;
+      }
 
-      const args = [ticketId, ticket.listingId, ticket.lastOfferId, first.buyer, expiresAt] as const;
-      const order = (deployment.version ?? 1) >= 3 ? this.store.standbyOrder(first.id) : undefined;
-      const data = await this.reservationData(deployment, operator.address, args, order, block.timestamp);
-      const [nonce, gasPrice, balance] = await Promise.all([
-        this.client.getTransactionCount({ address: operator.address, blockTag: "pending" }),
-        this.client.getGasPrice(),
-        this.client.getBalance({ address: operator.address }),
-      ]);
-      if (gasPrice > this.options.gasPriceCap) throw new Error("Reservation exceeds configured gas price cap");
-      if (balance < 21_000n * gasPrice) throw new Error("Queue operator is out of testnet gas");
-      const gas = await this.client.estimateGas({ account: operator.address, to: deployment.address, data });
-      const gasLimit = gas * 120n / 100n;
-      if (balance < gasLimit * gasPrice) throw new Error("Queue operator is out of testnet gas");
-      const raw = await operator.signTransaction({
-        chainId: deployment.chainId, type: "legacy", to: deployment.address, data, gas: gasLimit, gasPrice, nonce,
-      });
-      const job = { event: deployment.address, entryId: first.id, signer: operator.address, nonce, raw, hash: keccak256(raw) };
-      if (!this.store.storeJob(job, order?.signature ?? null,
-        { basis: view.cursor, ticketId: listing.ticketId, listingId: listing.listingId })) return false;
-      await this.broadcast(job);
-      return true;
+      const order = (deployment.version ?? 1) >= 3 ? this.store.standbyOrder(entry.id) : undefined;
+      const listingArgs = [ticketId, ticket.listingId, ticket.lastOfferId] as const;
+      const data = await this.reservationData(deployment, operator.address, listingArgs, entry, deadline, order, block.timestamp);
+      const basis = { basis: view.cursor, ticketId: listing.ticketId, listingId: listing.listingId };
+      return Boolean(await this.submit(deployment, operator, entry.id, data, order?.signature ?? null, basis));
     }
     return false;
   }
 
   private async reservationData(
-    event: Deployment, account: Address, args: readonly [bigint, bigint, bigint, Address, bigint],
+    event: Deployment, account: Address, listing: readonly [bigint, bigint, bigint], entry: QueueEntry, deadline: bigint,
     order: StandbyOrder | undefined, time: bigint,
   ) {
     const target = contract(event);
+    const legacy = { address: event.address, abi: reservationAbi };
+    const legacyArgs = [...listing, entry.buyer, deadline] as const;
+    const onchainArgs = entry.onchainId ? [...listing, BigInt(entry.onchainId), deadline] as const : undefined;
     if (order && BigInt(order.validBefore) > time) {
       const { r, s, yParity } = parseSignature(order.signature);
       const authorization = { validAfter: 0n, validBefore: BigInt(order.validBefore), v: 27 + yParity, r, s };
-      const standbyArgs = [...args, order.orderRef, authorization] as const;
       try {
-        await this.client.simulateContract({ ...target, functionName: "reserveStandbyOffer", args: standbyArgs, account });
-        return encodeFunctionData({ abi: seatRelistAbi, functionName: "reserveStandbyOffer", args: standbyArgs });
+        if (onchainArgs) {
+          const call = { functionName: "reserveNextStandbyOffer", args: [...onchainArgs, order.orderRef, authorization] } as const;
+          await this.client.simulateContract({ ...target, ...call, account });
+          return encodeFunctionData({ abi: target.abi, ...call });
+        }
+        const call = { functionName: "reserveStandbyOffer", args: [...legacyArgs, order.orderRef, authorization] } as const;
+        await this.client.simulateContract({ ...legacy, ...call, account });
+        return encodeFunctionData({ abi: legacy.abi, ...call });
       } catch (error) {
         // A revoked authorization or insufficient balance still earns this buyer the normal offer.
         if (!(error instanceof BaseError) || !error.walk((cause) => cause instanceof ContractFunctionRevertedError)) throw error;
       }
     }
-    await this.client.simulateContract({ ...target, functionName: "reserveOffer", args, account });
-    return encodeFunctionData({ abi: seatRelistAbi, functionName: "reserveOffer", args });
+    if (onchainArgs) {
+      const call = { functionName: "reserveNextOffer", args: onchainArgs } as const;
+      await this.client.simulateContract({ ...target, ...call, account });
+      return encodeFunctionData({ abi: target.abi, ...call });
+    }
+    const call = { functionName: "reserveOffer", args: legacyArgs } as const;
+    await this.client.simulateContract({ ...legacy, ...call, account });
+    return encodeFunctionData({ abi: legacy.abi, ...call });
+  }
+
+  private async submit(event: Deployment, operator: LocalAccount, entryId: number, data: Hex,
+    signature?: Hex | null, basis?: DecisionBasis,
+  ) {
+    const [nonce, gasPrice, balance] = await Promise.all([
+      this.client.getTransactionCount({ address: operator.address, blockTag: "pending" }),
+      this.client.getGasPrice(),
+      this.client.getBalance({ address: operator.address }),
+    ]);
+    if (gasPrice > this.options.gasPriceCap) throw new Error("Queue transaction exceeds the configured gas price cap");
+    if (balance < 21_000n * gasPrice) throw new Error("Queue operator is out of testnet gas");
+    const gas = await this.client.estimateGas({ account: operator.address, to: event.address, data });
+    const gasLimit = gas * 120n / 100n;
+    if (balance < gasLimit * gasPrice) throw new Error("Queue operator is out of testnet gas");
+    const raw = await operator.signTransaction({
+      chainId: event.chainId, type: "legacy", to: event.address, data, gas: gasLimit, gasPrice, nonce,
+    });
+    const job = { event: event.address, entryId, signer: operator.address, nonce, raw, hash: keccak256(raw) };
+    if (!this.store.storeJob(job, signature, basis)) return;
+    await this.broadcast(job);
+    return job.hash;
   }
 
   private async broadcast(job: Pick<Job, "raw" | "hash">) {

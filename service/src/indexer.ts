@@ -1,5 +1,5 @@
 import { parseEventLogs, type Address } from "viem";
-import type { ChainClient, Deployment } from "./chain.js";
+import { hasOnchainWaitlist, type ChainClient, type Deployment } from "./chain.js";
 import { seatRelistAbi } from "./generated/seatRelist.js";
 import type { ChainEvent, Store } from "./store.js";
 
@@ -45,7 +45,9 @@ export async function syncEvent(client: ChainClient, store: Store, deployment: D
   }
 
   // Preserve the upgrade boundary before a multi-page catch-up, including across process restarts.
-  if (target >= deployment.deployBlock) store.startQueueAudit(deployment.address, cursor?.block ?? target);
+  if (!hasOnchainWaitlist(deployment) && target >= deployment.deployBlock) {
+    store.startQueueAudit(deployment.address, cursor?.block ?? target);
+  }
   let start = (cursor?.block ?? deployment.deployBlock - 1) + 1;
   for (let page = 0; start <= target && page < maxPages; page++) {
     const end = Math.min(target, start + PAGE_SIZE - 1);

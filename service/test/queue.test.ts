@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hashMessage } from "viem";
+import { decodeFunctionData, hashMessage, keccak256, parseTransaction, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { generateVAPIDKeys } from "web-push";
 import { Auth } from "../src/auth.js";
-import { eventDetails, type Deployment } from "../src/chain.js";
+import { eventDetails, legacyReservationAbi, parseDeployment, type ChainClient, type Deployment } from "../src/chain.js";
 import { Projection } from "../src/projection.js";
 import { Push, pushSubscription } from "../src/push.js";
 import { Store, type ChainEvent } from "../src/store.js";
+import { Worker } from "../src/worker.js";
 
 const accounts = Array.from({ length: 6 }, () => privateKeyToAccount(generatePrivateKey()));
 const [seller, first, next, other, operator, contractAccount] = accounts.map((account) => account.address);
@@ -74,6 +75,93 @@ test("FIFO skips the holder, isolates tiers and restores entries when a receipt 
     assert.equal(store.nextJob()?.hash, job.hash);
     assert.equal(view.status("1", first).state, "assigning");
     assert.equal(view.entry("1", first)?.id, selected.id);
+  } finally {
+    store.close();
+  }
+});
+
+test("version 5 projects same-block offers and rebuilds queue order from canonical joins", () => {
+  const store = new Store(":memory:");
+  const onchain = { ...event, version: 5, onchainWaitlist: true as const };
+  try {
+    store.commitPage(onchain.address, checkpoint(100, 1_000), []);
+    store.enqueue(onchain.address, "1", other, 100);
+    const join = log("WaitlistJoined", 101, { tierId: "1", buyer: first, entryId: "1" });
+    store.commitPage(onchain.address, checkpoint(101, 1_010), [
+      join,
+      { ...log("WaitlistJoined", 101, { tierId: "1", buyer: next, entryId: "2" }), index: 1 },
+      { ...log("PrimaryPurchased", 101, { ticketId: "1", tierId: "1" }), index: 2 },
+      { ...log("TicketListed", 101, { ticketId: "1", listingId: "1", holder: seller }), index: 3 },
+      { ...log("OfferReserved", 101, { ticketId: "1", listingId: "1", offerId: "1", buyer: first, expiresAt: 1_060 }), index: 4 },
+      { ...log("WaitlistOfferAllocated", 101, { ticketId: "1", tierId: "1", entryId: "1", offerId: "1", buyer: first }), index: 5, tx: hashMessage("OfferReserved101") },
+    ]);
+    const before = new Projection(store, onchain);
+    assert.equal(before.status("1", other).state, "absent");
+    assert.equal(before.status("1", first).state, "reserved");
+    assert.equal(before.status("1", next).position, 1);
+    const entryId = before.status("1", first).entryId!;
+    store.standbyReference(entryId);
+
+    store.rewind(onchain.address, 100);
+    store.commitPage(onchain.address, { ...checkpoint(101, 1_011), hash: hashMessage("replacement block") }, [
+      { ...join, args: { tierId: "1", buyer: next, entryId: "1" }, tx: hashMessage("next join") },
+      { ...join, args: { tierId: "1", buyer: first, entryId: "2" }, tx: hashMessage("first join"), index: 1 },
+    ]);
+    const after = new Projection(store, onchain);
+    assert.equal(after.status("1", next).position, 1);
+    assert.equal(after.status("1", first).position, 2);
+    assert.equal(after.status("1", first).onchainEntryId, "2");
+    assert.notEqual(after.status("1", first).entryId, entryId);
+  } finally {
+    store.close();
+  }
+});
+
+test("version 4 selects the legacy FIFO buyer and broadcasts the deployed reservation selector", async () => {
+  const legacy = parseDeployment({ ...event, version: 4 });
+  const store = new Store(":memory:");
+  const indexed = checkpoint(101, 1_010);
+  let submitted: Hex | undefined;
+  const client = {
+    getBlockNumber: async () => 101n,
+    getBlock: async () => ({ number: 101n, timestamp: 1_010n, hash: indexed.hash }),
+    async readContract({ functionName }: { functionName: string }) {
+      switch (functionName) {
+        case "queueOperator": return operator;
+        case "resaleClose": return 2_000n;
+        case "maxOfferDuration": return 100n;
+        case "cancelled": return false;
+        case "getTicket": return { listed: true, tierId: 1n, listingId: 1n, lastOfferId: 0n };
+        case "getOffer": return [{}, false];
+        case "activeOfferFor": return [0n, 0n];
+        default: throw new Error(`Unsupported V4 read: ${functionName}`);
+      }
+    },
+    async simulateContract({ functionName }: { functionName: string }) {
+      assert.equal(functionName, "reserveOffer");
+    },
+    getTransactionCount: async () => 0,
+    getBalance: async () => 100_000n,
+    getGasPrice: async () => 1n,
+    estimateGas: async () => 50_000n,
+    async sendRawTransaction({ serializedTransaction }: { serializedTransaction: Hex }) {
+      submitted = parseTransaction(serializedTransaction).data;
+      return keccak256(serializedTransaction);
+    },
+  } as unknown as ChainClient;
+  try {
+    store.enqueue(legacy.address, "1", first, 100);
+    store.enqueue(legacy.address, "1", next, 100);
+    store.commitPage(legacy.address, indexed, [
+      log("TicketImported", 100, { ticketId: "1", tierId: "1", holder: seller }),
+      log("TicketListed", 101, { ticketId: "1", listingId: "1", holder: seller }),
+    ]);
+    const worker = new Worker(client, store, [legacy], { confirmations: 1, offerSeconds: 30, gasPriceCap: 2n }, accounts[4]);
+    assert.equal(await worker.tick(legacy.address), "submitted");
+    assert.ok(submitted);
+    assert.deepEqual(decodeFunctionData({ abi: legacyReservationAbi, data: submitted }), {
+      functionName: "reserveOffer", args: [1n, 1n, 0n, first, 1_040n],
+    });
   } finally {
     store.close();
   }

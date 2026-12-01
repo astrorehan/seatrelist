@@ -29,6 +29,11 @@ const multicallClockAbi = parseAbi([
   "function getCurrentBlockTimestamp() view returns (uint256)",
 ]);
 
+export const legacyReservationAbi = parseAbi([
+  "function reserveOffer(uint256 ticketId, uint64 listingId, uint64 lastOfferId, address buyer, uint64 expiresAt)",
+  "function reserveStandbyOffer(uint256 ticketId, uint64 listingId, uint64 lastOfferId, address buyer, uint64 expiresAt, bytes32 orderRef, (uint64 validAfter, uint64 validBefore, uint8 v, bytes32 r, bytes32 s) authorization)",
+]);
+
 export interface Deployment {
   name: string;
   address: Address;
@@ -38,6 +43,7 @@ export interface Deployment {
   deployTx: Hash;
   categories: string[];
   version?: number;
+  onchainWaitlist?: true;
   details?: EventDetails;
   demoListing?: { title: string; category: string };
 }
@@ -143,13 +149,14 @@ export async function assertChain(client: ChainClient, expected: number) {
 export function parseDeployment(value: unknown): Deployment {
   if (typeof value !== "object" || value === null) throw new Error("Invalid deployment");
   const entry = value as Record<string, unknown>;
-  const { name, chainId, deployBlock, deployTx, categories, version = 1 } = entry;
+  const { name, chainId, deployBlock, deployTx, categories, version = 1, onchainWaitlist } = entry;
   if (
     typeof name !== "string" || !name.trim() || typeof chainId !== "number" || !Number.isSafeInteger(chainId) ||
     chainId <= 0 || typeof deployBlock !== "number" || !Number.isSafeInteger(deployBlock) || deployBlock < 0 ||
     typeof deployTx !== "string" || !isHash(deployTx) || !Array.isArray(categories) || categories.length === 0 ||
     !categories.every((category): category is string => typeof category === "string" && !!category.trim()) ||
-    (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5)
+    (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5) ||
+    (onchainWaitlist !== undefined && (onchainWaitlist !== true || version !== 5))
   ) throw new Error("Invalid deployment manifest fields");
   const token = address(entry.token);
   let demoListing: Deployment["demoListing"];
@@ -162,6 +169,7 @@ export function parseDeployment(value: unknown): Deployment {
   if (chainId === AEVUM_CHAIN_ID && !sameAddress(token, TUSD8)) throw new Error("Aevum requires official tUSD8");
   return {
     name, chainId, address: address(entry.address), token, deployBlock, deployTx, categories, version,
+    ...(onchainWaitlist === true ? { onchainWaitlist } : {}),
     ...(entry.details === undefined ? {} : { details: eventDetails(entry.details, categories.length) }),
     ...(demoListing ? { demoListing } : {}),
   };
@@ -182,6 +190,10 @@ export async function loadDeployments(path: string): Promise<Deployment[]> {
 
 export function contract(deployment: Deployment) {
   return { address: deployment.address, abi: seatRelistAbi } as const;
+}
+
+export function hasOnchainWaitlist(deployment: Deployment) {
+  return deployment.onchainWaitlist === true;
 }
 
 export async function verifyDeployment(client: ChainClient, deployment: Deployment) {

@@ -71,7 +71,7 @@ export function parseEventSetup(value: Record<string, unknown>, paymentToken = v
   };
 }
 
-export async function prepareDeployment(client: ChainClient, organizer: Address, setup: EventSetup) {
+export async function prepareDeployment(client: ChainClient, organizer: Address, setup: EventSetup, fee = serviceFee()) {
   if (client.chain.id === AEVUM_CHAIN_ID && !sameAddress(setup.token, TUSD8)) throw new Error("Use official Aevum tUSD8");
   const decimals = await client.readContract({ address: setup.token, abi: erc20Abi, functionName: "decimals" });
   if (decimals !== 6) throw new Error("SeatRelist expects a six-decimal ERC-20");
@@ -82,7 +82,7 @@ export async function prepareDeployment(client: ChainClient, organizer: Address,
   const config = {
     paymentToken: setup.token, organizer, treasury: setup.treasury, queueOperator: setup.operator,
     saleClose, resaleClose, checkInOpen: resaleClose, checkInClose, maxOfferDuration: BigInt(setup.maxOfferSeconds),
-    name: setup.name, ...serviceFee(),
+    name: setup.name, ...fee,
   };
   const tiers = setup.categories.map((category) => {
     if (!/^\d+(?:\.\d{1,6})?$/.test(category.price) || !Number.isSafeInteger(category.capacity) ||
@@ -97,14 +97,14 @@ export async function prepareDeployment(client: ChainClient, organizer: Address,
   return { data, constructorArgs, constructorData };
 }
 
-export async function deployEvent(client: ChainClient, organizer: LocalAccount, setup: EventSetup) {
-  const { data, constructorArgs, constructorData } = await prepareDeployment(client, organizer.address, setup);
+export async function deployEvent(client: ChainClient, organizer: LocalAccount, setup: EventSetup, fee?: ReturnType<typeof serviceFee>) {
+  const { data, constructorArgs, constructorData } = await prepareDeployment(client, organizer.address, setup, fee);
   const receipt = await write(client, organizer, { data });
   if (!receipt.contractAddress) throw new Error("Deployment receipt has no contract address");
   const deployment: Deployment = {
     name: setup.name, address: address(receipt.contractAddress), chainId: client.chain.id, token: setup.token,
     deployBlock: Number(receipt.blockNumber), deployTx: receipt.transactionHash,
-    categories: setup.categories.map(({ name }) => name), version: 5,
+    categories: setup.categories.map(({ name }) => name), version: 5, onchainWaitlist: true,
     ...(setup.details ? { details: setup.details } : {}),
   };
   return { deployment, constructorArgs, constructorData };

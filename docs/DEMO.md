@@ -1,5 +1,11 @@
 # SeatRelist demo on QDay Aevum Testnet
 
+## Self-serve ticket return replay
+
+Open **Find events → Start ticket return replay** in the public ticket desk. Join as buyer 1 and buyer 2, return the only General ticket as its seller, advance past the first offer’s expiry, accept the second offer, and verify the new holder at the gate. **Start over** resets the journey. The replay needs no wallet and uses a browser-controlled clock. It works even when the live event registry is unavailable. [Open the replay](https://www.seatrelist.xyz/app#replay)
+
+The joins and time controls are replayed in your browser. The evidence links point to the original Aevum purchase, listing, two reservations, seller payout, and check-in. That event used a service-managed waitlist. Its receipts show the order of reservations. Version 5 adds on-chain evidence for queue membership and allocation on new events. **Browse live testnet events** returns to the separate event directory, including Lantern Sessions. [Saved evidence](../deployments/proof.json) · [Version 5 verification](ARCHITECTURE.md#queue-allocation-and-recovery)
+
 ## Standby checkout on Aevum
 
 The public version 3 showcase settled ticket **1** for **2 tUSD8** after the buyer closed the ticket desk and the seller listed the seat. The Cloudflare queue operator paid gas, the seller received the full price, and the returning buyer opened **My tickets** on the public Vercel app. Open **Receipts → Automatic standby purchase** to inspect the payment without a wallet. [Receipt in the app](https://www.seatrelist.xyz/app?demo=standby#receipts) · [Explorer transaction](https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63) · [Recorded receipt](../deployments/standby-testnet.json)
@@ -38,7 +44,7 @@ The 2:39 screen recording follows a real MCP client, the SeatRelist desk, and a 
 
 The local event is **Night Garden Sessions**, a fictional rehearsal fixture.
 
-Run `pnpm test:browser` after the Foundry build and Playwright Chromium setup. The final local scenario creates a version 5 event. The first holder buys the only General seat with gas-free checkout: they sign one tUSD8 authorization and the relayer pays gas. An MCP client then joins the General queue on behalf of a signed-in attendee for **1 tUSD8**. The attendee revokes an initial authorization, enables a new one with zero native gas, and takes their browser offline. The existing holder then lists the only seat. The worker pays the seller, the queue reports the purchase hash, and the attendee finds ticket **1** in **My tickets** after reconnecting. [Browser rehearsal](../service/test/browser.mjs)
+Run `pnpm test:browser` after the Foundry build and Playwright Chromium setup. The final local scenario creates a version 5 event. The first holder buys the only General seat with gas-free checkout: they sign one tUSD8 authorization and the relayer pays gas. An MCP client prepares a General ticket request for **1 tUSD8** and hands it to the buyer to sign the on-chain join and standby payment permission. The attendee revokes an initial authorization, enables a new one with zero native gas, and takes their browser offline. The existing holder then lists the only seat. The worker pays the seller, the queue reports the purchase hash, and the attendee finds ticket **1** in **My tickets** after reconnecting. [Browser rehearsal](../service/test/browser.mjs)
 
 Run `pnpm test` to see the worker give an unfunded buyer a manual offer and recover a later standby settlement after a restart. Run `forge test --fork-url aevum --match-test testOfficialTokenStandbyWithoutAllowance` to exercise a standby payment against the official tUSD8 contract on a local fork.
 

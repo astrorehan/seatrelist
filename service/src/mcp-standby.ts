@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { BaseError, formatUnits, parseUnits, type Address, type Hash } from "viem";
 import { z } from "zod";
-import { AEVUM_CHAIN_ID, TUSD8, contract, eventState, json, sameAddress, type ChainClient, type Deployment } from "./chain.js";
+import { AEVUM_CHAIN_ID, TUSD8, contract, eventState, hasOnchainWaitlist, json, sameAddress, type ChainClient, type Deployment } from "./chain.js";
 import type { QueueStatus } from "./projection.js";
 import type { tokenAuthorization } from "./relay.js";
 
@@ -60,6 +60,7 @@ export function registerStandbyTools(server: McpServer, origin: URL, services: S
     url.hash = "tickets";
     return { name: event.demoListing?.title ?? event.name, eventAddress: event.address, chainId: event.chainId, token: event.token, tierId,
       category: event.categories[tierId - 1], price: formatUnits(tier.price, 6), currency: "tUSD8", availability,
+      waitlistMode: hasOnchainWaitlist(event) ? "onchain" : "service",
       asOfBlock: String(state.block), chainTime: Number(state.time), resaleClose: Number(state.resaleClose), deskUrl: url.href,
       // Version 5 tickets are wallet-visible tokens, and the event contract holds every ticket's refund until check-in.
       ...((event.version ?? 1) >= 5 ? { ticketToken: "ERC-721, locked under ERC-5192", refundsEscrowed: true } : {}) };
@@ -94,7 +95,7 @@ export function registerStandbyTools(server: McpServer, origin: URL, services: S
 
   server.registerTool("join_waitlist", {
     title: "Join a testnet ticket waitlist",
-    description: "Use the signed-in wallet to join one category for free and get a signed queue receipt. Joining grants no payment permission. With an anonymous client, return a wallet sign-in link.",
+    description: "Join one category for free, without payment permission. Service-managed queues return a signed receipt. On-chain queues return a link to the ticket desk for the buyer to sign their entry.",
     inputSchema: selection.extend({ afterEntryId: z.int().positive().optional().describe("Previous terminal entry ID, only when the user asks to rejoin") }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   }, input => toolResult(async () => {
@@ -102,6 +103,9 @@ export function registerStandbyTools(server: McpServer, origin: URL, services: S
     const { event, item, tier } = await selected(input);
     if (!buyer) return { state: "wallet_required", deskUrl: item.deskUrl };
     const status = await services.joinWaitlist(event, tier, buyer, input.afterEntryId);
+    if (hasOnchainWaitlist(event) && ["absent", "withdrawn", "expired", "purchased"].includes(status.state)) {
+      return { state: "wallet_required", deskUrl: item.deskUrl };
+    }
     return { ...status, deskUrl: item.deskUrl };
   }));
 
@@ -120,7 +124,7 @@ export function registerStandbyTools(server: McpServer, origin: URL, services: S
     url.searchParams.set("maxTUSD8", input.maxPrice);
     url.searchParams.set("standbyUntil", String(input.validBefore));
     const terms = { quantity: 1, price: item.price, currency: item.currency, maxPrice: input.maxPrice, validBefore: input.validBefore };
-    if (!buyer) return { ...terms, state: "wallet_required", reviewUrl: url.href };
+    if (!buyer || (hasOnchainWaitlist(event) && !input.entryId)) return { ...terms, state: "wallet_required", reviewUrl: url.href };
     if (!input.entryId) throw new Error("Supply the wallet's current waiting entry ID from join_waitlist.");
     const { entryId, orderRef, ...typedData } = await services.prepareStandby(event, tier, buyer, input.entryId, BigInt(input.validBefore));
     if (typedData.message.value !== parseUnits(item.price, 6)) throw new Error("The contract price changed. Review a fresh quote.");

@@ -17,7 +17,6 @@ import { api } from "../../dist/service/src/api.js";
 import { address, contract, eventState, json, loadDeployments, publicClient, TUSD8 } from "../../dist/service/src/chain.js";
 import { seatRelistBytecode } from "../../dist/service/src/generated/seatRelist.js";
 import { Push } from "../../dist/service/src/push.js";
-import { verifyQueueReceipt } from "../../dist/service/src/queue-audit.js";
 import { Relay } from "../../dist/service/src/relay.js";
 import { buildReport } from "../../dist/service/src/report.js";
 import { Store } from "../../dist/service/src/store.js";
@@ -56,6 +55,60 @@ function msg(page, value, timeout = 20_000) {
 async function watchText(page, selector, value, timeout = 20_000) {
   await page.locator(selector).filter({ hasText: value }).waitFor({ state: "visible", timeout });
 }
+
+test("public app replays a sold-out return through gate check-in without any chain writes", async () => {
+  const proof = JSON.parse(await readFile(new URL("../../deployments/proof.json", import.meta.url), "utf8"));
+  const [event] = await loadDeployments("deployments/aevum.json");
+  const store = new Store(":memory:");
+  const server = api(publicClient(event.chainId), store, [event], new URL("http://127.0.0.1"));
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  let browser;
+  try {
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    browser = await chromium.launch();
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
+    const writes = [];
+    page.on("request", (request) => { if (request.method() !== "GET") writes.push(request.url()); });
+    await page.route(`${origin}/events`, (route) => route.abort());
+    await page.goto(origin + "/app");
+    await page.getByRole("link", { name: "Start ticket return replay" }).filter({ visible: true }).click();
+    await page.waitForURL("**/app#replay");
+    assert.equal(await page.getByRole("button", { name: "Connect wallet" }).isVisible(), false);
+    await watchText(page, "#replay-state", "Sold out");
+    await page.getByRole("button", { name: "Join as buyer 1" }).click();
+    await page.getByRole("button", { name: "Join as buyer 2" }).click();
+    await watchText(page, "#replay-first", "#1 · Waiting");
+    await watchText(page, "#replay-second", "#2 · Waiting");
+    await page.getByRole("button", { name: "Return the seller’s ticket" }).click();
+    await watchText(page, "#replay-state", "Listed for resale");
+    await page.getByRole("button", { name: "Reserve for buyer 1" }).click();
+    await page.getByRole("button", { name: "Advance past offer expiry" }).click();
+    await watchText(page, "#replay-status", "Buyer 1 paid 0 tUSD8");
+    await page.getByRole("button", { name: "Reserve for buyer 2" }).click();
+    await page.getByRole("button", { name: "Accept offer and pay 2 tUSD8" }).click();
+    await watchText(page, "#replay-status", "The seller received 2 tUSD8");
+    await watchText(page, "#replay-holder", proof.roles.buyer);
+    await page.getByRole("button", { name: "Verify buyer 2 at the gate" }).click();
+    await watchText(page, "#replay-state", "Checked in · holder version 2");
+    assert.match(await page.getByRole("link", { name: "Gate check-in", exact: true }).getAttribute("href"), new RegExp(proof.transactions.checkIn + "$"));
+    assert.match(await page.getByRole("link", { name: "Resale and seller payout" }).getAttribute("href"), new RegExp(proof.transactions.resale + "$"));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    await page.getByRole("button", { name: "Start over" }).click();
+    await watchText(page, "#replay-holder", proof.roles.seller);
+    await watchText(page, "#replay-second", "Not joined");
+    assert.equal(await page.getByRole("link", { name: "Gate check-in", exact: true }).count(), 0);
+    await page.getByRole("link", { name: "Browse live testnet events" }).click();
+    await page.waitForURL("**/app#discover");
+    await page.goto(origin + "/app#replay");
+    await watchText(page, "#replay-state", "Sold out");
+    assert.deepEqual(writes, []);
+  } finally {
+    await browser?.close();
+    await new Promise((resolve) => server.close(resolve));
+    store.close();
+  }
+});
 
 async function verifyPageLayout(browser, origin) {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: "reduce" });
@@ -437,7 +490,7 @@ async function fromPage(origin, user, path, method, body) {
   });
 }
 
-async function agentStandby(origin, buyer, event) {
+async function agentStandby(origin, buyer, event, joinFromDesk) {
   const agent = new McpClient({ name: "standby-rehearsal", version: "1" });
   const guest = new McpClient({ name: "standby-guest", version: "1" });
   const { token } = await walletSession(origin, buyer);
@@ -462,7 +515,15 @@ async function agentStandby(origin, buyer, event) {
     const guestJoin = await guest.callTool({ name: "join_waitlist", arguments: args });
     assert.equal(guestJoin.structuredContent.state, "wallet_required");
     assert.equal((await call("join_waitlist", { ...args, maxPrice: "0.999999" })).isError, true);
-    const joined = await call("join_waitlist", args);
+    let joined = await call("join_waitlist", args);
+    if (joinFromDesk) {
+      assert.equal(joined.structuredContent.state, "wallet_required");
+      const walletDraft = await call("prepare_standby_authorization", { ...args, validBefore });
+      assert.equal(walletDraft.structuredContent.state, "wallet_required");
+      assert.equal(walletDraft.structuredContent.typedData, undefined);
+      await joinFromDesk(walletDraft.structuredContent.reviewUrl);
+      joined = await call("join_waitlist", args);
+    }
     assert.equal(joined.structuredContent.state, "waiting");
     const request = { ...args, entryId: joined.structuredContent.entryId, validBefore };
     for (const change of [{ maxPrice: "0.999999" }, { validBefore: category.chainTime }, { entryId: request.entryId + 1 }, { to: buyer.address }]) {
@@ -601,12 +662,21 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       return newEvent;
     }
 
-    const event = await createEvent("SeatRelist Product Flow", live ? 140 : 280);
+    if (control) {
+      process.env.SEATRELIST_SERVICE_FEE_BPS = "100";
+      process.env.SEATRELIST_SERVICE_FEE_RECIPIENT = gateTwo.address;
+    }
+    const event = await createEvent("SeatRelist Product Flow", live ? 140 : 280).finally(() => {
+      if (control) {
+        delete process.env.SEATRELIST_SERVICE_FEE_BPS;
+        delete process.env.SEATRELIST_SERVICE_FEE_RECIPIENT;
+      }
+    });
     inspectFailure = async () => {
       const [offer, active] = await client.readContract({ ...contract(event), functionName: "getOffer", args: [1n] });
       return {
         queue: worker.diagnostics(event), activeOffer: active ? String(offer.id) : null,
-        rows: store.currentEntries(event.address).map(({ id, tier, buyer }) => ({ id, tier, buyer })),
+        rows: store.onchainEntries(event.address).map(({ id, tier, buyer, onchainId }) => ({ id, tier, buyer, onchainId })),
         lastEvent: store.events(event.address).at(-1)?.name,
         gasPrice: String(await client.getGasPrice()),
         reserveError: await worker.tick(event.address).then(() => null).catch((error) => error?.shortMessage ?? error?.message),
@@ -757,16 +827,10 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     await watchText(firstUI.page, "#queue-status", "You have an offer");
     await buyerUI.page.getByRole("button", { name: "Join waitlist" }).click();
     await watchText(buyerUI.page, "#queue-status", /on the waitlist|Waiting for an offer/);
-    await watchText(buyerUI.page, "#queue-receipt", "Your place in line is signed");
-    const auditLink = await buyerUI.page.locator("#queue-audit-link").getAttribute("href");
-    assert.ok(auditLink.toLowerCase().startsWith(`/events/${event.address.toLowerCase()}/tiers/`) && auditLink.endsWith("/queue/audit"));
-    const [receiptFile] = await Promise.all([
-      buyerUI.page.waitForEvent("download"),
-      buyerUI.page.getByRole("button", { name: "Save receipt" }).click(),
-    ]);
-    const savedReceipt = JSON.parse(await readFile(await receiptFile.path(), "utf8"));
-    assert.equal(savedReceipt.wallet.toLowerCase(), buyer.address.toLowerCase());
-    assert.ok(await verifyQueueReceipt(savedReceipt, savedReceipt.signer));
+    await watchText(buyerUI.page, "#waitlist-proof", /On-chain waitlist entry #\d+/);
+    const entry = await (await fromPage(origin, buyer, tier, "GET")).json();
+    const join = await (await fetch(`${origin}/events/${event.address}/receipts/${entry.joinedTx}`)).json();
+    assert.deepEqual(join.waitlist, [{ kind: "joined", tierId: "1", entryId: entry.onchainEntryId, buyer: buyer.address }]);
     if (control) {
       const [offer] = await client.readContract({ ...contract(event), functionName: "getOffer", args: [1n] });
       firstUI.afterSend("approve", async () => {
@@ -865,6 +929,19 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     assert.equal(report.evidence.flatMap(({ checkIns }) => checkIns).length, 1);
     assert.equal(address((await client.getTransaction({ hash: report.payments.find(({ kind }) => kind === "resale").hash })).from), sponsor.address);
 
+    if (control) {
+      await admin.page.goto(app(event, "organizer"));
+      await admin.page.getByRole("button", { name: "Open organizer tools" }).click();
+      await watchText(admin.page, "#escrow-status", "0.01 tUSD8 (1% of ticket sales)");
+      await admin.page.getByRole("button", { name: "Release proceeds to the treasury" }).click();
+      await msg(admin.page, "Proceeds released to the treasury.");
+      await until(() => store.events(event.address).some(({ name }) => name === "EscrowReleased"), "Escrow release did not index");
+      const released = await buildReport(client, store, event);
+      assert.equal(released.releasedUSD8, "1.99");
+      assert.equal(released.serviceFeeUSD8, "0.01");
+      assert.equal(released.evidence.flatMap(({ releases }) => releases)[0].importBacking, price);
+    }
+
     const cancelled = await createEvent("SeatRelist Refund Flow", 240, live ? organizer.address : sponsor.address);
     await sellerUI.page.goto(app(cancelled));
     sellerUI.changeNetworkAfter("approve");
@@ -948,7 +1025,13 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await watchText(firstUI.page, "#waitlist-availability", "Waitlist temporarily unavailable.");
       await firstUI.page.unroute(tierRead);
       await firstUI.page.getByRole("button", { name: "Check again" }).click();
-      const draft = await agentStandby(origin, first, standbyEvent);
+      async function joinFromDesk(reviewUrl) {
+        await firstUI.page.goto(reviewUrl);
+        await firstUI.page.getByRole("button", { name: "Join waitlist" }).click();
+        await watchText(firstUI.page, "#queue-status", "Position 1 on the waitlist");
+        await msg(firstUI.page, "Waitlist entry confirmed");
+      }
+      const draft = await agentStandby(origin, first, standbyEvent, joinFromDesk);
       assert.equal(store.standbyOrder(draft.entryId), undefined);
       const belowPrice = new URL(draft.reviewUrl);
       belowPrice.searchParams.set("maxTUSD8", "0.999999");
@@ -982,16 +1065,21 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await watchText(firstUI.page, "#queue-status", "Position 1 on the waitlist");
       await firstUI.page.getByRole("button", { name: "Turn off auto-buy and keep my place" }).click();
       await msg(firstUI.page, "Auto-buy is off. Your place in line is unchanged.");
+      const queuePath = `/events/${standbyEvent.address}/tiers/1/queue/me`;
+      const beforeLeaving = await (await fromPage(origin, first, queuePath, "GET")).json();
       await control.setBalance({ address: first.address, value: 0n });
-      const replacement = await agentStandby(origin, first, standbyEvent);
+      await firstUI.page.getByRole("button", { name: "Leave waitlist" }).click();
+      await watchText(firstUI.page, "#queue-status", "Waitlist entry withdrawn");
+      await msg(firstUI.page, "Left the waitlist");
+      const replacement = await agentStandby(origin, first, standbyEvent, joinFromDesk);
       assert.notEqual(replacement.orderRef, draft.orderRef);
       await firstUI.page.goto(replacement.reviewUrl);
       await firstUI.page.getByRole("button", { name: "Check status" }).click();
       await enable.click();
       await msg(firstUI.page, "Standby enabled");
-      const queuePath = `/events/${standbyEvent.address}/tiers/1/queue/me`;
       const armed = await (await fromPage(origin, first, queuePath, "GET")).json();
       assert.equal(armed.position, 1);
+      assert.ok(BigInt(armed.onchainEntryId) > BigInt(beforeLeaving.onchainEntryId));
       assert.equal(armed.standby.active, true);
       assert.equal(armed.standby.orderRef, replacement.orderRef);
       assert.equal(Number(armed.standby.validBefore), replacement.validBefore);

@@ -37,6 +37,7 @@ contract SeatRelistTest is Test {
     bytes32 private constant RECEIVE_TYPEHASH = keccak256(
         "ReceiveWithAuthorization(address from,address to,uint256 value,uint256 validAfter,uint256 validBefore,bytes32 nonce)"
     );
+    uint64 private constant OFFER_DURATION = 60;
 
     MockUSD8 private token;
     SeatRelist private relay;
@@ -73,12 +74,12 @@ contract SeatRelistTest is Test {
         vm.expectRevert(SeatRelist.ActiveOfferExists.selector);
         relay.withdrawListing(ticket, 1);
 
-        vm.warp(START + 15);
+        vm.warp(START + OFFER_DURATION);
         vm.prank(bob);
         vm.expectRevert(SeatRelist.OfferUnavailable.selector);
         relay.acceptOffer(ticket, 1);
         assertEq(token.balanceOf(bob), 100e6);
-        _reserve(ticket, 1, 1, carol, START + 45);
+        _reserve(ticket, 1, 1, carol, START + OFFER_DURATION + 1);
 
         vm.prank(bob);
         vm.expectRevert(SeatRelist.Unauthorized.selector);
@@ -597,13 +598,15 @@ contract SeatRelistTest is Test {
         vm.stopPrank();
 
         _reserve(first, 1, 0, bob, START + 10);
-        vm.prank(queue);
+        (uint64 bobEntry,) = relay.waitlistEntries(2, bob);
+        vm.prank(bob);
         vm.expectRevert(abi.encodeWithSelector(SeatRelist.BuyerHasActiveOffer.selector, first));
-        relay.reserveOffer(second, 1, 0, bob, START + 15);
+        relay.updateWaitlist(2, true, bobEntry);
 
         // A buyer's expired reservation may be replaced on another ticket before the first listing is cleaned up.
-        vm.warp(START + 10);
-        _reserve(second, 1, 0, bob, START + 20);
+        vm.warp(START + OFFER_DURATION);
+        uint64 deadline = START + OFFER_DURATION + 1;
+        _reserve(second, 1, 0, bob, deadline);
         vm.startPrank(alice);
         relay.withdrawListing(first, 1);
         relay.listForResale(first);
@@ -611,22 +614,28 @@ contract SeatRelistTest is Test {
         (uint256 activeTicket,) = relay.activeOfferFor(2, bob);
         assertEq(activeTicket, second);
 
+        uint64 carolEntry = _join(2, carol);
         vm.prank(queue);
         vm.expectRevert(SeatRelist.StaleListing.selector);
-        relay.reserveOffer(first, 1, 1, carol, START + 20);
+        relay.reserveNextOffer(first, 1, 1, carolEntry, deadline);
         vm.prank(queue);
         vm.expectRevert(SeatRelist.StaleListing.selector);
-        relay.reserveOffer(first, 2, 0, carol, START + 20);
-        _reserve(first, 2, 1, carol, START + 20);
+        relay.reserveNextOffer(first, 2, 0, carolEntry, deadline);
+        vm.prank(queue);
+        relay.reserveNextOffer(first, 2, 1, carolEntry, deadline);
     }
 
     function testOfferAndGateTimeBoundaries() public {
         uint256 ticket = _listedGeneral();
         vm.warp(RESALE_CLOSE - 1);
+        uint64 entry = _join(1, bob);
         vm.prank(queue);
         vm.expectRevert(SeatRelist.InvalidExpiry.selector);
-        relay.reserveOffer(ticket, 1, 0, bob, RESALE_CLOSE + 1);
-        _reserve(ticket, 1, 0, bob, RESALE_CLOSE);
+        relay.reserveNextOffer(ticket, 1, 0, entry, RESALE_CLOSE - 1);
+        vm.prank(queue);
+        relay.reserveNextOffer(ticket, 1, 0, entry, RESALE_CLOSE + 1);
+        (SeatRelist.Offer memory offer,) = relay.getOffer(ticket);
+        assertEq(offer.expiresAt, RESALE_CLOSE);
         vm.warp(RESALE_CLOSE);
         vm.prank(bob);
         vm.expectRevert(SeatRelist.ResaleClosed.selector);
@@ -682,6 +691,129 @@ contract SeatRelistTest is Test {
         relay.checkIn(1, 1, holder, 1, GATE_CLOSE, signature);
         assertTrue(relay.getTicket(1).checkedIn);
         assertEq(relay.ownerOf(1), holder);
+    }
+
+    function testQueueOperatorCannotSkipFirstEligibleEntryOrShortenItsOffer() public {
+        uint256 ticket = _listedGeneral();
+        uint64 seller = _join(1, alice);
+        _join(2, carol);
+        uint64 first = _join(1, bob);
+        uint64 second = _join(1, carol);
+
+        vm.prank(queue);
+        vm.expectRevert(SeatRelist.StaleWaitlistEntry.selector);
+        relay.reserveNextOffer(ticket, 1, 0, second, START + 1);
+        bytes32 order = keccak256("later entry");
+        SeatRelist.PaymentAuthorization memory signed = _standby(1, order, RESALE_CLOSE);
+        vm.prank(queue);
+        vm.expectRevert(SeatRelist.StaleWaitlistEntry.selector);
+        relay.reserveNextStandbyOffer(ticket, 1, 0, second, START + 1, order, signed);
+        vm.prank(queue);
+        relay.reserveNextOffer(ticket, 1, 0, first, START + 1);
+        (SeatRelist.Offer memory offer,) = relay.getOffer(ticket);
+        assertEq(offer.buyer, bob);
+        assertEq(offer.expiresAt, START + OFFER_DURATION);
+        (uint64 sellerId, bool sellerWaiting) = relay.waitlistEntries(1, alice);
+        assertEq(sellerId, seller);
+        assertTrue(sellerWaiting);
+
+        vm.warp(offer.expiresAt);
+        assertGt(_join(1, bob), second);
+        (uint64 next, address buyer) = relay.nextWaitlistBuyer(ticket);
+        assertEq(next, second);
+        assertEq(buyer, carol);
+    }
+
+    function testInvitationChangesKeepWaitingPriorityAndImportIsOrdered() public {
+        uint256 ticket = _listedGeneral();
+        uint64 older = _join(1, bob);
+        vm.prank(organizer);
+        relay.setWaitlistRestricted(true);
+        vm.prank(carol);
+        vm.expectRevert(SeatRelist.InvitationRequired.selector);
+        relay.updateWaitlist(1, true, 0);
+
+        address other = makeAddr("imported");
+        SeatRelist.Invitation[] memory rows = new SeatRelist.Invitation[](2);
+        rows[0] = SeatRelist.Invitation(carol, keccak256("carol reference"));
+        rows[1] = SeatRelist.Invitation(other, rows[0].referenceHash);
+        vm.prank(organizer);
+        vm.expectRevert(SeatRelist.AttendeeAlreadyInvited.selector);
+        relay.importWaitlist(1, rows);
+        assertFalse(relay.waitlistInvited(carol));
+
+        rows[1].referenceHash = keccak256("other reference");
+        vm.prank(organizer);
+        relay.importWaitlist(1, rows);
+        (uint64 carolId,) = relay.waitlistEntries(1, carol);
+        (uint64 otherId,) = relay.waitlistEntries(1, other);
+        assertLt(carolId, otherId);
+        (uint64 next,) = relay.nextWaitlistBuyer(ticket);
+        assertEq(next, carolId);
+
+        vm.prank(organizer);
+        relay.removeWaitlistInvitation(carol);
+        (next,) = relay.nextWaitlistBuyer(ticket);
+        assertEq(next, otherId);
+        rows[1] = SeatRelist.Invitation(bob, bytes32(0));
+        vm.prank(organizer);
+        relay.importWaitlist(1, rows);
+        (next,) = relay.nextWaitlistBuyer(ticket);
+        assertEq(next, older);
+        vm.prank(bob);
+        relay.updateWaitlist(1, false, older);
+        (next,) = relay.nextWaitlistBuyer(ticket);
+        assertEq(next, carolId);
+    }
+
+    function testOperatorCannotBypassBuyerThroughTheirOwnListing() public {
+        uint256 first = _buy(alice, 2, keccak256("first"));
+        uint256 second = _buy(bob, 2, keccak256("second"));
+        vm.prank(alice);
+        relay.listForResale(first);
+        vm.prank(bob);
+        relay.listForResale(second);
+        uint64 older = _join(2, alice);
+        uint64 later = _join(2, carol);
+        vm.prank(queue);
+        vm.expectRevert(SeatRelist.NoWaitlistBuyer.selector);
+        relay.reserveNextOffer(first, 1, 0, later, START + 1);
+        vm.prank(queue);
+        relay.reserveNextOffer(second, 1, 0, older, START + 1);
+        vm.prank(queue);
+        relay.reserveNextOffer(first, 1, 0, later, START + 1);
+        (SeatRelist.Offer memory offer,) = relay.getOffer(first);
+        assertEq(offer.buyer, carol);
+    }
+
+    function testSponsoredJoinBindsEventWalletActionAndEntry() public {
+        uint64 deadline = START + 15;
+        bytes32 domain = keccak256(abi.encode(
+            keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
+            keccak256("SeatRelist"), keccak256("1"), block.chainid, address(relay)
+        ));
+        bytes32 data = keccak256(abi.encode(relay.WAITLIST_UPDATE_TYPEHASH(), 1, alice, true, 0, deadline));
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(aliceKey, keccak256(abi.encodePacked("\x19\x01", domain, data)));
+        bytes memory signature = abi.encodePacked(r, s, v);
+        SeatRelist other = _deploy();
+        vm.expectRevert(SeatRelist.InvalidWaitlistAuthorization.selector);
+        other.updateWaitlistWithAuthorization(1, alice, true, 0, deadline, signature);
+        vm.expectRevert(SeatRelist.InvalidWaitlistAuthorization.selector);
+        relay.updateWaitlistWithAuthorization(1, bob, true, 0, deadline, signature);
+        vm.expectRevert(SeatRelist.InvalidWaitlistAuthorization.selector);
+        relay.updateWaitlistWithAuthorization(1, alice, false, 0, deadline, signature);
+
+        vm.prank(queue);
+        relay.updateWaitlistWithAuthorization(1, alice, true, 0, deadline, signature);
+        (uint64 entry, bool waiting) = relay.waitlistEntries(1, alice);
+        assertTrue(waiting);
+        vm.prank(alice);
+        relay.updateWaitlist(1, false, entry);
+        vm.expectRevert(SeatRelist.StaleWaitlistEntry.selector);
+        relay.updateWaitlistWithAuthorization(1, alice, true, 0, deadline, signature);
+        vm.warp(deadline);
+        vm.expectRevert(SeatRelist.InvalidWaitlistAuthorization.selector);
+        relay.updateWaitlistWithAuthorization(1, alice, true, 0, deadline, signature);
     }
 
     function testCheckInBindsOwnerVersionGateContractAndEpoch() public {
@@ -765,15 +897,16 @@ contract SeatRelistTest is Test {
         vm.stopPrank();
         bytes32 order = keccak256("one standby ticket");
         bytes32 another = keccak256("another device");
+        uint64 entry = _join(2, carol);
         SeatRelist.PaymentAuthorization memory signed = _standby(2, order, RESALE_CLOSE);
         SeatRelist.PaymentAuthorization memory otherSigned = _standby(2, another, RESALE_CLOSE);
         (bytes32 nonce, uint256 amount,) = relay.standbyAuthorization(2, carol, order);
         vm.prank(carol);
         vm.expectRevert(SeatRelist.Unauthorized.selector);
-        relay.reserveStandbyOffer(first, 1, 0, carol, START + 10, order, signed);
+        relay.reserveNextStandbyOffer(first, 1, 0, entry, START + 10, order, signed);
 
         vm.prank(queue);
-        relay.reserveStandbyOffer(first, 1, 0, carol, START + 10, order, signed);
+        relay.reserveNextStandbyOffer(first, 1, 0, entry, START + 10, order, signed);
         assertTrue(token.authorizationState(carol, nonce));
         assertEq(relay.ownerOf(first), carol);
         assertEq(relay.balanceOf(alice), 1);
@@ -786,11 +919,12 @@ contract SeatRelistTest is Test {
         assertEq(token.balanceOf(address(relay)), amount * 2);
         assertEq(token.allowance(carol, address(relay)), 0);
 
+        uint64 newEntry = _join(2, carol);
         vm.startPrank(queue);
+        vm.expectRevert(SeatRelist.StaleWaitlistEntry.selector);
+        relay.reserveNextStandbyOffer(second, 1, 0, entry, START + 10, order, signed);
         vm.expectRevert();
-        relay.reserveStandbyOffer(second, 1, 0, carol, START + 10, order, signed);
-        vm.expectRevert();
-        relay.reserveStandbyOffer(second, 1, 0, carol, START + 10, another, otherSigned);
+        relay.reserveNextStandbyOffer(second, 1, 0, newEntry, START + 10, another, otherSigned);
         vm.stopPrank();
         assertEq(relay.getTicket(second).lastOfferId, 0);
         (uint256 active,) = relay.activeOfferFor(2, carol);
@@ -799,6 +933,7 @@ contract SeatRelistTest is Test {
 
     function testStandbyRevocationIsScopedAndExpiryRollsBackTheReservation() public {
         uint256 ticket = _listedGeneral();
+        uint64 entry = _join(1, carol);
         bytes32 order = keccak256("revoked");
         SeatRelist.PaymentAuthorization memory signed = _standby(1, order, START + 20);
         (bytes32 nonce,,) = relay.standbyAuthorization(1, carol, order);
@@ -812,7 +947,7 @@ contract SeatRelistTest is Test {
         assertEq(uint8(relay.revokeStandby(1, order, nonce)), uint8(SeatRelist.StandbyRevocation.AlreadyRevoked));
         vm.prank(queue);
         vm.expectRevert(SeatRelist.StandbyRevokedByBuyer.selector);
-        relay.reserveStandbyOffer(ticket, 1, 0, carol, START + 10, order, signed);
+        relay.reserveNextStandbyOffer(ticket, 1, 0, entry, START + 10, order, signed);
         bytes32 replacement = keccak256("shorter deadline");
         signed = _standby(1, replacement, START + 20);
         (,, bool revoked) = relay.standbyAuthorization(1, carol, replacement);
@@ -820,15 +955,17 @@ contract SeatRelistTest is Test {
         vm.warp(START + 20);
         vm.prank(queue);
         vm.expectRevert();
-        relay.reserveStandbyOffer(ticket, 1, 0, carol, START + 30, replacement, signed);
+        relay.reserveNextStandbyOffer(ticket, 1, 0, entry, START + 30, replacement, signed);
         assertEq(relay.getTicket(ticket).holder, alice);
         assertEq(relay.getTicket(ticket).lastOfferId, 0);
         assertEq(token.balanceOf(carol), 100e6);
-        _reserve(ticket, 1, 0, carol, START + 30);
+        vm.prank(queue);
+        relay.reserveNextOffer(ticket, 1, 0, entry, START + 30);
     }
 
     function testStandbyIsolatedByCategoryAndInvalidatedByPrimaryPurchase() public {
         bytes32 order = keccak256("scope");
+        uint64 entry = _join(2, carol);
         SeatRelist.PaymentAuthorization memory signed = _standby(1, order, RESALE_CLOSE);
         (bytes32 original,,) = relay.standbyAuthorization(1, carol, order);
         (bytes32 otherTier,,) = relay.standbyAuthorization(2, carol, order);
@@ -842,7 +979,7 @@ contract SeatRelistTest is Test {
         relay.listForResale(first);
         vm.prank(queue);
         vm.expectRevert();
-        relay.reserveStandbyOffer(first, 1, 0, carol, START + 10, order, signed);
+        relay.reserveNextStandbyOffer(first, 1, 0, entry, START + 10, order, signed);
         _buy(carol, 1, keccak256("found a primary ticket"));
         (bytes32 updated,,) = relay.standbyAuthorization(1, carol, order);
         (bytes32 unchanged,,) = relay.standbyAuthorization(2, carol, order);
@@ -887,7 +1024,7 @@ contract SeatRelistTest is Test {
             resaleClose: RESALE_CLOSE,
             checkInOpen: GATE_OPEN,
             checkInClose: GATE_CLOSE,
-            maxOfferDuration: 60,
+            maxOfferDuration: OFFER_DURATION,
             name: EVENT_NAME,
             serviceFeeRecipient: feeRecipient,
             serviceFeeBps: FEE_BPS
@@ -951,9 +1088,17 @@ contract SeatRelistTest is Test {
         relay.listForResale(ticket);
     }
 
-    function _reserve(uint256 ticket, uint64 listing, uint64 lastOffer, address buyer, uint64 expiry) private {
+    function _join(uint256 tierId, address buyer) private returns (uint64 id) {
+        (uint64 previous,) = relay.waitlistEntries(tierId, buyer);
+        vm.prank(buyer);
+        relay.updateWaitlist(tierId, true, previous);
+        (id,) = relay.waitlistEntries(tierId, buyer);
+    }
+
+    function _reserve(uint256 ticket, uint64 listing, uint64 lastOffer, address buyer, uint64 deadline) private {
+        uint64 entry = _join(relay.getTicket(ticket).tierId, buyer);
         vm.prank(queue);
-        relay.reserveOffer(ticket, listing, lastOffer, buyer, expiry);
+        relay.reserveNextOffer(ticket, listing, lastOffer, entry, deadline);
     }
 
     function _permit(

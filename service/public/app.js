@@ -3,6 +3,7 @@ import {
   waitForTransaction, withOperationLock, PendingTransaction, RevertedTransaction,
 } from "/checkout.js";
 import { organizerActions } from "/organizer.js";
+import { mountReplay } from "/replay.js";
 
 const field = (id) => document.getElementById(id);
 const eventSelect = field("event");
@@ -14,7 +15,8 @@ const receiptInput = field("receipt");
 const message = field("message");
 const panels = [...document.querySelectorAll("[data-panel]")];
 const viewLinks = [...document.querySelectorAll("[data-view]")];
-const views = { discover: "Find events", tickets: "Event tickets", gate: "Ticket & check-in", "my-tickets": "My tickets", receipts: "Transaction receipts", organizer: "Organizer" };
+const views = { discover: "Find events", tickets: "Event tickets", gate: "Ticket & check-in", "my-tickets": "My tickets",
+  receipts: "Transaction receipts", replay: "Ticket return replay", organizer: "Organizer" };
 const eventSearch = field("event-search");
 const actionElements = [...document.querySelectorAll("[data-action]")];
 const controls = Object.fromEntries(actionElements.map((element) => [
@@ -74,6 +76,7 @@ let revocation;
 let receiptRevision = 0;
 let shareReset;
 let pagePositioned = false;
+let replayLoaded = false;
 
 async function request(url, method = "GET", body, token, timeout = 12_000) {
   const response = await fetch(url, {
@@ -266,7 +269,7 @@ function updateControls() {
   field("ticket-import-status").textContent = !supportsImport ? "Available on version 4 and later events."
     : canImport ? "Issue SeatRelist tickets to holders who paid through another issuer."
       : "Ticket imports close when primary sales end or the event is cancelled.";
-  field("offline-status").hidden = navigator.onLine || view === "gate";
+  field("offline-status").hidden = navigator.onLine || view === "gate" || view === "replay";
   showActionContext();
 }
 
@@ -710,11 +713,16 @@ function showView(name) {
   document.title = `${name === "tickets" && selectedEvent() ? eventTitle(selectedEvent()) : views[name]} · SeatRelist`;
   field("desk-heading").textContent = views[name];
   field("desk-intro").hidden = name === "tickets";
-  field("event-switcher").hidden = name === "discover" || name === "receipts";
-  field("wallet").hidden = name === "discover" || name === "receipts";
+  const noWallet = ["discover", "receipts", "replay"].includes(name);
+  field("event-switcher").hidden = noWallet;
+  field("wallet").hidden = noWallet;
+  if (name === "replay" && !replayLoaded) {
+    replayLoaded = true;
+    void mountReplay(field("replay"), () => request("/demo-proof.json"));
+  }
   field("offline-status").textContent = "Offline. Reconnect to load current event details or send a transaction.";
   if (name === "gate" && !navigator.onLine && !gatePermit) showGateProgress("Hold entry. Offline. Reconnect to verify check-in.", "pending");
-  if (name === "discover") {
+  if (name === "discover" || name === "replay") {
     field("wallet-help").hidden = field("wallet-providers").hidden = true;
     field("pending-operations").hidden = true;
   } else showPendingOperations();
@@ -914,6 +922,16 @@ function showQueue(value) {
   renderStatus(result.firstElementChild, title, tone, symbol);
   if (result.lastElementChild.textContent !== description) result.lastElementChild.textContent = description;
   showQueueReceipt(value?.receipt);
+  const proof = field("waitlist-proof");
+  const mode = selectedEvent()?.waitlistMode;
+  proof.hidden = !mode;
+  field("waitlist-proof-id").textContent = mode === "onchain"
+    ? value?.onchainEntryId ? `On-chain waitlist entry #${value.onchainEntryId}.` : "Queue order is enforced by the event contract."
+    : "Queue order is managed by SeatRelist.";
+  const proofLink = field("waitlist-proof-link");
+  const proofUrl = mode === "onchain" && value?.joinedTx && explorerUrl("tx", value.joinedTx);
+  proofLink.hidden = !proofUrl;
+  if (proofUrl) proofLink.href = proofUrl;
   field("standby-tickets").hidden = !value?.purchase?.standby;
   countdown();
   updateControls();
@@ -963,6 +981,43 @@ async function queue(method = "GET", sign = true, body) {
     showQueue(value);
   }
   return value;
+}
+
+async function relayWaitlistUpdate(path, operation, token) {
+  const method = operation.action === "join" ? "PUT" : "DELETE";
+  for (let attempt = 0; ; attempt++) {
+    if (!operationIsCurrent(operation) || session?.token !== token) {
+      throw new Error("The wallet or category changed. Check your waitlist status.");
+    }
+    try {
+      return (await request(path, method, operation.authorization, token)).hash;
+    } catch (error) {
+      if (error.code !== "QueueTransactionPending" || attempt === 10) throw error;
+      operationProgress(operation, "Waiting for the queue worker to confirm another transaction.");
+      await new Promise((resolve) => setTimeout(resolve, 850));
+    }
+  }
+}
+
+function waitlistTypedData(authorization, operation) {
+  const { domain, message } = authorization;
+  const join = operation.action === "join";
+  if (authorization.primaryType !== "WaitlistUpdate" || domain.name !== "SeatRelist" || domain.version !== "1" ||
+      Number(domain.chainId) !== catalog.chain.id || !sameAddress(domain.verifyingContract, operation.event) ||
+      !sameAddress(message.buyer, operation.wallet) || String(message.tierId) !== String(operation.details.tierId) || message.join !== join) {
+    throw new Error("The waitlist signature does not match the selected event, category, or wallet.");
+  }
+  const types = {
+    EIP712Domain: [
+      { name: "name", type: "string" }, { name: "version", type: "string" },
+      { name: "chainId", type: "uint256" }, { name: "verifyingContract", type: "address" },
+    ],
+    WaitlistUpdate: [
+      { name: "tierId", type: "uint256" }, { name: "buyer", type: "address" }, { name: "join", type: "bool" },
+      { name: "entryId", type: "uint64" }, { name: "deadline", type: "uint64" },
+    ],
+  };
+  return { domain, types, primaryType: "WaitlistUpdate", message };
 }
 
 function formatPrice(value) {
@@ -1246,7 +1301,7 @@ async function broadcastWallet(transaction, operation, gateAttempt) {
 
 function showPendingOperations() {
   const box = field("pending-operations");
-  const operations = catalog && view !== "discover" ? pendingOperations(catalog.chain.id, account) : [];
+  const operations = catalog && !["discover", "replay"].includes(view) ? pendingOperations(catalog.chain.id, account) : [];
   box.hidden = !operations.length;
   box.replaceChildren(...operations.map((operation) => {
     const row = document.createElement("div");
@@ -1298,7 +1353,9 @@ function showPendingOperations() {
     const steps = document.createElement("ol");
     steps.className = "step-spine";
     if (operation.approvalHash) steps.append(timelineStep("tUSD8 approval confirmed", "green", "check"));
-    if (operation.authorization) steps.append(timelineStep("Payment authorization signed", "green", "check"));
+    if (operation.authorization) steps.append(timelineStep(
+      ["join", "leave"].includes(operation.action) ? "Waitlist update signed" : "Payment authorization signed", "green", "check",
+    ));
     const submitted = operation.phase === "approval" ? "Approval awaiting confirmation" : "Transaction awaiting confirmation";
     steps.append(timelineStep(operation.hash ? submitted : "Ready to resume", "cobalt", operation.hash ? "clock" : "wallet"));
     heading.append(resume, summary);
@@ -1366,10 +1423,16 @@ async function send(action, details, resumeKey) {
     if (!sameAddress(operation.wallet, signingAccount) || !sameAddress(operation.event, event)) {
       throw new Error("Select the event and wallet associated with this transaction.");
     }
+    const adminRequests = action === "waitlist-admin" ? operation.details.requests : undefined;
+    if (adminRequests && !resumeKey && JSON.stringify(adminRequests) !== JSON.stringify(details.requests)) {
+      throw new Error("Resume the saved waitlist update before starting another.");
+    }
+    const waitlistUpdate = action === "join" || action === "leave";
     const gateAttempt = action === "check-in" && gatePermit?.signature === operation.details.signature ? gateRevision : undefined;
     const endpoint = `/events/${event}`;
     try {
-      for (let phase = 0; phase < 3; phase++) {
+      const phases = adminRequests ? adminRequests.length + 1 : 3;
+      for (let phase = 0; phase < phases; phase++) {
         if (operation.hash) {
           const confirmations = operation.phase === "approval" ? 1 : catalog.confirmations;
           const result = await waitForTransaction(request, operation.hash, confirmations, (count) => {
@@ -1377,8 +1440,13 @@ async function send(action, details, resumeKey) {
             const step = operation.phase === "approval" ? "Permission" : action.startsWith("buy") ? "Purchase" : action === "check-in" ? "Check-in" : "Transaction";
             operationProgress(operation, `${step} submitted. ${status} · ${operation.hash.slice(0, 12)}…`, gateAttempt);
           });
-          if (operation.phase !== "approval") return await settle(key, operation, result, gateAttempt);
-          operation = { ...operation, approvalHash: operation.hash, hash: undefined, phase: undefined };
+          if (adminRequests && (operation.requestIndex ?? 0) + 1 < adminRequests.length) {
+            operation = { ...operation, requestIndex: (operation.requestIndex ?? 0) + 1, hash: undefined };
+          } else if (operation.phase === "approval") {
+            operation = { ...operation, approvalHash: operation.hash, hash: undefined, phase: undefined };
+          } else {
+            return await settle(key, operation, result, gateAttempt);
+          }
           saveOperation(key, operation);
           await verifyWallet(signingAccount);
         }
@@ -1425,9 +1493,36 @@ async function send(action, details, resumeKey) {
           const { hash } = await request(`${endpoint}/relay`, "POST", { ...operation.details, ...operation.authorization }, token);
           operation.hash = hash;
           operation.phase = "settlement";
+        } else if (waitlistUpdate) {
+          const token = await signIn();
+          const path = `${endpoint}/tiers/${operation.details.tierId}/queue/me`;
+          let transaction;
+          if (!operation.authorization) {
+            const join = action === "join";
+            const prepared = await request(path, "POST", { join }, token);
+            if (prepared.completed) return settle(key, operation, {});
+            transaction = prepared.transaction;
+            if (!transaction) {
+              const typed = waitlistTypedData(prepared.authorization, operation);
+              const { entryId, deadline } = typed.message;
+              await verifyWallet(signingAccount);
+              if (!operationIsCurrent(operation)) throw new Error("The wallet or selection changed. Check your waitlist status.");
+              operationProgress(operation, `Sign to ${join ? "join" : "leave"} the waitlist. SeatRelist pays the network fee.`);
+              const signature = await wallet.request({
+                method: "eth_signTypedData_v4", params: [signingAccount, JSON.stringify(typed)],
+              });
+              operation.authorization = { entryId, deadline, signature };
+            }
+          }
+          operation.phase = "settlement";
+          saveOperation(key, operation);
+          operation.hash = transaction ? await broadcastWallet(transaction, operation)
+            : await relayWaitlistUpdate(path, operation, token);
         } else {
           let transaction;
-          if (action === "create-event") {
+          if (adminRequests) {
+            transaction = adminRequests[operation.requestIndex ?? 0];
+          } else if (action === "create-event") {
             const { data } = await request("/organizer/prepare-event", "POST", operation.details, await signIn());
             transaction = { label: "Deploy SeatRelist event", data };
           } else {
@@ -1465,6 +1560,7 @@ async function send(action, details, resumeKey) {
       }
       if (error instanceof RevertedTransaction || walletRejected(error)) finishOperation(key);
       if (!operation.hash && !operation.authorization && error.status >= 400 && error.status < 500) finishOperation(key);
+      if (waitlistUpdate && !operation.hash && error.status >= 400 && error.status < 500) finishOperation(key);
       if (walletRejected(error)) {
         const retry = action === "buy" ? `Select ${gasFreeCheckout() ? "Pay gas from my wallet" : "Buy ticket"} to try again.`
           : action === "buy-sponsored" ? "Select Buy ticket · no gas needed to try again." : action.startsWith("accept") ? "Select an offer checkout option to try again."
@@ -1570,6 +1666,12 @@ function showReceipt(receipt, event, { recorded = false, operator, explorerBase 
     ticketLink.textContent = `View ticket #${standby.ticketId}`;
   }
   const entries = [
+    ...(receipt.waitlist ?? []).map(({ kind, entryId, tierId, buyer, ticketId, offerId }) => receiptEntry(
+      kind === "allocated" ? `Waitlist entry #${entryId} received offer #${offerId}`
+        : kind === "joined" ? `Waitlist entry #${entryId} joined` : `Waitlist entry #${entryId} left`,
+      undefined, [["Category", categoryName(event, tierId)], ["Buyer", buyer], ...(ticketId ? [["Ticket", `#${ticketId}`]] : [])],
+      "cobalt", "users",
+    )),
     ...(receipt.imports ?? []).map(({ ticketId, tierId, holder }) => receiptEntry(
       `Replacement ticket #${ticketId} issued`, undefined,
       [["Category", categoryName(event, tierId)], ["Holder", holder]], "green", "ticket",
@@ -1991,7 +2093,9 @@ function goTo(name, params = {}) {
     for (const key of ["demo", "receipt", "receipt-event", "ticket", "gate-task"]) url.searchParams.delete(key);
     if (name !== "tickets" && name !== "my-tickets") url.searchParams.delete("wallet");
   }
-  if (catalog && name !== "discover") writeDeskParams(url.searchParams);
+  if (name === "replay") {
+    for (const key of ["event", "tier", "q", "standbyScope", "maxTUSD8", "standbyUntil", "standbyBuyer", "standbyEntry", "standbyRef"]) url.searchParams.delete(key);
+  } else if (catalog && name !== "discover") writeDeskParams(url.searchParams);
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   if (url.href !== location.href) history.pushState(null, "", url);
   if (!busy) writeMessage();
@@ -2019,6 +2123,14 @@ async function finishAction(action, result) {
   if (action === "accept" || action === "accept-sponsored") {
     await queue("GET", false).catch(() => {});
     return { message: `Ticket #${result.ticketId} transferred to your wallet.`, context: result.operation, next: "my-tickets" };
+  }
+  if (action === "join" || action === "leave") {
+    for (let attempt = 0; attempt < 10 && operationIsCurrent(result.operation); attempt++) {
+      const status = await queue("GET", false).catch(() => null);
+      if (!result.block || Number(status?.asOfBlock) >= Number(result.block)) break;
+      await new Promise((resolve) => setTimeout(resolve, 750));
+    }
+    return { message: action === "join" ? "Waitlist entry confirmed." : "Left the waitlist.", context: result.operation };
   }
   if (action === "check-in") {
     if (view === "gate" && result.gateAttempt === gateRevision && navigator.onLine && walletChain === chainId()) {
@@ -2244,6 +2356,7 @@ async function initialize() {
       await openRouteEvidence(params);
       return;
     }
+    if (view === "replay") return;
     throw error;
   }
   eventSelect.replaceChildren(...catalog.events.map((event) => new Option(eventTitle(event), event.address)));
@@ -2401,6 +2514,7 @@ const actions = {
   mute: muteOffers,
   queue: () => queue().then(() => undefined),
   async join() {
+    if (selectedEvent()?.waitlistMode === "onchain") return finishAction("join", await send("join", { tierId: tierChoice().value }));
     const current = await queue();
     const issue = reviewIssue(current);
     if (issue) throw new Error(issue);
@@ -2411,7 +2525,10 @@ const actions = {
     focusPanel("waitlist-heading");
     return queueEntry?.state === "waiting" ? "You’re on the waitlist. Offers go out in queue order at face value." : undefined;
   },
-  async leave() { await queue("DELETE"); },
+  async leave() {
+    if (selectedEvent()?.waitlistMode === "onchain") return finishAction("leave", await send("leave", { tierId: tierChoice().value }));
+    await queue("DELETE");
+  },
   async standby() {
     const stopping = queueEntry?.standby?.orderRef;
     const consent = standbyConsent;
