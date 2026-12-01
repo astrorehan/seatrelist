@@ -1,0 +1,21 @@
+{
+  "chainId": 44005,
+  "address": "0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37",
+  "deployBlock": 4607808,
+  "deployTx": "0xc70a7bddb03068b92b93c6f44e1a7d916cbd4049b2f9f8800587ecad2c9bce45",
+  "compiler": "0.8.28",
+  "evm": "shanghai",
+  "optimizerRuns": 200,
+  "viaIR": true,
+  "creationBytecodeHash": "0x5ad67418435530980db0b5da3c9c03fb4f42f75c4b18303d3e0ae4307d87bcf1",
+  "sourceVerified": true,
+  "agent": {
+    "id": "1",
+    "name": "SeatRelist Concierge",
+    "endpoint": "https://www.seatrelist.xyz/mcp",
+    "owner": "0xf9e4E2561DDb689da07D897Fa1fed9b73f078E9c",
+    "operator": "0xf9e4E2561DDb689da07D897Fa1fed9b73f078E9c",
+    "registerTx": "0xf5cd65efbad3aa735f92ad6a2522e73973379d1c015a06f6829a2098f3cee4d3",
+    "registerBlock": 4607811
+  }
+}

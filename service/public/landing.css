@@ -1140,6 +1140,19 @@
   transform: translateX(-50%);
   font-size: clamp(.55rem, 1.1vw, .6875rem);
 }
+.agent-hub-badge {
+  position: absolute;
+  bottom: calc(100% + .7rem);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: .18rem .45rem;
+  border: 1px solid var(--border);
+  border-radius: 99rem;
+  background: var(--card);
+  color: var(--success);
+  font-size: clamp(.55rem, 1.1vw, .6875rem);
+  white-space: nowrap;
+}
 .agent-outcomes { justify-self: end; padding-inline-start: .375rem; }
 .agent-outcomes li {
   display: grid;

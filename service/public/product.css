@@ -1014,6 +1014,11 @@ textarea.control { resize: vertical; min-height: 6rem; }
 .receipt-entry { display: grid; gap: .55rem; min-width: 0; padding: .35rem 0 .75rem; border-bottom: 1px solid rgb(255 255 255 / .08); }
 .receipt-entry h3 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .4rem; }
 .receipt-entry .text-amount { color: var(--cobalt-light); overflow-wrap: anywhere; }
+.agent-evidence { display: grid; justify-items: start; gap: .4rem; min-width: 0; }
+.agent-evidence p { font-size: .875rem; overflow-wrap: anywhere; }
+.agent-evidence details { width: 100%; min-width: 0; }
+.agent-evidence summary { width: fit-content; cursor: pointer; }
+.agent-evidence pre { max-height: 17rem; padding: .75rem; overflow: auto; font-family: var(--font-mono); font-size: .75rem; }
 .result-fields { display: grid; grid-template-columns: minmax(4.25rem, 23%) minmax(0, 1fr); align-items: baseline; gap: .38rem .75rem; font-size: .84rem; }
 .result-fields dt { color: var(--muted-foreground); }
 .result-fields dd { font-family: var(--font-mono); font-size: .76rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

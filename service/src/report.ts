@@ -1,4 +1,5 @@
 import { erc20Abi, formatUnits, parseEventLogs, type Address, type Hash } from "viem";
+import { verifyAgentPurchase, type AgentProofSource, type VerifiedAgent } from "./agent-verification.js";
 import { address, contract, sameAddress, uint, type ChainClient, type Deployment } from "./chain.js";
 import { seatRelistAbi } from "./generated/seatRelist.js";
 import type { Store } from "./store.js";
@@ -16,6 +17,7 @@ export interface PaymentRow {
   tUSD8: string;
   sponsored?: boolean;
   standbyOrder?: Hash;
+  agent?: VerifiedAgent;
 }
 
 interface WaitlistRow {
@@ -27,7 +29,7 @@ interface WaitlistRow {
   offerId?: bigint;
 }
 
-export async function inspectReceipt(client: ChainClient, deployment: Deployment, hash: Hash) {
+export async function inspectReceipt(client: ChainClient, deployment: Deployment, hash: Hash, agentProofs?: AgentProofSource) {
   const receipt = await client.getTransactionReceipt({ hash });
   if (receipt.status !== "success") throw new Error(`Transaction ${hash} did not succeed`);
   const usesEscrow = (deployment.version ?? 1) >= 5;
@@ -63,8 +65,21 @@ export async function inspectReceipt(client: ChainClient, deployment: Deployment
     const sponsored = inbound.length === 1 && outbound.length === 1 && inbound[0].logIndex < outbound[0].logIndex;
     if (!direct && !sponsored) throw new Error(`Expected exact tUSD8 settlement in ${hash}`);
     const standby = log.eventName === "TicketResold" && standbyFills.find(({ args }) =>
-      args.ticketId === ticketId && args.offerId === log.args.offerId);
+      args.ticketId === ticketId && args.offerId === log.args.offerId && sameAddress(args.buyer, from));
     if (standby && !sponsored) throw new Error(`Expected both standby payment transfers in ${hash}`);
+    let agent;
+    if (standby && agentProofs) {
+      const { orderRef, offerId } = standby.args;
+      const allocation = seatLogs.find(({ eventName, args }) => eventName === "WaitlistOfferAllocated" &&
+        args.ticketId === ticketId && args.offerId === offerId && args.tierId === tierId && sameAddress(args.buyer, from));
+      const proof = await agentProofs.find(orderRef, hash);
+      if (proof) {
+        agent = await verifyAgentPurchase(client, deployment, agentProofs.registry, proof, {
+          orderRef, buyer: from, tierId, amount, blockNumber: receipt.blockNumber, blockHash: receipt.blockHash,
+          onchainEntryId: allocation?.eventName === "WaitlistOfferAllocated" ? allocation.args.entryId : undefined,
+        }).catch(() => undefined);
+      }
+    }
     payments.push({
       kind,
       block: Number(receipt.blockNumber),
@@ -75,6 +90,7 @@ export async function inspectReceipt(client: ChainClient, deployment: Deployment
       from: address(from), to: address(to), amount: amount.toString(), tUSD8: formatUnits(amount, 6),
       ...(sponsored ? { sponsored: true } : {}),
       ...(standby ? { standbyOrder: standby.args.orderRef } : {}),
+      ...(agent && { agent }),
     });
   }
   return {
@@ -114,7 +130,7 @@ export async function inspectReceipt(client: ChainClient, deployment: Deployment
   };
 }
 
-export async function buildReport(client: ChainClient, store: Store, deployment: Deployment) {
+export async function buildReport(client: ChainClient, store: Store, deployment: Deployment, agentProofs?: AgentProofSource) {
   const cursor = store.cursor(deployment.address);
   const events = store.events(deployment.address);
   const hashes = [...new Set(events.filter((log) =>
@@ -122,7 +138,7 @@ export async function buildReport(client: ChainClient, store: Store, deployment:
       "TicketRefunded", "EscrowReleased", "WaitlistJoined", "WaitlistLeft"].includes(log.name)
   ).map((log) => log.tx))];
   const evidence: Awaited<ReturnType<typeof inspectReceipt>>[] = [];
-  for (const hash of hashes) evidence.push(await inspectReceipt(client, deployment, hash));
+  for (const hash of hashes) evidence.push(await inspectReceipt(client, deployment, hash, agentProofs));
   const payments = evidence.flatMap((entry) => entry.payments);
   const totals = { primary: 0n, resale: 0n, refund: 0n };
   for (const payment of payments) totals[payment.kind] += uint(payment.amount);
@@ -133,6 +149,7 @@ export async function buildReport(client: ChainClient, store: Store, deployment:
     primaryUSD8: formatUnits(totals.primary, 6),
     resaleUSD8: formatUnits(totals.resale, 6),
     standbyPurchases: payments.filter((row) => row.standbyOrder).length,
+    agentPurchases: payments.filter((row) => row.agent).length,
     importedTickets: evidence.reduce((sum, entry) => sum + entry.imports.length, 0),
     refundUSD8: formatUnits(totals.refund, 6),
     fundedUSD8: (deployment.version ?? 1) >= 5 ? "0" :
@@ -150,7 +167,9 @@ export function reportCsv(report: Awaited<ReturnType<typeof buildReport>>) {
   }
   const rows: Record<string, unknown>[] = [];
   for (const { block, hash, payments, imports, offers, waitlist, checkIns, cancellations, releases } of report.evidence) {
-    rows.push(...payments.map((row) => ({ ...row })));
+    rows.push(...payments.map(({ agent, ...row }) => ({
+      ...row, agentId: agent?.id, agentName: agent?.name, agentRegistry: agent?.registry, agentOperator: agent?.operator,
+    })));
     for (const { ticketId, tierId, holder } of imports) rows.push({ kind: "import", block, hash, ticketId, tierId, to: holder });
     for (const offer of offers) rows.push({
       kind: "reservation", block, hash, ticketId: offer.ticketId, tierId: tiers.get(String(offer.ticketId)),
@@ -176,6 +195,12 @@ export function reportCsv(report: Awaited<ReturnType<typeof buildReport>>) {
       });
     }
   }
-  const columns = ["kind", "block", "hash", "ticketId", "offerId", "from", "to", "amount", "tUSD8", "tierId", "expiresAt", "sponsored", "standbyOrder", "entryId"];
-  return columns.join(",") + "\n" + rows.map((row) => columns.map((column) => row[column] ?? "").join(",")).join("\n") + "\n";
+  const columns = ["kind", "block", "hash", "ticketId", "offerId", "from", "to", "amount", "tUSD8", "tierId", "expiresAt", "sponsored",
+    "standbyOrder", "entryId", "agentId", "agentName", "agentRegistry", "agentOperator"];
+  const field = (value: unknown) => {
+    const text = String(value ?? "");
+    const safe = /^(?:\s*[=+\-@]|[\t\r\n])/.test(text) ? "'" + text : text;
+    return /[",\r\n]/.test(safe) ? '"' + safe.replaceAll('"', '""') + '"' : safe;
+  };
+  return columns.join(",") + "\n" + rows.map((row) => columns.map((column) => field(row[column])).join(",")).join("\n") + "\n";
 }

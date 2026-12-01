@@ -3,9 +3,11 @@ import { readFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import {
   BaseError, ContractFunctionRevertedError, TransactionReceiptNotFoundError,
-  encodeFunctionData, erc20Abi, formatEther, isHash, isHex, keccak256, verifyTypedData, zeroAddress, type Address,
+  encodeFunctionData, erc20Abi, formatEther, isHash, isHex, keccak256, verifyTypedData, zeroAddress, type Address, type Hash,
 } from "viem";
 import { generatePrivateKey } from "viem/accounts";
+import { agentOrderReference, agentOrderSalt, agentRequestId, type AgentOrderProof, type SignedAgentRequest } from "./agent-checkout.js";
+import { authenticateAgent, type AgentProofSource } from "./agent-verification.js";
 import { Auth } from "./auth.js";
 import { renderAppPage, renderDocsPage } from "./product-header.js";
 import { serveMcp } from "./mcp.js";
@@ -18,7 +20,7 @@ import { enrollmentReceipt, queueAuditSigner } from "./queue-audit.js";
 import { RelayRefusal, tokenAuthorization, type Relay } from "./relay.js";
 import { buildReport, inspectReceipt, reportCsv } from "./report.js";
 import type { Store } from "./store.js";
-import { walletTickets } from "./tickets.js";
+import { walletTicketsWithAgents } from "./tickets.js";
 import { parseEventSetup, prepareCheckIn, prepareDeployment } from "./transactions.js";
 import type { Worker } from "./worker.js";
 
@@ -358,6 +360,7 @@ interface Services {
   push?: Push;
   confirmations?: number;
   legacyOrigin?: URL;
+  agentRegistry?: Address;
   wakeEvent?(event: Deployment): Promise<void>;
 }
 
@@ -380,6 +383,10 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
   const legacy = legacyOrigin && { origin: legacyOrigin, auth: new Auth(legacyOrigin, deployments[0].chainId, store) };
   const allowedOrganizers = (setting("SEATRELIST_ORGANIZERS") ?? "").split(",").filter(Boolean).map((wallet) => getBuyer(wallet.trim()));
   const cachedStates = new Map<Address, { until: number; value: ReturnType<typeof eventState> }>();
+  const agentRegistry = services.agentRegistry;
+  const agentProofs: AgentProofSource | undefined = agentRegistry && {
+    registry: agentRegistry, find: (orderRef) => store.agentOrder(orderRef),
+  };
 
   function lifecycle(event: Deployment) {
     const cached = cachedStates.get(event.address);
@@ -509,7 +516,32 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
     return withQueueReceipt(event, tier, new Projection(store, event).status(tier, buyer));
   }
 
-  async function prepareStandby(event: Deployment, tierId: bigint, buyer: Address, entryId: unknown, validBefore: bigint, existingRef?: `0x${string}`) {
+  async function admitAgent(signed: SignedAgentRequest) {
+    const verified = agentRegistry && await authenticateAgent(client, agentRegistry, signed);
+    if (!verified) throw new HttpError(403, "The agent signature must match the registered operator and current request terms");
+    const id = agentRequestId(signed);
+    store.saveAgentRequest(id, { ...signed, registryBlock: verified.registryBlock });
+    return { id, identity: verified.identity };
+  }
+
+  async function reviewAgentRequest(event: Deployment, id: Hash) {
+    const saved = agentRegistry && store.agentRequest(id);
+    if (!saved || !agentRegistry || !sameAddress(saved.request.event, event.address)) {
+      throw new HttpError(404, "Unknown agent request for this event");
+    }
+    const [verified, admittedBlock] = await Promise.all([
+      authenticateAgent(client, agentRegistry, saved),
+      client.getBlock({ blockNumber: BigInt(saved.registryBlock.number) }),
+    ]);
+    if (!verified || admittedBlock.hash !== saved.registryBlock.hash) {
+      throw new HttpError(409, "This agent request expired or its registration changed. Ask the agent for a new request.");
+    }
+    return { saved, identity: verified.identity };
+  }
+
+  async function prepareStandby(event: Deployment, tierId: bigint, buyer: Address, entryId: unknown, validBefore: bigint,
+    existingRef?: Hash, agentRequest?: Hash,
+  ) {
     requireVersion(event, 3);
     const state = await eventState(client, event);
     if (state.cancelled || state.time >= state.resaleClose) throw new HttpError(410, "The waitlist is closed");
@@ -519,16 +551,32 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
     if (validBefore <= state.time || validBefore > state.resaleClose) {
       throw new HttpError(400, "Choose a future standby deadline at or before resale closes");
     }
-    const orderRef = existingRef ?? store.standbyReference(entry.entryId);
     const target = { ...contract(event), blockNumber: state.block };
+    let scopeEntryId = String(entry.entryId);
     if (hasOnchainWaitlist(event)) {
       const [onchainId, waiting] = await client.readContract({ ...target, functionName: "waitlistEntries", args: [tierId, buyer] });
       if (!waiting || entry.onchainEntryId !== String(onchainId)) throw new HttpError(409, "Refresh your waitlist entry");
+      scopeEntryId = String(onchainId);
     }
+    let agentProof: AgentOrderProof | undefined;
+    if (agentRequest) {
+      const { saved } = await reviewAgentRequest(event, agentRequest);
+      const { request } = saved;
+      if (String(tierId) !== request.tierId || validBefore !== BigInt(request.validBefore) ||
+          (!sameAddress(request.buyer, zeroAddress) && !sameAddress(buyer, request.buyer)) ||
+          (request.entryId !== "0" && request.entryId !== scopeEntryId)) {
+        throw new HttpError(409, "The wallet, category, entry or deadline differs from the signed agent request");
+      }
+      agentProof = { ...saved, buyer, entryId: scopeEntryId, orderSalt: agentOrderSalt(saved, buyer) };
+    }
+    const orderRef = agentProof ? agentOrderReference(agentProof) : existingRef ?? store.standbyReference(entry.entryId);
+    if (existingRef && existingRef !== orderRef) throw new HttpError(409, "This standby order changed. Review the agent request again.");
     const [nonce, amount, revoked] = await client.readContract({ ...target, functionName: "standbyAuthorization", args: [tierId, buyer, orderRef] });
-    if (revoked) throw new HttpError(409, "This authorization was revoked. Turn off the old order before signing another.");
+    if (agentProof && amount > BigInt(agentProof.request.maxAmount)) throw new HttpError(409, "The ticket price exceeds the agent request's limit");
+    if (revoked) throw new HttpError(409, agentProof ? "This authorization was revoked. Ask for a fresh agent request."
+      : "This authorization was revoked. Turn off the old order before signing another.");
     const typed = await tokenAuthorization(client, event, buyer, amount, nonce, 0n, validBefore);
-    return { ...typed, entryId: entry.entryId, orderRef };
+    return { ...typed, entryId: entry.entryId, orderRef, ...(agentProof && { agentProof }) };
   }
 
   async function standbyRequest(request: IncomingMessage, event: Deployment, tierId: bigint, buyer: Address) {
@@ -545,7 +593,9 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       if (request.method !== "PUT" && request.method !== "POST") throw new HttpError(405, "Method not allowed");
       const prepareOnly = request.method === "POST";
       const validBefore = getUint(input.validBefore);
-      const draft = await prepareStandby(event, tierId, buyer, input.entryId, validBefore, prepareOnly ? undefined : getHash(input.orderRef));
+      const agentRequest = input.agentRequest === undefined ? undefined : getHash(input.agentRequest);
+      const draft = await prepareStandby(event, tierId, buyer, input.entryId, validBefore,
+        prepareOnly ? undefined : getHash(input.orderRef), agentRequest);
       if (prepareOnly) return draft;
       const signature = getSignature(input.signature);
       if (!await verifyTypedData({ ...draft, domain: { ...draft.domain, chainId: BigInt(event.chainId) },
@@ -554,7 +604,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       }
       const latest = current();
       if (latest.entryId !== draft.entryId || latest.state !== "waiting" ||
-          !store.armStandby(draft.entryId, { orderRef: draft.orderRef, nonce: draft.message.nonce, validBefore: String(validBefore), signature })) {
+          !store.armStandby(draft.entryId, { orderRef: draft.orderRef, nonce: draft.message.nonce, validBefore: String(validBefore), signature }, draft.agentProof)) {
         throw new HttpError(409, "This standby order changed. Refresh your waitlist entry.");
       }
     }
@@ -591,6 +641,14 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         client, deployments, joinWaitlist, prepareStandby, wakeEvent: services.wakeEvent,
         buyer: () => request.headers.authorization ? walletSession(request) : null,
         workerState: (event, operator) => services.worker?.availability(event, operator) ?? "disabled",
+        agentCheckout: agentRegistry && {
+          registry: agentRegistry,
+          admit: admitAgent,
+          prepare: (event, tierId, buyer, validBefore, id) => {
+            const entry = new Projection(store, event).status(String(tierId), buyer);
+            return prepareStandby(event, tierId, buyer, entry.entryId, validBefore, undefined, id);
+          },
+        },
       });
       if (request.method === "OPTIONS" && sameOrigin) { response.writeHead(204).end(); return; }
       const asset = staticFiles.get(pathname);
@@ -641,7 +699,11 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
           })),
           confirmations: services.confirmations ?? 2, pushKey: services.push?.publicKey,
           workerAddress: services.worker?.signer,
+          agentRegistry,
         });
+      }
+      if (request.method === "GET" && pathname === "/events/agent-registry") {
+        return send(response, { chainId: client.chain.id, registry: agentRegistry ?? null });
       }
       if (request.method === "POST" && pathname === "/auth/nonce") {
         const body = await readBody(request);
@@ -718,6 +780,10 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       const target = contract(event);
       const onchain = hasOnchainWaitlist(event);
 
+      if (request.method === "GET" && section === "agent-requests" && id && !extra.length) {
+        const { saved, identity } = await reviewAgentRequest(event, getHash(id));
+        return send(response, { ...saved, agent: identity });
+      }
       if (section === "admin" && !extra.length) {
         const wallet = walletSession(request);
         const roles = await eventRoles(client, event);
@@ -766,7 +832,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         }
         if (!organizer) throw new HttpError(403, "Only the event organizer can manage this event");
         if (id === "report" && request.method === "GET") {
-          const report = await buildReport(client, store, event);
+          const report = await buildReport(client, store, event, agentProofs);
           if (url.searchParams.get("format") === "csv") {
             response.writeHead(200, { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="seatrelist-report.csv"' });
             response.end(reportCsv(report));
@@ -857,7 +923,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         return send(response, { hash });
       }
       if (section === "wallets" && id && extra.join("/") === "tickets" && request.method === "GET") {
-        return send(response, walletTickets(store, event, getBuyer(id)));
+        return send(response, await walletTicketsWithAgents(client, store, event, getBuyer(id), agentProofs));
       }
       if (section === "purchases" && id && isHash(id) && !extra.length && request.method === "GET") {
         const wallet = getBuyer(url.searchParams.get("wallet"));
@@ -879,7 +945,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         return send(response, { gates: gates.filter(({ enabled }) => enabled) });
       }
       if (request.method === "GET" && section === "receipts" && id && isHash(id) && !extra.length) {
-        return send(response, await inspectReceipt(client, event, id));
+        return send(response, await inspectReceipt(client, event, id, agentProofs));
       }
       if (request.method === "POST" && section === "prepare" && !id) {
         return send(response, await prepare(client, event, await readBody(request, 16_384)));

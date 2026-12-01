@@ -93,6 +93,22 @@ For on-chain waitlists, the nonce also commits to the entry ID, so a new join re
 
 The worker simulates the combined call and rechecks the stored signature, queue membership and invitation when it journals the transaction. Turning standby off before that write prevents submission of the old signature. After a successful fill, `OfferReserved`, both token transfers, `TicketResold` and `StandbyFilled` share a receipt. Confirmed logs drive queue status, ticket ownership, push and reporting after a restart or index rewind.
 
+## Agent Checkout
+
+The SeatRelist Agent Registry is a separate, permissionless ERC-721 contract. Token holders choose the name and endpoint at registration and control the operator wallet. Transfer clears that wallet. The **Verified agent** badge attests that the registry authorized the key that signed the request at the recorded block. The request scopes one category, one ticket, a maximum price and a deadline. It can also scope a buyer and a waitlist entry. [Registry source](../contracts/src/AgentRegistry.sol) · [Operator signing format](API.md#agent-checkout)
+
+The desk authenticates the agent's EIP-712 signature before sharing a review link and checks the operator again before arming an order. It saves the signed request, the registry block number and hash, the buyer and the allocated entry ID with the standby order. The agent request and the payment use separate signatures. The buyer's EIP-3009 signature covers the exact payment and the SeatRelist nonce, which already commits to `orderRef`. The buyer can use the ordinary standby stop and revoke actions.
+
+```text
+requestId = keccak256(abi.encode(hashTypedData(request), agentSignature))
+salt = keccak256(abi.encode(requestId, buyer, registryBlockHash))
+orderRef = keccak256(abi.encode(chainId, registry, agentId, event, tierId, entryId, salt))
+```
+
+On V5 FIFO, the order uses the contract's waitlist entry ID. A receipt verifier matches the preimage to `StandbyFilled`, checks the matching buyer and entry in `WaitlistOfferAllocated`, checks both tUSD8 transfers, then reads the registered operator at the recorded canonical block and verifies the agent's signature. On service-managed queues, the hash commits to the service entry ID. The historical read preserves verifiability after an operator change and requires RPC access to state at the recorded block.
+
+The queue database keeps the preimage after settlement so the desk and CLI can export it. Anyone with that proof and chain access can repeat the verification. The queue worker pays gas and calls the existing standby fill. The event contract enforces FIFO on V5, verifies the buyer's payment and moves the ticket only with settlement.
+
 ## Build and verification
 
 The contract targets Solidity 0.8.28 and Shanghai. Foundry runs the contract tests with OpenZeppelin and forge-std. The service uses Node.js, pnpm, viem, and SQLite. The original deployments and version 2 rehearsal receipts use Aevum Testnet, chain ID `44005`, with tQDAY for gas and the official six-decimal tUSD8 token. Published manifests and receipt evidence are in `deployments/`. Use separate manifests for local and new testnet runs. [Foundry configuration](../foundry.toml) · [Aevum deployments](../deployments/aevum.json) · [Version 2 proof](../deployments/product-testnet.json)

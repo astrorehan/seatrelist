@@ -1,4 +1,4 @@
-import { databasePath, setting } from "./config.js";
+import { configuredAgentRegistry, databasePath, setting } from "./config.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname } from "node:path";
@@ -7,6 +7,7 @@ import {
   AEVUM_CHAIN_ID, TUSD8, address, assertChain, contract, json, loadDeployments, publicClient, sameAddress, uint,
   type ChainClient, type Deployment,
 } from "./chain.js";
+import type { AgentProofSource } from "./agent-verification.js";
 import { runDemo } from "./demo.js";
 import { runEscrowDemo } from "./escrow-demo.js";
 import { seatRelistAbi } from "./generated/seatRelist.js";
@@ -170,6 +171,29 @@ async function existingEvent(): Promise<Deployment> {
   return selected;
 }
 
+async function cliAgentProofs(event: Deployment, store?: Store): Promise<AgentProofSource | undefined> {
+  const registry = await configuredAgentRegistry(event.chainId);
+  if (!registry) return;
+  const origin = setting("SEATRELIST_RECEIPT_ORIGIN") ?? (event.chainId === AEVUM_CHAIN_ID ? "https://www.seatrelist.xyz" : undefined);
+  return {
+    registry,
+    async find(orderRef, hash) {
+      const local = store?.agentOrder(orderRef);
+      if (local || !origin) return local;
+      // The desk supplies the preimage. inspectReceipt checks it against our own RPC.
+      const url = new URL(`/events/${event.address}/receipts/${hash}`, origin);
+      try {
+        const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+        if (!response.ok) return;
+        const receipt = await response.json() as Awaited<ReturnType<typeof inspectReceipt>>;
+        return receipt.payments.find((payment) => payment.standbyOrder === orderRef)?.agent?.proof;
+      } catch {
+        return;
+      }
+    },
+  };
+}
+
 async function commandQueueVerify() {
   const [base, eventAddress, category, issuer, ...files] = args;
   const usage = "Use queue-verify <api-origin> <event-address> <tier-id> <audit-signer> [evidence.json ...]";
@@ -277,7 +301,13 @@ async function main() {
   }
   if (command === "receipt") {
     if (!args[1] || !isHash(args[1])) throw new Error("Provide a transaction hash");
-    return out(await inspectReceipt(client, event, args[1]));
+    const path = databasePath(event.chainId);
+    const store = existsSync(path) ? new Store(path, event.chainId) : undefined;
+    try {
+      return out(await inspectReceipt(client, event, args[1], await cliAgentProofs(event, store)));
+    } finally {
+      store?.close();
+    }
   }
   if (command === "permit") {
     return out(await signCheckIn(client, event, accountFrom("SEATRELIST_BUYER_KEY"), address(args[2]), uint(args[1])));
@@ -295,7 +325,7 @@ async function main() {
   const store = new Store(setting("SEATRELIST_REPORT_DB") ?? ":memory:", event.chainId);
   try {
     await syncEvent(client, store, event, workerOptions().confirmations);
-    const report = await buildReport(client, store, event);
+    const report = await buildReport(client, store, event, await cliAgentProofs(event, store));
     if (args.includes("--csv")) process.stdout.write(reportCsv(report));
     else out(report);
   } finally {

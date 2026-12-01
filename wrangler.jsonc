@@ -8,7 +8,8 @@
   "preview_urls": false,
   "vars": {
     "SEATRELIST_ORIGIN": "https://www.seatrelist.xyz",
-    "SEATRELIST_LEGACY_ORIGIN": "https://aevum-ticketing.vercel.app"
+    "SEATRELIST_LEGACY_ORIGIN": "https://aevum-ticketing.vercel.app",
+    "SEATRELIST_AGENT_REGISTRY": "0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37"
   },
   "durable_objects": {
     "bindings": [{ "name": "QUEUE", "class_name": "TicketDesk" }]
