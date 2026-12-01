@@ -1,0 +1,60 @@
+# Pre-submission rubric review
+
+Reviewed on **1 December 2026 WIB** against the 100-point rubric in [RESEARCH.md](RESEARCH.md#tracks-prizes-and-judging), the hosted app at `www.seatrelist.xyz`, the contract at commit `8351bfb`, and the closest public entry in the same track. Organizer interviews and the screencast are out of scope here. Each finding lists the evidence, the fix and its workstream. Update **Status** when a fix lands.
+
+Baseline at review time: 17 Foundry tests and 8 TypeScript tests pass. All seven Aevum event contracts are source-verified on the explorer.
+
+## Where points are at risk
+
+| Criterion | Points | Main risk | Findings |
+| --- | ---: | --- | --- |
+| Security, trust and control | 15 | Ticket revenue goes straight to the treasury. A refund after cancellation depends on the treasury still holding and approving the funds. FIFO order depends on trusting the operator. | C1, S1, S2 |
+| Innovation and originality | 20 | For the Digital Ownership track, a ticket is a private ledger entry that no wallet or explorer shows as an asset. | C2, C5 |
+| Technical quality and integration | 15 | Primary checkout is the only buyer step that still needs tQDAY and an approval. Smart-account holders cannot sign a gate permit. | C3, C4, S3 |
+| UX and presentation | 15 | Find events cards share one black placeholder and omit price, availability and category. The ticket desk hides price and stock per category. | U1–U8 |
+| Usefulness and market potential | 15 | The contract has no revenue line, so the business model is only described. | C5 |
+| Documentation | 10 | The README opens with dense prose. Contract addresses, the permission model and rubric evidence are spread across several files. | DOC1 |
+| Demo | 10 | New contract capabilities need recorded Aevum receipts before they count. | D1 |
+
+### Closest entry in the track
+
+TIMO (`timoshenry/timo`) sells tUSD8 tickets on Aevum. It holds each event's sales in escrow until after the event, mints ERC-721 tickets with on-chain metadata, relays gas-free purchases through EIP-3009, takes a 1% fee at settlement and verifies an owner signature at check-in. SeatRelist leads on fair resale to the waitlist, atomic seller payout, standby checkout for agents, operator recovery and documentation. It trails on refund custody, visible ownership and gas-free primary checkout. [TIMO README](https://github.com/timoshenry/timo#readme)
+
+## Contract
+
+| ID | Finding | Fix | Workstream | Status |
+| --- | --- | --- | --- | --- |
+| C1 | `buyPrimary` pays the treasury directly. `cancelEvent` pulls the refund reserve from the treasury through an allowance, so refunds depend on the organizer keeping and approving the funds. | Hold primary proceeds, and the face value backing imported tickets, in the event contract while cancellation is possible. Release them to the treasury afterwards. Refunds no longer depend on the treasury. | Contract V5 | Open |
+| C2 | Tickets live in private mappings with no ERC-165 or ERC-721 surface. Wallets and the explorer show nothing. | Expose tickets as ERC-721 tokens that are locked under ERC-5192 and move only through face-value resale. Emit `Transfer` on issue, resale and refund, and serve metadata on chain. | Contract V5 | Open |
+| C3 | Primary checkout needs tQDAY for gas and an ERC-20 approval. Resale and standby already settle through EIP-3009. | Add a primary purchase that settles with one EIP-3009 authorization bound to the event, category, buyer, purchase ID and price, submitted by the relayer. | Contract V5 | Open |
+| C4 | `checkIn` recovers an ECDSA signer only. Aevum runs an ERC-4337 EntryPoint, so a smart-account holder cannot produce a valid permit. | Validate permits with ERC-1271 as well as ECDSA. | Contract V5 | Open |
+| C5 | No fee or revenue is enforced on chain. | Add an immutable, capped service fee taken only from released primary proceeds. Resale stays fee-free and refunds stay whole. | Contract V5 | Open |
+| C6 | `revokeStandby` returns silently when the nonce is stale or already revoked, so the buyer gets no on-chain signal. | Report the outcome explicitly and cover it in tests. | Contract V5 | Open |
+
+## Service and integration
+
+| ID | Finding | Fix | Workstream | Status |
+| --- | --- | --- | --- | --- |
+| S1 | The README lists operator reordering as a limitation. Attendees have no evidence of their position, and nobody can audit allocation order. | Sign a queue receipt for each enrollment and publish an append-only allocation log that anyone can check against the receipts and confirmed offers. | Queue audit | Open |
+| S2 | The relayer has a single-flight lock and a gas price cap but no per-wallet or daily limits. Gas-free primary checkout widens its exposure. | Add per-wallet and global limits, an explicit function allowlist and simulation before signing. | V5 integration | Open |
+| S3 | The service, CLI, MCP tools, receipt reader and reports need to understand version 5 without breaking versions 1–4. | Version-gated prepare actions, relay, receipts, reconciliation, CLI deployment and tests. | V5 integration | Open |
+
+## Demo and documentation
+
+| ID | Finding | Fix | Workstream | Status |
+| --- | --- | --- | --- | --- |
+| D1 | Version 5 has no Aevum evidence yet. | Deploy and verify a version 5 event, then record a gas-free primary purchase, the ticket token on the explorer, a blocked early withdrawal and a refund from escrow. Requires the funded testnet keystores and the maintainer's approval. | Testnet evidence | Waiting for approval |
+| DOC1 | Judges have to assemble the story from the README, `docs/` and this folder. | Put a judge path, a deployed-contract table, a roles and permissions matrix, the trust model and rubric evidence at the top of the README. | Documentation | Open |
+
+## Ticket desk UX
+
+| ID | Finding | Fix | Workstream | Status |
+| --- | --- | --- | --- | --- |
+| U1 | Every Find events card shows the same black placeholder. Cards omit price, availability and category, and the link sits between the title and details. | Distinct event art, price, availability and category on each card with the action last. | Ticket desk UX | Open |
+| U2 | Find events has search but no availability or category filter. | Filter chips that keep the shareable URL. | Ticket desk UX | Open |
+| U3 | The category picker shows seating only. Price and stock appear after selecting each category. | Show price and availability on each category option. | Ticket desk UX | Open |
+| U4 | For a sold-out category the summary card has no primary action. The waitlist button sits further down, especially on phones. | Put the waitlist action in the summary card. | Ticket desk UX | Open |
+| U5 | The event cover's back link and **Copy event link** read as plain text. | Styled back link and copy button with feedback. | Ticket desk UX | Open |
+| U6 | The Organizer view is empty until an organizer signs in. | Show what the organizer tools cover before sign-in. | Ticket desk UX | Open |
+| U7 | An event with an exact start time shows seconds and a long zone name. | Short time format. | Ticket desk UX | Open |
+| U8 | Version 5 capabilities need clear desk states: gas-free checkout, the ticket token, escrow status and queue receipts. | Desk states after the integration lands. | Ticket desk UX | Waiting for S3 |
