@@ -14,13 +14,14 @@ The testnet demo targets Web3 event organizers who already accept wallet payment
 
 ## For judges
 
-**Five-minute path**
+**Six-step path**
 
 1. **One settled receipt.** Open the [standby receipt](https://www.seatrelist.xyz/app?demo=standby#receipts). One Aevum transaction paid the seller **2 tUSD8** and moved ticket #1 to a buyer who was offline and held no tQDAY. [Explorer](https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63)
-2. **The marketplace.** Open [Find events](https://www.seatrelist.xyz/app#discover). Cards show the price, availability and category read from each contract. Open an event for stock per category, the waitlist and checkout.
-3. **The contracts.** Each event is its own source-verified contract. Read prices, holders and payments on the explorer from the [table below](#deployed-contracts).
-4. **The trust claims.** Read the [roles and permissions](#roles-and-permissions) and the [trust model](#trust-model). Each claim names the contract rule or check that enforces it.
-5. **Reproduce.** Docker serves the same ticket desk locally. `forge test`, `pnpm test` and `pnpm test:browser` rerun every flow on Anvil. [Reproduce and test locally](#reproduce-and-test-locally)
+2. **Gas-free checkout.** Open [Builders Night](https://www.seatrelist.xyz/app?event=0x9711BDB19892F0e5635a1Df40d2Dc71AB1EF7168&tier=1#tickets), a version 5 event on sale until 12 December 2026. With 1 tUSD8 and no tQDAY, **Buy ticket · no gas needed** asks for one signature. The ticket then appears in your wallet as a locked token, and the payment waits in escrow until check-in. [Recorded version 5 run](docs/DEMO.md#version-5-escrow-on-aevum)
+3. **The marketplace.** Open [Find events](https://www.seatrelist.xyz/app#discover). Cards show the price, availability and category read from each contract. Open an event for stock per category, the waitlist and checkout.
+4. **The contracts.** Each event is its own source-verified contract. Read prices, holders and payments on the explorer from the [table below](#deployed-contracts).
+5. **The trust claims.** Read the [roles and permissions](#roles-and-permissions) and the [trust model](#trust-model). Each claim names the contract rule or check that enforces it.
+6. **Reproduce.** Docker serves the same ticket desk locally. `forge test`, `pnpm test` and `pnpm test:browser` rerun every flow on Anvil. [Reproduce and test locally](#reproduce-and-test-locally)
 
 ### Deployed contracts
 
@@ -28,6 +29,9 @@ QDay Aevum Testnet, chain **44005**. All events pay in the official six-decimal 
 
 | Event | Version | Contract | What it shows |
 | --- | ---: | --- | --- |
+| Builders Night | 5 | [0x9711…7168](https://explorer-test.qday.info/address/0x9711BDB19892F0e5635a1Df40d2Dc71AB1EF7168?tab=contract) | Open for gas-free checkout until 12 December 2026, with escrow and a 1% service fee. |
+| Escrow Release Rehearsal | 5 | [0x1EE6…Cbc8](https://explorer-test.qday.info/address/0x1EE661829bD928cB44b6a26B05ccce2AdC74Cbc8?tab=contract) | Gas-free purchase, import deposit, a refused early release, check-in, and release of 3 tUSD8: 2.98 to the treasury and 0.02 in fees. |
+| Escrow Refund Rehearsal | 5 | [0x58e3…253e](https://explorer-test.qday.info/address/0x58e3022719c3916731e03dC116ed5E0cdC67253e?tab=contract) | Cancellation with no treasury funding, then a refund paid from escrow. |
 | Lantern Sessions | 3 | [`0xA5BD…c4D9`](https://explorer-test.qday.info/address/0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9?tab=contract) | Standby checkout: the queue operator filled a buyer's one-ticket authorization while the buyer was offline. |
 | Kopi & Code Meetup | 4 | [`0xd9A4…4BFb`](https://explorer-test.qday.info/address/0xd9A47eA8A263Afeb3f4fFbD47Cd21049C7164BFb?tab=contract) | A Supporter ticket sold by another issuer, reissued on chain by import. |
 | Night Garden Sessions | 2 | [`0x8078…5873`](https://explorer-test.qday.info/address/0x807827A9e6F9fFd52184862397c18B1190d35873?tab=contract) | Open primary sale and waitlist resale. |
@@ -36,7 +40,7 @@ QDay Aevum Testnet, chain **44005**. All events pay in the official six-decimal 
 | SeatRelist Aevum Demo | 1 | [`0x8f21…ca04`](https://explorer-test.qday.info/address/0x8f21B4E677Ed0d48d086750117e21930964bca04?tab=contract) | First run: two reservations, an expired offer, resale and one check-in. |
 | Harbor Cup | 1 | [`0x8580…9042`](https://explorer-test.qday.info/address/0x8580b0f4E89319aC0B3C1AE2f4eDF57E6ee99042?tab=contract) | Gate revocation and re-enablement with a new epoch. |
 
-Version 5 is the current contract. It adds escrow, locked ERC-721 tickets, gas-free primary checkout, ERC-1271 gate permits and a capped service fee. Organizer deploys version 5 for new events. It passes the Foundry suite and the fork suite against the official tUSD8. Aevum receipts for version 5 are not recorded yet. [Contract rules](docs/ARCHITECTURE.md#ticket-lifecycle)
+Version 5 is the current contract. It adds escrow, locked ERC-721 tickets, gas-free primary checkout, ERC-1271 gate permits and a capped service fee. Organizer deploys version 5 for new events. It passes the Foundry suite and the fork suite against the official tUSD8, and the three version 5 events above record each feature on Aevum. [Version 5 receipts](docs/DEMO.md#version-5-escrow-on-aevum) · [Contract rules](docs/ARCHITECTURE.md#ticket-lifecycle)
 
 ### Roles and permissions
 
@@ -56,7 +60,7 @@ Version 5 is the current contract. It adds escrow, locked ERC-721 tickets, gas-f
 - **Ticket money stays in the event contract while cancellation is possible.** Version 5 holds primary sales and the face value of imported tickets. A cancellation refunds every current holder from that balance, without the treasury. From `checkInOpen`, anyone can release it to the treasury.
 - **The contract fixes every price and payee.** Resale pays the recorded holder the original category price in the transaction that moves the ticket. A failed payment reverts both.
 - **Revenue is capped and visible.** The optional service fee is immutable, at most 1%, and comes only from primary sales when escrow releases. Resale and refunds carry no fee.
-- **Waitlist order is auditable.** The service orders the waitlist off chain, so an operator could skip someone. Each join returns a signed EIP-712 receipt with the wallet's place in line. Each allocation extends a hash-chained public log with a signed checkpoint. `pnpm cli queue-verify` checks the log against confirmed chain events and fails on a skip without evidence. [Waitlist audit](docs/ARCHITECTURE.md#waitlist-audit)
+- **Waitlist order is auditable.** The service orders the waitlist off chain, so an operator could skip someone. Each join returns a signed EIP-712 receipt with the wallet's place in line. Each allocation extends a hash-chained public log with a signed checkpoint. `pnpm cli queue-verify` checks the log against confirmed chain events and fails on a skip without evidence. The hosted service signs with `0x884eBe92CdBf71EC2a922D7aC1891B85dC5f49b3`. [Waitlist audit](docs/ARCHITECTURE.md#waitlist-audit)
 - **Gas sponsorship is bounded.** The relayer submits only the two authorization calls to registered events. It simulates each call first and stops above a gas price cap. It sponsors at most 4 transactions per wallet and 100 overall in 24 hours. [Relayer limits](docs/API.md#relayer-limits)
 - **Keys are separate.** Organizer, treasury, queue operator, relayer, gates and the audit signer are distinct roles. A compromised operator can misallocate offers, which the audit log exposes, but cannot move funds.
 
@@ -69,7 +73,7 @@ Version 5 is the current contract. It adds escrow, locked ERC-721 tickets, gas-f
 | Technical quality and integration | 15 | One verified contract per event on the official tUSD8. Foundry and tUSD8 fork tests, an Anvil integration test with lost responses and restarts, and a browser suite that drives the real ticket desk. [Architecture](docs/ARCHITECTURE.md) |
 | Security, trust and control | 15 | [Roles and permissions](#roles-and-permissions) · [Trust model](#trust-model) |
 | UX and presentation | 15 | Event cards show price, availability and category. Checkout states who gets paid, the fee and when the ticket changes hands. On version 5, a buyer needs only tUSD8. [Find events](https://www.seatrelist.xyz/app#discover) |
-| Demo | 10 | Aevum receipts for primary sale, offer expiry, resale, sponsored resale, standby checkout, check-in and refund. [Demo and receipts](docs/DEMO.md) |
+| Demo | 10 | Aevum receipts for primary sale, offer expiry, resale, sponsored resale, standby checkout, check-in and refund. Version 5 adds gas-free checkout, a refund from escrow and an escrow release with the fee. An open event lets judges buy without tQDAY. [Demo and receipts](docs/DEMO.md) |
 | Documentation | 10 | This section, then the integration API, architecture and pilot runbook. [Project documentation](#project-documentation) |
 
 ## Try the demo
@@ -174,6 +178,7 @@ Set `SEATRELIST_ORIGIN` to the exact display origin used for SIWE and CORS. Run 
 - `pnpm cli demo data/demo-proof.json` deploys and exercises a fresh timed fixture using dedicated organizer, attendee, operator, and gate accounts. Set `SEATRELIST_DEPLOYMENTS` to a new path to keep the published demo manifest stable.
 - `pnpm cli gate-role <event> <gate> disable` revokes door access. Use `enable` to re-enable with a new epoch.
 - `pnpm cli queue-once <event>` performs one journaled worker tick. Stop the normal worker before running it as an operator recovery step. Repeated calls check the outstanding transaction before proposing a new one.
+- `pnpm cli escrow-demo [proof.json]` records the version 5 run on a fresh set of events: gas-free checkout, an import deposit, a refused early release, check-in, escrow release with the fee, and a refund after cancellation. On Windows, run `scripts/with-aevum-wallets.ps1 -Action escrow-demo`.
 - `pnpm cli release-proceeds <event>` releases version 5 escrow to the treasury once check-in opens. Any funded wallet can send it.
 - `pnpm cli queue-recover <event>` attempts a same-nonce replacement for an expired pending reservation. Open Organizer to find the stalled transaction and use the original operator wallet. See the recovery procedure in the pilot runbook.
 

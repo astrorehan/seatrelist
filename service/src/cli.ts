@@ -8,6 +8,7 @@ import {
   type ChainClient, type Deployment,
 } from "./chain.js";
 import { runDemo } from "./demo.js";
+import { runEscrowDemo } from "./escrow-demo.js";
 import { seatRelistAbi } from "./generated/seatRelist.js";
 import { syncEvent } from "./indexer.js";
 import { auditCheckpointSchema, queueReceiptSchema, type AuditCheckpoint, type QueueReceipt } from "./queue-audit.js";
@@ -40,7 +41,7 @@ async function connect(expected: number) {
   return client;
 }
 
-async function recordDeploy(result: Awaited<ReturnType<typeof deployEvent>>) {
+async function recordDeploy(result: { deployment: Deployment; constructorData: `0x${string}`; demoListing?: { title: string; category: string } }) {
   let existing: unknown[];
   try {
     existing = JSON.parse(await readFile(manifest, "utf8")) as unknown[];
@@ -50,6 +51,7 @@ async function recordDeploy(result: Awaited<ReturnType<typeof deployEvent>>) {
   }
   await save(manifest, [...existing, {
     ...result.deployment,
+    ...(result.demoListing ? { demoListing: result.demoListing } : {}),
     constructorData: result.constructorData,
     compiler: "0.8.28",
     evm: "shanghai",
@@ -91,6 +93,23 @@ async function commandDeploy() {
   const setup = parseEventSetup(JSON.parse(await readFile(path, "utf8")));
   const client = await connect(chainId);
   await recordDeploy(await deployEvent(client, accountFrom("SEATRELIST_DEPLOYER_KEY"), setup));
+}
+
+// Records version 5 escrow, gas-free checkout and refunds on Aevum, then adds the events to the manifest.
+async function commandEscrowDemo() {
+  const client = await connect(chainId);
+  const token = chainId === AEVUM_CHAIN_ID ? TUSD8 : address(setting("SEATRELIST_TOKEN"));
+  const result = await runEscrowDemo(client, token, {
+    organizer: accountFrom("SEATRELIST_DEPLOYER_KEY"),
+    treasury: accountFrom("SEATRELIST_EXPIRED_BUYER_KEY").address,
+    seller: accountFrom("SEATRELIST_SELLER_KEY"),
+    buyer: accountFrom("SEATRELIST_BUYER_KEY"),
+    operator: accountFrom("SEATRELIST_OPERATOR_KEY").address,
+    gate: accountFrom("SEATRELIST_GATE_KEY"),
+    relayer: accountFrom("SEATRELIST_RELAYER_KEY"),
+  }, workerOptions().gasPriceCap);
+  for (const deployment of result.deployments) await recordDeploy(deployment);
+  await save(args[0] ?? "deployments/escrow-testnet.json", { ...result.proof, sourceRef: setting("SEATRELIST_SOURCE_REF") ?? null });
 }
 
 async function commandDemo() {
@@ -185,6 +204,7 @@ async function commandQueueVerify() {
 
 async function main() {
   if (command === "deploy") return commandDeploy();
+  if (command === "escrow-demo") return commandEscrowDemo();
   if (command === "demo" || command === "showcase") return commandDemo();
   if (command === "purchase-id") return console.log(hashMessage(args[0] ?? crypto.randomUUID()));
   if (command === "queue-verify") return commandQueueVerify();
@@ -193,6 +213,7 @@ async function main() {
   deploy <event-config.json>
   showcase [event-name]
   demo [proof.json] [event-name]
+  escrow-demo [proof.json]
   receipt <event-address> <tx-hash>
   report <event-address> [--csv]
   permit <event-address> <ticket-id> <gate-address>

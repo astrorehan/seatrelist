@@ -6,6 +6,21 @@ The public version 3 showcase settled ticket **1** for **2 tUSD8** after the buy
 
 Microsoft Edge also received **Standby purchased your ticket** through Windows Push Notification Services with all SeatRelist tabs closed. The public notification check registers a temporary browser subscription, verifies wallet sign-in, reads the native notification and detaches the subscription. [Closed-tab check](../service/test/public-push.mjs)
 
+## Version 5 escrow on Aevum
+
+On 1 December 2026, `pnpm cli escrow-demo` deployed three version 5 events with the official tUSD8, each source-verified on the explorer. The contracts charge a 1% service fee on ticket sales when escrow releases. The organizer, treasury, buyers, gate and relayer used separate test wallets. [Machine-readable proof](../deployments/escrow-testnet.json)
+
+| Step | Aevum result |
+| --- | --- |
+| Gas-free primary purchase | The buyer signed one 1 tUSD8 authorization. The relayer sent the transaction and paid gas, the buyer's tQDAY balance did not change, and the payment went to the event contract. [Receipt](https://explorer-test.qday.info/tx/0xf13760aac9646852faf8470783fc621c9a49d621d62bc3143bd94c00b649b7fb) |
+| Ticket token | Ticket #1 is an ERC-721 token owned by the buyer. It reports ERC-721 and ERC-5192 support, is locked, and `transferFrom` reverts with `TicketLocked`. Its metadata is on chain. [Token on the explorer](https://explorer-test.qday.info/token/0x1EE661829bD928cB44b6a26B05ccce2AdC74Cbc8/instance/1) |
+| Wallet-paid purchase and import deposit | A second buyer paid from their own wallet. The organizer imported a replacement ticket and deposited its 1 tUSD8 face value. The contract then held 3 tUSD8. [Purchase](https://explorer-test.qday.info/tx/0x5bf05ed9787bbc75c2d392fd34f1208ac53cdf7fb1dee919a8d4421501348225) · [Import](https://explorer-test.qday.info/tx/0xdb9e72bce9c3b195f186bf83c88d36ab02d5165280ad3d73940dcd71deabe411) |
+| Early release refused | Before check-in opened, `releaseProceeds` reverted with `ReleaseTooEarly`. |
+| Check-in and release | The gate admitted the gas-free buyer. A wallet with no role then released 3 tUSD8: 2.98 to the treasury and 0.02 to the fee recipient, 1% of the 2 tUSD8 in ticket sales. The import deposit carried no fee. [Check-in](https://explorer-test.qday.info/tx/0xbcf433cad4a1e2bd090fbce886d965b3f7857ec17eb6430c060c59f4db70a92b) · [Release](https://explorer-test.qday.info/tx/0xac774e8a480b32e384e41944c53063627cd4fef6810f9dcfdaf6c2dea05267cc) |
+| Refund from escrow | On a second event, a holder bought a ticket and the organizer cancelled. The treasury had approved nothing and moved no funds. The holder claimed 1 tUSD8 from the contract. [Cancellation](https://explorer-test.qday.info/tx/0x160f51f41a2381cbed83ca21e6f05bd6bb00218b12a42b7b3c4b9a3b4ec1157b) · [Refund](https://explorer-test.qday.info/tx/0x736147e713bbdeb4aba487e1069bbe425c5a41b9ae8f4c93e8afd3c2d752637b) |
+
+**Builders Night** stays on sale until 12 December 2026. With tUSD8 and no tQDAY, open it on the hosted desk and select **Buy ticket · no gas needed**. [Open Builders Night](https://www.seatrelist.xyz/app?event=0x9711BDB19892F0e5635a1Df40d2Dc71AB1EF7168&tier=1#tickets) · [Contract](https://explorer-test.qday.info/address/0x9711BDB19892F0e5635a1Df40d2Dc71AB1EF7168?tab=contract)
+
 ## Two-minute screencast
 
 The 2:39 screen recording follows a real MCP client, the SeatRelist desk, and a local Anvil signing wallet. The buyer leaves checkout before the seller lists the seat. The film then opens the separate public Aevum receipt. Captions carry the narration. [Watch the screencast](../service/public/assets/standby-checkout.mp4)

@@ -1,0 +1,134 @@
+{
+  "chainId": 44005,
+  "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
+  "creationBytecodeHash": "0x408658077869e21067c6447201c8c2d3d025717ba2db6221e34b8dac451c974a",
+  "serviceFee": {
+    "bps": 100,
+    "recipient": "0xa048b521A0B0fB9CFf56863A56362e903E106eef"
+  },
+  "roles": {
+    "organizer": "0xa048b521A0B0fB9CFf56863A56362e903E106eef",
+    "treasury": "0xdAfC6D96Ff61653a7b5C72C11D11Bf57db51bC72",
+    "operator": "0x58Db9c645E7d79FA07DC32AEeE0091a54FbB0e49",
+    "gate": "0xD3B889662F4E915117ca63249CBfe7aBD8E03989",
+    "relayer": "0x64cB346ed006f4bB10D13bbEa1685185155A371d",
+    "gasFreeBuyer": "0x2682048b0182B9BCc49EB2A1C3a8f24952fAec39",
+    "walletBuyer": "0x96d4E34d5FAC243Ecd22e82dB2148a0AE4F82812"
+  },
+  "events": {
+    "escrow": "0x1EE661829bD928cB44b6a26B05ccce2AdC74Cbc8",
+    "refund": "0x58e3022719c3916731e03dC116ed5E0cdC67253e",
+    "showcase": "0x9711BDB19892F0e5635a1Df40d2Dc71AB1EF7168"
+  },
+  "steps": [
+    {
+      "step": "Deploy SeatRelist Escrow Release",
+      "hash": "0x85876cbcdbc967798421e8c76a1a1598dc18d6922a582a07c54e925b8bed3ef3",
+      "explorer": "https://explorer-test.qday.info/tx/0x85876cbcdbc967798421e8c76a1a1598dc18d6922a582a07c54e925b8bed3ef3",
+      "detail": "Version 5 event at 0x1EE661829bD928cB44b6a26B05ccce2AdC74Cbc8"
+    },
+    {
+      "step": "Gas-free primary purchase",
+      "hash": "0xf13760aac9646852faf8470783fc621c9a49d621d62bc3143bd94c00b649b7fb",
+      "explorer": "https://explorer-test.qday.info/tx/0xf13760aac9646852faf8470783fc621c9a49d621d62bc3143bd94c00b649b7fb",
+      "detail": "The buyer signed one 1 tUSD8 authorization. The relayer paid the network fee, and the payment went to the event contract."
+    },
+    {
+      "step": "Wallet-paid primary purchase",
+      "hash": "0x5bf05ed9787bbc75c2d392fd34f1208ac53cdf7fb1dee919a8d4421501348225",
+      "explorer": "https://explorer-test.qday.info/tx/0x5bf05ed9787bbc75c2d392fd34f1208ac53cdf7fb1dee919a8d4421501348225",
+      "detail": "The seller approved and paid 1 tUSD8 to the event contract and paid their own gas."
+    },
+    {
+      "step": "Import with deposit",
+      "hash": "0xdb9e72bce9c3b195f186bf83c88d36ab02d5165280ad3d73940dcd71deabe411",
+      "explorer": "https://explorer-test.qday.info/tx/0xdb9e72bce9c3b195f186bf83c88d36ab02d5165280ad3d73940dcd71deabe411",
+      "detail": "The organizer issued a replacement ticket and deposited its 1 tUSD8 face value into escrow."
+    },
+    {
+      "step": "Deploy SeatRelist Escrow Refund",
+      "hash": "0xcb0e0c007f71d3b020f687fb60aa687e5694bd308edc1d1bece91c2e873a504e",
+      "explorer": "https://explorer-test.qday.info/tx/0xcb0e0c007f71d3b020f687fb60aa687e5694bd308edc1d1bece91c2e873a504e",
+      "detail": "Version 5 event at 0x58e3022719c3916731e03dC116ed5E0cdC67253e"
+    },
+    {
+      "step": "Purchase before cancellation",
+      "hash": "0xdfca15c00e6d53e883e62d05a1877ea91fc60b2a3d16031de2ec9794d1e452d0",
+      "explorer": "https://explorer-test.qday.info/tx/0xdfca15c00e6d53e883e62d05a1877ea91fc60b2a3d16031de2ec9794d1e452d0",
+      "detail": "1 tUSD8 held in escrow."
+    },
+    {
+      "step": "Cancel event",
+      "hash": "0x160f51f41a2381cbed83ca21e6f05bd6bb00218b12a42b7b3c4b9a3b4ec1157b",
+      "explorer": "https://explorer-test.qday.info/tx/0x160f51f41a2381cbed83ca21e6f05bd6bb00218b12a42b7b3c4b9a3b4ec1157b",
+      "detail": "The organizer cancelled. The treasury allowance was 0 tUSD8 and no funds moved."
+    },
+    {
+      "step": "Refund from escrow",
+      "hash": "0x736147e713bbdeb4aba487e1069bbe425c5a41b9ae8f4c93e8afd3c2d752637b",
+      "explorer": "https://explorer-test.qday.info/tx/0x736147e713bbdeb4aba487e1069bbe425c5a41b9ae8f4c93e8afd3c2d752637b",
+      "detail": "The holder claimed 1 tUSD8 from the event contract."
+    },
+    {
+      "step": "Deploy SeatRelist Escrow Showcase",
+      "hash": "0x2354e04dc41d6e5ebb69c2d8d848355563611ac0e420d4e7ba3955ab5b9a545d",
+      "explorer": "https://explorer-test.qday.info/tx/0x2354e04dc41d6e5ebb69c2d8d848355563611ac0e420d4e7ba3955ab5b9a545d",
+      "detail": "Version 5 event at 0x9711BDB19892F0e5635a1Df40d2Dc71AB1EF7168"
+    },
+    {
+      "step": "Check-in",
+      "hash": "0xbcf433cad4a1e2bd090fbce886d965b3f7857ec17eb6430c060c59f4db70a92b",
+      "explorer": "https://explorer-test.qday.info/tx/0xbcf433cad4a1e2bd090fbce886d965b3f7857ec17eb6430c060c59f4db70a92b",
+      "detail": "The gate submitted the gas-free buyer's signed permit."
+    },
+    {
+      "step": "Escrow release",
+      "hash": "0xac774e8a480b32e384e41944c53063627cd4fef6810f9dcfdaf6c2dea05267cc",
+      "explorer": "https://explorer-test.qday.info/tx/0xac774e8a480b32e384e41944c53063627cd4fef6810f9dcfdaf6c2dea05267cc",
+      "detail": "A wallet with no role released 3 tUSD8: 2.98 to the treasury and a 0.02 service fee (1% of 2 tUSD8 in ticket sales)."
+    }
+  ],
+  "checks": {
+    "gasFreeSender": "0x64cb346ed006f4bb10d13bbea1685185155a371d",
+    "buyerNativeUnchanged": true,
+    "ticketToken": {
+      "owner": "0x2682048b0182B9BCc49EB2A1C3a8f24952fAec39",
+      "locked": true,
+      "erc721": true,
+      "erc5192": true,
+      "metadata": {
+        "name": "SeatRelist Escrow Release #1",
+        "description": "SeatRelist admission ticket",
+        "attributes": [
+          {
+            "trait_type": "Event",
+            "value": "SeatRelist Escrow Release"
+          },
+          {
+            "trait_type": "Category",
+            "value": "General"
+          },
+          {
+            "trait_type": "Ticket number",
+            "value": "1"
+          },
+          {
+            "trait_type": "Status",
+            "value": "Issued"
+          }
+        ]
+      },
+      "transferFrom": "TicketLocked"
+    },
+    "escrowBeforeCheckIn": "3",
+    "earlyRelease": "ReleaseTooEarly",
+    "cancellationTreasuryAllowance": "0",
+    "release": {
+      "treasury": "2.98",
+      "serviceFee": "0.02",
+      "primary": "2",
+      "importBacking": "1"
+    }
+  },
+  "sourceRef": "b680ff57c019faedf4227b1531c8abab70391945"
+}
