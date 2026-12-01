@@ -24,12 +24,12 @@ TIMO (`timoshenry/timo`) sells tUSD8 tickets on Aevum. It holds each event's sal
 
 | ID | Finding | Fix | Workstream | Status |
 | --- | --- | --- | --- | --- |
-| C1 | `buyPrimary` pays the treasury directly. `cancelEvent` pulls the refund reserve from the treasury through an allowance, so refunds depend on the organizer keeping and approving the funds. | Hold primary proceeds, and the face value backing imported tickets, in the event contract while cancellation is possible. Release them to the treasury afterwards. Refunds no longer depend on the treasury. | Contract V5 | Open |
-| C2 | Tickets live in private mappings with no ERC-165 or ERC-721 surface. Wallets and the explorer show nothing. | Expose tickets as ERC-721 tokens that are locked under ERC-5192 and move only through face-value resale. Emit `Transfer` on issue, resale and refund, and serve metadata on chain. | Contract V5 | Open |
-| C3 | Primary checkout needs tQDAY for gas and an ERC-20 approval. Resale and standby already settle through EIP-3009. | Add a primary purchase that settles with one EIP-3009 authorization bound to the event, category, buyer, purchase ID and price, submitted by the relayer. | Contract V5 | Open |
-| C4 | `checkIn` recovers an ECDSA signer only. Aevum runs an ERC-4337 EntryPoint, so a smart-account holder cannot produce a valid permit. | Validate permits with ERC-1271 as well as ECDSA. | Contract V5 | Open |
-| C5 | No fee or revenue is enforced on chain. | Add an immutable, capped service fee taken only from released primary proceeds. Resale stays fee-free and refunds stay whole. | Contract V5 | Open |
-| C6 | `revokeStandby` returns silently when the nonce is stale or already revoked, so the buyer gets no on-chain signal. | Report the outcome explicitly and cover it in tests. | Contract V5 | Open |
+| C1 | `buyPrimary` pays the treasury directly. `cancelEvent` pulls the refund reserve from the treasury through an allowance, so refunds depend on the organizer keeping and approving the funds. | Hold primary proceeds, and the face value backing imported tickets, in the event contract while cancellation is possible. Release them to the treasury afterwards. Refunds no longer depend on the treasury. | Contract V5 | Implemented in V5 |
+| C2 | Tickets live in private mappings with no ERC-165 or ERC-721 surface. Wallets and the explorer show nothing. | Expose tickets as ERC-721 tokens that are locked under ERC-5192 and move only through face-value resale. Emit `Transfer` on issue, resale and refund, and serve metadata on chain. | Contract V5 | Implemented in V5 |
+| C3 | Primary checkout needs tQDAY for gas and an ERC-20 approval. Resale and standby already settle through EIP-3009. | Add a primary purchase that settles with one EIP-3009 authorization bound to the event, category, buyer, purchase ID and price, submitted by the relayer. | Contract V5 | Implemented in V5 |
+| C4 | `checkIn` recovers an ECDSA signer only. Aevum runs an ERC-4337 EntryPoint, so a smart-account holder cannot produce a valid permit. | Validate permits with ERC-1271 as well as ECDSA. | Contract V5 | Implemented in V5 |
+| C5 | No fee or revenue is enforced on chain. | Add an immutable, capped service fee taken only from released primary proceeds. Resale stays fee-free and refunds stay whole. | Contract V5 | Implemented in V5 |
+| C6 | `revokeStandby` returns silently when the nonce is stale or already revoked, so the buyer gets no on-chain signal. | Report the outcome explicitly and cover it in tests. | Contract V5 | Implemented in V5 |
 
 ## Service and integration
 

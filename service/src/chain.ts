@@ -125,7 +125,7 @@ export function parseDeployment(value: unknown): Deployment {
     chainId <= 0 || typeof deployBlock !== "number" || !Number.isSafeInteger(deployBlock) || deployBlock < 0 ||
     typeof deployTx !== "string" || !isHash(deployTx) || !Array.isArray(categories) || categories.length === 0 ||
     !categories.every((category): category is string => typeof category === "string" && !!category.trim()) ||
-    (version !== 1 && version !== 2 && version !== 3 && version !== 4)
+    (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5)
   ) throw new Error("Invalid deployment manifest fields");
   const token = address(entry.token);
   let demoListing: Deployment["demoListing"];

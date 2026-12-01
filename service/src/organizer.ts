@@ -1,4 +1,4 @@
-import { decodeAbiParameters, keccak256, size, slice, stringToHex, zeroAddress, type Address, type Hash, type Hex } from "viem";
+import { decodeAbiParameters, keccak256, parseAbiParameters, size, slice, stringToHex, zeroAddress, type Address, type Hash, type Hex } from "viem";
 import { address, contract, sameAddress, type ChainClient, type Deployment } from "./chain.js";
 import { seatRelistAbi, seatRelistBytecode } from "./generated/seatRelist.js";
 import type { Store } from "./store.js";
@@ -7,10 +7,15 @@ const previousBuilds = [
   { version: 2, length: 15_880, hash: "0x6004b4ebeec187579eae8f42839166d6ca0e33199cae3b279c601f90b2fb3371" },
   { version: 2, length: 15_881, hash: "0x1f0643ad508a610c23e5b85902779ab5fc224f434e7456d076423b5114dbcff4" },
   { version: 3, length: 17_163, hash: "0xaf5fad6a02ddafdc36cf75ad923aa5349d15ef4c91ee34b58ad1e4ee53661a1c" },
+  { version: 4, length: 18_141, hash: "0xd08d357c991607658ba212067954634475f3b08b453d59cdb0b6302b0f2aeb86" },
 ];
 
+const legacyConstructor = parseAbiParameters(
+  "(address paymentToken, address organizer, address treasury, address queueOperator, uint64 saleClose, uint64 resaleClose, uint64 checkInOpen, uint64 checkInClose, uint64 maxOfferDuration) config, (uint256 price, uint32 capacity)[] categories, address[] initialGates",
+);
+
 function creationBuild(input: Hex) {
-  if (input.toLowerCase().startsWith(seatRelistBytecode.toLowerCase())) return { length: size(seatRelistBytecode), version: 4 };
+  if (input.toLowerCase().startsWith(seatRelistBytecode.toLowerCase())) return { length: size(seatRelistBytecode), version: 5 };
   for (const { version, length, hash } of previousBuilds) {
     if (size(input) >= length && keccak256(slice(input, 0, length)) === hash) return { length, version };
   }
@@ -40,9 +45,16 @@ export async function verifiedEvent(
     throw new Error("Expected an event deployed from the connected organizer wallet");
   }
   const constructor = seatRelistAbi.find((entry) => entry.type === "constructor")!;
-  const [config, tiers] = decodeAbiParameters(constructor.inputs, slice(tx.input, build.length));
+  const encoded = slice(tx.input, build.length);
+  const [config, tiers] = build.version === 5
+    ? decodeAbiParameters(constructor.inputs, encoded)
+    : decodeAbiParameters(legacyConstructor, encoded);
   if (!sameAddress(config.organizer, organizer) || !sameAddress(config.paymentToken, token) || tiers.length !== categories.length) {
     throw new Error("Deployment token, organizer or categories do not match");
+  }
+  if (("name" in config && config.name !== name) ||
+      tiers.some((tier, index) => "name" in tier && tier.name !== categories[index])) {
+    throw new Error("Event or category names do not match the deployment");
   }
   return {
     address: address(receipt.contractAddress), name, categories, details, chainId: client.chain.id, token,
