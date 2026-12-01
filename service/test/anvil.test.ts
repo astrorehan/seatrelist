@@ -195,6 +195,69 @@ test("Anvil recovers ambiguous and expired reservations, resells once and reconc
     assert.equal(report.evidence.flatMap((entry) => entry.offers).length, 2);
     assert.equal(report.evidence.flatMap((entry) => entry.checkIns).length, 1);
 
+    // Version 5 escrow holds ticket sales until check-in, then any wallet releases them net of the fixed service fee.
+    process.env.SEATRELIST_SERVICE_FEE_BPS = "100";
+    process.env.SEATRELIST_SERVICE_FEE_RECIPIENT = gate.address;
+    const { deployment: escrowEvent } = await deployEvent(client, admin, {
+      name: "Escrow release", token, treasury: admin.address, operator: operator.address, gates: [],
+      categories: [{ name: "General", price: "2", capacity: 1 }],
+      saleSeconds: 30, resaleSeconds: 60, checkInSeconds: 120, maxOfferSeconds: 15,
+    });
+    assert.equal(await client.readContract({ ...contract(escrowEvent), functionName: "serviceFeeBps" }), 100);
+    const verifyEscrowEvent = () => verifiedEvent(client, admin.address, token, escrowEvent.deployTx, escrowEvent.name,
+      escrowEvent.categories, undefined);
+    await verifyEscrowEvent();
+    process.env.SEATRELIST_SERVICE_FEE_BPS = "50";
+    await assert.rejects(verifyEscrowEvent(), /service fee/i);
+    delete process.env.SEATRELIST_SERVICE_FEE_BPS;
+    delete process.env.SEATRELIST_SERVICE_FEE_RECIPIENT;
+    await write(client, admin, { to: token, data: encodeFunctionData({
+      abi: mock.abi, functionName: "mint", args: [first.address, 2_000_000n],
+    }) });
+    await approveUSD8(client, first, escrowEvent, 2_000_000n);
+    await write(client, first, { to: escrowEvent.address, data: encodeFunctionData({
+      abi: seatRelistAbi, functionName: "buyPrimary", args: [1n, hashMessage("escrow-purchase")],
+    }) });
+    const balance = (wallet: `0x${string}`) => client.readContract({
+      address: token, abi: mock.abi, functionName: "balanceOf", args: [wallet],
+    }) as Promise<bigint>;
+    const treasuryBefore = await balance(admin.address);
+    const escrowServer = api(client, store, [escrowEvent], new URL("http://127.0.0.1"));
+    await once(escrowServer.listen(0, "127.0.0.1"), "listening");
+    try {
+      const endpoint = escrowServer.address();
+      assert(endpoint && typeof endpoint !== "string");
+      const release = () => fetch(`http://127.0.0.1:${endpoint.port}/events/${escrowEvent.address}/prepare`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "release-proceeds", wallet: buyer.address }),
+      });
+      const early = await release();
+      assert.equal(early.status, 409);
+      assert.match((await early.json()).error, /check-in opens/);
+      const fund = await fetch(`http://127.0.0.1:${endpoint.port}/events/${escrowEvent.address}/prepare`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "fund-cancellation", wallet: admin.address }),
+      });
+      assert.equal(fund.status, 409);
+      await control.setNextBlockTimestamp({ timestamp: await client.readContract({ ...contract(escrowEvent), functionName: "checkInOpen" }) });
+      await control.mine({ blocks: 1 });
+      const prepared = await release();
+      assert.equal(prepared.status, 200);
+      const { requests } = await prepared.json();
+      assert.deepEqual(requests.map(({ label }: { label: string }) => label), ["Release proceeds"]);
+      await write(client, buyer, requests[0]);
+    } finally {
+      await new Promise<void>((resolve) => escrowServer.close(() => resolve()));
+    }
+    assert.equal(await balance(admin.address) - treasuryBefore, 1_980_000n);
+    await syncEvent(client, store, escrowEvent, 1);
+    const escrowReport = await buildReport(client, store, escrowEvent);
+    assert.equal(escrowReport.primaryUSD8, "2");
+    assert.equal(escrowReport.payments[0].to, escrowEvent.address);
+    assert.equal(escrowReport.releasedUSD8, "1.98");
+    assert.equal(escrowReport.serviceFeeUSD8, "0.02");
+    assert.match(reportCsv(escrowReport), /service-fee,/);
+
     await t.test("the independent verifier rejects hash tampering and a newly signed false skip", async () => {
       assert.ok(store);
       const page = store.auditPage(deployment.address, "1", 0, 100)!;

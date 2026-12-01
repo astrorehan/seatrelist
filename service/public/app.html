@@ -204,7 +204,10 @@
             <a id="faucet" class="button button-large button-wide button-primary" href="https://faucet.qday.info/en" target="_blank" rel="noopener noreferrer" hidden>Get test funds <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-up-right"></use></svg></a>
             <button class="text-link" type="button" data-action="check-funds" hidden disabled>Check test funds</button>
             <button class="button button-large button-wide button-primary" type="button" data-action="buy" hidden disabled>
-              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg> Buy ticket
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg> <span id="buy-label">Buy ticket</span>
+            </button>
+            <button class="button button-large button-wide button-primary" type="button" data-action="buy-sponsored" hidden disabled>
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg> Buy ticket · no gas needed
             </button>
             <ol class="soldout-steps" id="soldout-steps" hidden>
               <li><span class="text-mono">1</span>Join the waitlist for free</li>
@@ -506,7 +509,7 @@
           <p class="muted" id="ticket-import-status"></p>
           <form class="tool-panel" data-action="import-tickets" hidden>
             <label class="field">Ticket holders <textarea class="control text-mono" id="ticket-import-csv" rows="4" required placeholder="wallet,category"></textarea></label>
-            <p class="muted">Paste up to 50 rows, one per ticket. Use a category name or its number, such as #1. Each ticket uses one seat and adds its face value to the treasury’s cancellation liability.</p>
+            <p class="muted" id="ticket-import-terms">Paste up to 50 rows, one per ticket. Use a category name or its number, such as #1. Each ticket uses one seat and adds its face value to the treasury’s cancellation liability.</p>
             <label><input type="checkbox" id="confirm-ticket-import" required> I have voided the original tickets with their issuer.</label>
             <button class="button button-outline" type="submit" disabled>Issue replacement tickets</button>
           </form>
@@ -519,11 +522,13 @@
         </section>
       </div>
       <section class="desk-panel tool-panel cancellation-panel" id="admin-cancel" hidden>
-        <h2>Cancellation and refunds</h2>
+        <h2>Escrow, cancellation and refunds</h2>
         <p class="muted" id="refund-status"></p>
+        <dl class="result-fields" id="escrow-status" hidden></dl>
+        <button class="button button-primary" type="button" data-action="release-proceeds" hidden disabled>Release proceeds to the treasury</button>
         <a class="text-link" id="refund-tickets" href="#my-tickets" data-view="my-tickets" hidden>Open My tickets to claim a refund</a>
         <form class="tool-panel" data-action="cancel-event">
-          <label><input type="checkbox" id="confirm-cancel" required> Close sales and check-in and fund refunds for all current holders</label>
+          <label><input type="checkbox" id="confirm-cancel" required> Close sales and check-in, and refund every current holder</label>
           <button class="button button-outline" type="submit" disabled>Cancel event</button>
         </form>
         <button class="button button-outline" type="button" data-action="fund-cancellation" disabled>Approve treasury funding</button>

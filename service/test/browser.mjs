@@ -512,7 +512,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     } else {
       const mock = JSON.parse(await readFile("out/MockUSD8.sol/MockUSD8.json", "utf8"));
       token = address((await write(client, organizer, { data: mock.bytecode.object })).contractAddress);
-      for (const participant of [seller, first, buyer]) {
+      for (const participant of [seller, first, buyer, organizer]) {
         await write(client, organizer, {
           to: token, data: encodeFunctionData({ abi: mock.abi, functionName: "mint", args: [participant.address, price] }),
         });
@@ -595,7 +595,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await msg(page, `${name} is registered.`);
       const newEvent = events.at(-1);
       assert.equal(newEvent.name, name);
-      assert.equal(newEvent.version, 4);
+      assert.equal(newEvent.version, 5);
       assert.equal(store.registeredEvents().at(-1).address, newEvent.address);
       await until(async () => store.cursor(newEvent.address), "Event did not index");
       return newEvent;
@@ -671,12 +671,13 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await msg(sellerUI.page, "Network switch declined");
     }
     await switchNetwork.click();
-    const buy = sellerUI.page.getByRole("button", { name: "Buy ticket", exact: true });
+    const buy = sellerUI.page.getByRole("button", { name: "Pay gas from my wallet", exact: true });
+    await sellerUI.page.getByRole("button", { name: "Buy ticket · no gas needed" }).waitFor();
     if (!live) {
-      await watchText(sellerUI.page, "#checkout-fee", /About .* ETH/);
+      await watchText(sellerUI.page, "#checkout-fee", "None with gas-free checkout");
       await sellerUI.declineNext("eth_sendTransaction");
       await buy.click();
-      await msg(sellerUI.page, "Token permission declined. Select Buy ticket to try again.");
+      await msg(sellerUI.page, "Token permission declined. Select Pay gas from my wallet to try again.");
       assert.equal(sellerUI.calls.get("approve"), undefined);
       const unchanged = await client.readContract({ ...contract(event), functionName: "getTier", args: [1n] });
       assert.equal(unchanged.sold, 0);
@@ -867,7 +868,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     const cancelled = await createEvent("SeatRelist Refund Flow", 240, live ? organizer.address : sponsor.address);
     await sellerUI.page.goto(app(cancelled));
     sellerUI.changeNetworkAfter("approve");
-    await sellerUI.page.getByRole("button", { name: "Buy ticket" }).click();
+    await sellerUI.page.getByRole("button", { name: "Pay gas from my wallet" }).click();
     await msg(sellerUI.page, "Wallet or network changed.");
     await sellerUI.page.getByRole("button", { name: "Resume General purchase for SeatRelist Refund Flow" }).click();
     await msg(sellerUI.page, "Ticket #1 purchased.");
@@ -881,16 +882,11 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await admin.page.locator("#role-wallet").fill(buyer.address);
       await admin.page.getByRole("button", { name: "Update role" }).click();
       await watchText(admin.page, "#admin-health", "Queue paused. Worker uses a different wallet");
-      await watchText(admin.page, "#refund-status", "The treasury must authorize 1.00 tUSD8.");
-      await gateTwoUI.switchAccount(sponsor);
-      await gateTwoUI.page.goto(app(cancelled, "organizer"));
-      await gateTwoUI.page.getByRole("button", { name: "Open organizer tools" }).click();
-      await gateTwoUI.page.getByRole("button", { name: "Approve treasury funding" }).click();
-      await watchText(gateTwoUI.page, "#refund-status", "Refund funding authorized.");
-      await admin.page.getByRole("button", { name: "Open organizer tools" }).click();
-      await watchText(admin.page, "#refund-status", "The organizer can cancel and fund 1.00 tUSD8 in refunds.");
+      await watchText(admin.page, "#refund-status", "The contract holds 1.00 tUSD8 in escrow");
+      await watchText(admin.page, "#escrow-status", "From ticket sales");
+      assert.equal(await admin.page.getByRole("button", { name: "Approve treasury funding" }).isVisible(), false);
     }
-    await admin.page.getByLabel("Close sales and check-in and fund refunds for all current holders").check();
+    await admin.page.getByLabel("Close sales and check-in, and refund every current holder").check();
     await admin.page.getByRole("button", { name: "Cancel event", exact: true }).click();
     await msg(admin.page, "Event cancelled.");
     await watchText(admin.page, "#refund-status", "1.00 tUSD8 remains claimable");
@@ -900,7 +896,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     await until(() => store.events(cancelled.address).some(({ name }) => name === "TicketRefunded"), "Refund did not index");
     const refundReport = await buildReport(client, store, cancelled);
     assert.equal(refundReport.refundUSD8, "1");
-    assert.equal(refundReport.fundedUSD8, "1");
+    assert.equal(refundReport.fundedUSD8, "0");
     const csv = await fromPage(origin, organizer, `/events/${cancelled.address}/admin/report?format=csv`, "GET");
     assert.match(await csv.text(), /refund,.*1,1/);
     if (control) {
@@ -939,8 +935,13 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       assert.equal(new URL(visitor.url()).searchParams.get("event"), standbyEvent.address);
       await visitor.close();
       await Promise.all([firstUI.page, sellerUI.page].map((page) => page.goto(app(standbyEvent))));
-      await sellerUI.page.getByRole("button", { name: "Buy ticket" }).click();
+      const walletBuys = sellerUI.calls.get("buyPrimary")?.length ?? 0;
+      await sellerUI.page.getByRole("button", { name: "Buy ticket · no gas needed" }).click();
       await msg(sellerUI.page, "Ticket #1 purchased.");
+      await until(() => store.events(standbyEvent.address).some(({ name }) => name === "PrimaryPurchased"), "Gas-free purchase did not index");
+      const gasFree = store.events(standbyEvent.address).find(({ name }) => name === "PrimaryPurchased");
+      assert.equal(address((await client.getTransaction({ hash: gasFree.tx })).from), sponsor.address);
+      assert.equal(sellerUI.calls.get("buyPrimary")?.length ?? 0, walletBuys);
       const tierRead = `**/events/${standbyEvent.address}/tiers/1`;
       await firstUI.page.route(tierRead, (route) => route.fulfill({ status: 503, json: { error: "Temporarily unavailable" } }));
       await firstUI.page.reload();

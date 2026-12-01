@@ -14,6 +14,7 @@ import {
   type ContractFunctionReturnType,
   type Hash,
   type LocalAccount,
+  zeroAddress,
 } from "viem";
 import { seatRelistAbi } from "./generated/seatRelist.js";
 
@@ -72,6 +73,19 @@ export function eventDetails(value: unknown, categoryCount: number): EventDetail
     return { seating: seating.trim(), access: access.trim() };
   });
   return { venue: venue.trim(), description: description.trim(), startsAt, sessionDate, program: program.trim(), admission: terms };
+}
+
+/**
+ * Platform service fee written into new version 5 events. It is off unless both settings are present.
+ * The contract caps it at 100 basis points and takes it only from released primary proceeds.
+ */
+export function serviceFee(): { serviceFeeRecipient: Address; serviceFeeBps: number } {
+  const recipient = setting("SEATRELIST_SERVICE_FEE_RECIPIENT");
+  const bps = Number(setting("SEATRELIST_SERVICE_FEE_BPS") ?? "0");
+  if (!Number.isSafeInteger(bps) || bps < 0 || bps > 100) throw new Error("Service fee must be 0 to 100 basis points");
+  if (!bps) return { serviceFeeRecipient: zeroAddress, serviceFeeBps: 0 };
+  if (!recipient) throw new Error("Set SEATRELIST_SERVICE_FEE_RECIPIENT to charge a service fee");
+  return { serviceFeeRecipient: address(recipient), serviceFeeBps: bps };
 }
 
 export function json(value: unknown): string {

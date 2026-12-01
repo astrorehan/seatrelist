@@ -1,9 +1,9 @@
 import {
-  encodeAbiParameters, encodeDeployData, encodeFunctionData, erc20Abi, isHex, parseUnits, size, zeroAddress,
+  encodeAbiParameters, encodeDeployData, encodeFunctionData, erc20Abi, isHex, parseUnits, size,
   type Address, type Hash, type Hex, type LocalAccount,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { AEVUM_CHAIN_ID, TUSD8, address, contract, eventDetails, sameAddress, walletClient, type ChainClient, type Deployment, type EventDetails } from "./chain.js";
+import { AEVUM_CHAIN_ID, TUSD8, address, contract, eventDetails, sameAddress, serviceFee, walletClient, type ChainClient, type Deployment, type EventDetails } from "./chain.js";
 import { seatRelistAbi, seatRelistBytecode } from "./generated/seatRelist.js";
 import { setting } from "./config.js";
 
@@ -82,7 +82,7 @@ export async function prepareDeployment(client: ChainClient, organizer: Address,
   const config = {
     paymentToken: setup.token, organizer, treasury: setup.treasury, queueOperator: setup.operator,
     saleClose, resaleClose, checkInOpen: resaleClose, checkInClose, maxOfferDuration: BigInt(setup.maxOfferSeconds),
-    name: setup.name, serviceFeeRecipient: zeroAddress, serviceFeeBps: 0,
+    name: setup.name, ...serviceFee(),
   };
   const tiers = setup.categories.map((category) => {
     if (!/^\d+(?:\.\d{1,6})?$/.test(category.price) || !Number.isSafeInteger(category.capacity) ||

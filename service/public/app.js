@@ -256,38 +256,60 @@ function updateControls() {
     Number(admin.state.time) < Number(admin.state.saleClose);
   controls["import-tickets"].closest("form").hidden = !canImport;
   controls["import-tickets"].disabled ||= !canImport;
-  field("ticket-import-status").textContent = !supportsImport ? "Available on version 4 events."
+  const escrowImports = (selectedEvent()?.version ?? 1) >= 5;
+  const importTerms = `Paste up to 50 rows, one per ticket. Use a category name or its number, such as #1. Each ticket uses one seat and ${escrowImports
+    ? "your wallet deposits its face value into the event escrow. The deposit backs refunds and releases to the treasury when check-in opens."
+    : "adds its face value to the treasury’s cancellation liability."}`;
+  if (field("ticket-import-terms").textContent !== importTerms) field("ticket-import-terms").textContent = importTerms;
+  controls["release-proceeds"].hidden = !admin?.escrow?.releasable;
+  controls["release-proceeds"].disabled ||= !admin?.escrow?.releasable;
+  field("ticket-import-status").textContent = !supportsImport ? "Available on version 4 and later events."
     : canImport ? "Issue SeatRelist tickets to holders who paid through another issuer."
       : "Ticket imports close when primary sales end or the event is cancelled.";
   field("offline-status").hidden = navigator.onLine || view === "gate";
   showActionContext();
 }
 
+function gasFreeCheckout() {
+  return (selectedEvent()?.version ?? 1) >= 5 && Boolean(selectedEvent()?.relay);
+}
+
 function showCheckoutGuidance(primary) {
   let guidance = "";
   const connected = primary && Boolean(account);
   const correctNetwork = connected && walletChain === chainId();
+  const gasFree = primary && gasFreeCheckout();
   const pending = correctNetwork && pendingOperations(catalog.chain.id, account).some((operation) =>
-    operation.action === "buy" && sameAddress(operation.event, eventSelect.value) && String(operation.details.tierId) === tierChoice()?.value);
-  const shortFunds = correctNetwork && balance && (balance.tokens < BigInt(tier.price) || balance.gas === 0n ||
-    (checkoutFee && balance.gas < checkoutFee.cost));
+    ["buy", "buy-sponsored"].includes(operation.action) && sameAddress(operation.event, eventSelect.value) &&
+    String(operation.details.tierId) === tierChoice()?.value);
+  const shortTokens = correctNetwork && balance && balance.tokens < BigInt(tier.price);
+  const shortGas = correctNetwork && balance && (balance.gas === 0n || (checkoutFee && balance.gas < checkoutFee.cost));
+  // Gas-free checkout needs only tUSD8. Paying gas from the wallet stays available as the second option.
+  const shortFunds = shortTokens || (!gasFree && shortGas);
   controls["connect-checkout"].hidden = !primary || connected;
   controls["switch-network"].hidden = !connected || !walletChain || correctNetwork;
   if (connected) controls["switch-network"].textContent = `Switch to ${networkName()}`;
   field("faucet").hidden = !shortFunds || catalog.chain.id !== 44005 || pending;
   controls["check-funds"].hidden = !correctNetwork || pending || Boolean(balance && !shortFunds);
-  controls.buy.hidden = !correctNetwork || Boolean(shortFunds) || pending;
+  controls.buy.hidden = !correctNetwork || Boolean(shortFunds) || pending || Boolean(gasFree && shortGas);
   controls.buy.disabled ||= !correctNetwork || !balance || Boolean(shortFunds) || pending;
+  controls.buy.classList.toggle("button-primary", !gasFree);
+  controls.buy.classList.toggle("button-outline", gasFree);
+  const buyLabel = gasFree ? "Pay gas from my wallet" : "Buy ticket";
+  if (field("buy-label").textContent !== buyLabel) field("buy-label").textContent = buyLabel;
+  controls["buy-sponsored"].hidden = !gasFree || !correctNetwork || Boolean(shortFunds) || pending;
+  controls["buy-sponsored"].disabled ||= controls["buy-sponsored"].hidden || !balance;
   field("checkout-cost").hidden = !primary;
   if (tier?.cancelled) guidance = "Check My tickets for any refund available to your wallet.";
   else if (pending) guidance = "Resume the saved purchase to check its confirmation or continue checkout.";
-  else if (shortFunds) guidance = `Add ${balance.tokens < BigInt(tier.price) ? "tUSD8 for the ticket" : catalog.chain.nativeCurrency.symbol + " for gas"} to this wallet, then check your balance.`;
+  else if (shortFunds) guidance = `Add ${shortTokens ? "tUSD8 for the ticket" : catalog.chain.nativeCurrency.symbol + " for gas"} to this wallet, then check your balance.`;
   else if (correctNetwork && !balance) guidance = "Checking wallet balance. Use Check test funds to refresh it.";
   if (primary) {
     field("checkout-amount").textContent = `${formatPrice(tier.price)} tUSD8`;
     const unit = catalog.chain.nativeCurrency.symbol;
-    const fee = checkoutFee ? `About ${formatGas(checkoutFee.cost)} ${unit}${checkoutFee.approval ? " for permission. Your wallet estimates the purchase fee after approval." : " for purchase."}`
-      : `Paid separately in ${unit}. Your wallet estimates it before you confirm.`;
+    const fee = gasFree ? "None with gas-free checkout. You sign one tUSD8 payment and SeatRelist pays the network fee."
+      : checkoutFee ? `About ${formatGas(checkoutFee.cost)} ${unit}${checkoutFee.approval ? " for permission. Your wallet estimates the purchase fee after approval." : " for purchase."}`
+        : `Paid separately in ${unit}. Your wallet estimates it before you confirm.`;
     if (field("checkout-fee").textContent !== fee) field("checkout-fee").textContent = fee;
   }
   showHint("checkout-guidance", guidance);
@@ -1161,7 +1183,7 @@ function newPurchaseId() {
 }
 
 function operationSurface(action) {
-  if (["buy", "connect-checkout", "switch-network", "check-funds"].includes(action)) return "checkout";
+  if (["buy", "buy-sponsored", "connect-checkout", "switch-network", "check-funds"].includes(action)) return "checkout";
   if (["join", "checkout-join", "queue", "leave", "standby", "revoke-standby", "accept", "accept-sponsored", "notify", "mute", "retry-waitlist", "save-receipt"].includes(action)) return "waitlist";
   return "message";
 }
@@ -1217,7 +1239,7 @@ async function broadcastWallet(transaction, operation, gateAttempt) {
   const amount = transaction.amount ?? (operation.phase === "approval" && ["buy", "accept"].includes(operation.action) ? tier?.price : undefined);
   const label = operation.phase === "approval"
     ? amount ? `Allow SeatRelist to use ${formatPrice(amount)} tUSD8` : transaction.label
-    : operation.action === "buy" ? `Confirm purchase of one ${category} ticket` : transaction.label;
+    : ["buy", "buy-sponsored"].includes(operation.action) ? `Confirm purchase of one ${category} ticket` : transaction.label;
   operationProgress(operation, `${label} in your wallet. Estimated network fee ${formatGas(cost)} ${symbol}.`, gateAttempt);
   return wallet.request({ method: "eth_sendTransaction", params });
 }
@@ -1234,7 +1256,7 @@ function showPendingOperations() {
     const event = eventByAddress(operation.event);
     const category = categoryName(event, operation.details.tierId);
     const title = event ? eventTitle(event) : operation.event;
-    const target = operation.action === "buy" ? `${category} purchase`
+    const target = operation.action === "buy" ? `${category} purchase` : operation.action === "buy-sponsored" ? `gas-free ${category} purchase`
       : ({ accept: "offer purchase", "accept-sponsored": "sponsored offer purchase", "check-in": `check-in for ticket #${operation.details.ticketId}`,
         list: "resale listing", withdraw: "listing withdrawal", "revoke-standby": "auto-buy revocation" })[operation.action] ?? operation.action.replaceAll("-", " ");
     const summary = document.createElement("span");
@@ -1296,7 +1318,7 @@ async function settle(key, operation, confirmation, gateAttempt) {
     return { event: created, operation };
   }
   let id = details.ticketId;
-  if (["buy", "accept", "accept-sponsored", "refund", "check-in", "cancel-event"].includes(action) && hash) {
+  if (["buy", "buy-sponsored", "accept", "accept-sponsored", "refund", "check-in", "cancel-event"].includes(action) && hash) {
     try {
       const evidence = await request(`${endpoint}/receipts/${hash}`);
       if (evidence.payments.length) id = evidence.payments[0].ticketId;
@@ -1315,8 +1337,8 @@ async function settle(key, operation, confirmation, gateAttempt) {
         if (error instanceof RevertedTransaction) throw error;
         throw new PendingTransaction("Check-in submitted. Reconnect and resume to verify the receipt.");
       }
-      if (action === "buy") {
-        const paid = await request(`${endpoint}/prepare`, "POST", { ...details, wallet: signer, action });
+      if (action === "buy" || action === "buy-sponsored") {
+        const paid = await request(`${endpoint}/prepare`, "POST", { ...details, wallet: signer, action: "buy" });
         if (!paid.existingTicket) throw new Error("Payment confirmed. Resume to recover the ticket ID.");
         id = paid.existingTicket;
       }
@@ -1338,7 +1360,7 @@ async function send(action, details, resumeKey) {
   return withOperationLock(key, async () => {
     let operation = readOperation(key);
     if (!operation) {
-      if (action === "buy") details = { ...details, purchaseId: newPurchaseId() };
+      if (action === "buy" || action === "buy-sponsored") details = { ...details, purchaseId: newPurchaseId() };
       operation = { action, details, event, wallet: signingAccount };
     }
     if (!sameAddress(operation.wallet, signingAccount) || !sameAddress(operation.event, event)) {
@@ -1352,7 +1374,7 @@ async function send(action, details, resumeKey) {
           const confirmations = operation.phase === "approval" ? 1 : catalog.confirmations;
           const result = await waitForTransaction(request, operation.hash, confirmations, (count) => {
             const status = count ? `${count} of ${confirmations} confirmations` : "Waiting for transaction";
-            const step = operation.phase === "approval" ? "Permission" : action === "buy" ? "Purchase" : action === "check-in" ? "Check-in" : "Transaction";
+            const step = operation.phase === "approval" ? "Permission" : action.startsWith("buy") ? "Purchase" : action === "check-in" ? "Check-in" : "Transaction";
             operationProgress(operation, `${step} submitted. ${status} · ${operation.hash.slice(0, 12)}…`, gateAttempt);
           });
           if (operation.phase !== "approval") return await settle(key, operation, result, gateAttempt);
@@ -1366,7 +1388,28 @@ async function send(action, details, resumeKey) {
           throw new Error("Read the attendee’s current permit before completing check-in.");
         }
         await selectChain();
-        if (action === "accept-sponsored") {
+        if (action === "buy-sponsored") {
+          const token = await signIn();
+          if (!operation.authorization) {
+            const authorization = await request(`${endpoint}/primary-authorization`, "POST", operation.details, token);
+            if (authorization.existingTicket) {
+              if (operationIsCurrent(operation)) setTicket(authorization.existingTicket);
+              finishOperation(key);
+              return { ticketId: authorization.existingTicket, operation };
+            }
+            const { domain, types, primaryType, message } = authorization;
+            await verifyWallet(signingAccount);
+            operationProgress(operation, `Sign payment of ${formatPrice(message.value)} tUSD8 for one ticket. SeatRelist pays the network fee.`);
+            const signature = await wallet.request({
+              method: "eth_signTypedData_v4", params: [signingAccount, JSON.stringify({ domain, types, primaryType, message })],
+            });
+            operation.authorization = { validAfter: message.validAfter, validBefore: message.validBefore, signature };
+            saveOperation(key, operation);
+          }
+          const { hash } = await request(`${endpoint}/relay`, "POST", { ...operation.details, ...operation.authorization }, token);
+          operation.hash = hash;
+          operation.phase = "settlement";
+        } else if (action === "accept-sponsored") {
           const token = await signIn();
           if (!operation.authorization) {
             const authorization = await request(`${endpoint}/resale-authorization`, "POST", operation.details, token);
@@ -1407,7 +1450,7 @@ async function send(action, details, resumeKey) {
       }
       throw new Error("Resume the saved transaction to continue.");
     } catch (error) {
-      if (error instanceof PendingTransaction && action === "buy" && operation.hash && operation.phase === "settlement") {
+      if (error instanceof PendingTransaction && action.startsWith("buy") && operation.hash && operation.phase === "settlement") {
         const path = `${endpoint}/purchases/${operation.details.purchaseId}?wallet=${signingAccount}`;
         const indexed = await request(path).catch(() => null);
         if (indexed?.ticketId) {
@@ -1423,9 +1466,10 @@ async function send(action, details, resumeKey) {
       if (error instanceof RevertedTransaction || walletRejected(error)) finishOperation(key);
       if (!operation.hash && !operation.authorization && error.status >= 400 && error.status < 500) finishOperation(key);
       if (walletRejected(error)) {
-        const retry = action === "buy" ? "Select Buy ticket to try again." : action.startsWith("accept") ? "Select an offer checkout option to try again."
+        const retry = action === "buy" ? `Select ${gasFreeCheckout() ? "Pay gas from my wallet" : "Buy ticket"} to try again.`
+          : action === "buy-sponsored" ? "Select Buy ticket · no gas needed to try again." : action.startsWith("accept") ? "Select an offer checkout option to try again."
           : action === "check-in" ? "Select Complete check-in to try again." : "Repeat the action to try again.";
-        const step = operation.phase === "approval" ? "Token permission declined." : ["buy", "accept", "accept-sponsored"].includes(action)
+        const step = operation.phase === "approval" ? "Token permission declined." : ["buy", "buy-sponsored", "accept", "accept-sponsored"].includes(action)
           ? "Purchase confirmation declined." : "Wallet confirmation declined.";
         throw new Error(`${step} ${retry}`);
       }
@@ -1546,12 +1590,16 @@ function showReceipt(receipt, event, { recorded = false, operator, explorerBase 
           ], "green", "coins"),
         ];
       }
+      // Version 5 holds primary payments in the event contract. A relayer that pays gas differs from the buyer.
+      const escrowed = payment.kind === "primary" && event && sameAddress(payment.to, event.address);
+      const gasFree = payment.kind === "primary" && receipt.feePayer && !sameAddress(receipt.feePayer, payment.from);
       return [receiptEntry(
         payment.kind === "refund" ? "Ticket refund" : payment.sponsored ? "Gas-sponsored resale payout"
-          : payment.kind === "resale" ? "Resale payout" : "Primary purchase",
+          : payment.kind === "resale" ? "Resale payout" : gasFree ? "Gas-free primary purchase" : "Primary purchase",
         amount,
-        [["Ticket", `#${payment.ticketId}`], [payer, payment.from], [recipient, payment.to],
-          ...(payment.offerId ? [["Offer", `#${payment.offerId}`]] : [])],
+        [["Ticket", `#${payment.ticketId}`], [payer, payment.from], [escrowed ? "Held in escrow by" : recipient, payment.to],
+          ...(payment.offerId ? [["Offer", `#${payment.offerId}`]] : []),
+          ...(gasFree ? [["Network fee paid by", `SeatRelist relayer · ${receipt.feePayer}`]] : [])],
         "green", "coins",
       )];
     }),
@@ -1567,9 +1615,18 @@ function showReceipt(receipt, event, { recorded = false, operator, explorerBase 
         ["Listing", `#${listing.listingId}`], ...(listing.holder ? [["Holder", listing.holder]] : []),
       ], listing.kind === "listed" ? "cobalt" : "ember", listing.kind === "listed" ? "refresh" : "alert",
     )),
-    ...(receipt.cancellations ?? []).map((cancellation) => receiptEntry("Cancellation funding", `${formatPrice(cancellation.amount)} tUSD8`, [
-      ["Treasury", cancellation.treasury],
-    ], "ember", "alert")),
+    ...(receipt.cancellations ?? []).map((cancellation) => (event?.version ?? 1) >= 5
+      ? receiptEntry("Event cancelled · refunds open", `${formatPrice(cancellation.amount)} tUSD8`, [
+        ["Refunds held in escrow by", event.address],
+      ], "ember", "alert")
+      : receiptEntry("Cancellation funding", `${formatPrice(cancellation.amount)} tUSD8`, [
+        ["Treasury", cancellation.treasury],
+      ], "ember", "alert")),
+    ...(receipt.releases ?? []).map((release) => receiptEntry("Escrow released", `${formatPrice(release.treasuryAmount)} tUSD8`, [
+      ["Treasury", release.treasury], ["Ticket sales", `${formatPrice(release.primaryAmount)} tUSD8`],
+      ["Imported ticket backing", `${formatPrice(release.importBacking)} tUSD8`],
+      ...(BigInt(release.fee) ? [["Service fee", `${formatPrice(release.fee)} tUSD8 to ${release.feeRecipient}`]] : []),
+    ], "green", "coins")),
   ];
   if (!entries.length) {
     const empty = document.createElement("li");
@@ -1733,6 +1790,17 @@ async function loadMyTickets(targetBlock) {
           note.textContent = market ? "Resale opens when this category sells out." : "Resale availability could not be loaded. Refresh tickets to try again.";
         }
         body.append(note);
+      }
+      // Version 5 tickets are locked ERC-721 tokens that wallets and the explorer can display.
+      const token = (selection.version ?? 1) >= 5 && !ticket.refunded && explorerUrl("token", `${selection.address}/instance/${ticket.ticketId}`);
+      if (token) {
+        const link = document.createElement("a");
+        link.className = "text-link";
+        link.href = token;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.append("Ticket token on the explorer ", icon("arrow-up-right"));
+        actions.append(link);
       }
       body.append(actions);
       card.append(heading, seam, body);
@@ -1941,7 +2009,7 @@ function focusPanel(id) {
 
 async function finishAction(action, result) {
   if (!operationIsCurrent(result.operation)) return;
-  if (action === "buy") {
+  if (action === "buy" || action === "buy-sponsored") {
     await showTier().catch(() => {});
     if (operationIsCurrent(result.operation)) {
       const suffix = walletChain !== chainId() ? ` Confirmed on ${networkName()}.` : "";
@@ -2309,6 +2377,9 @@ const actions = {
   "check-funds": refreshBalance,
   async buy() {
     return finishAction("buy", await send("buy", { tierId: tierChoice().value }));
+  },
+  async "buy-sponsored"() {
+    return finishAction("buy-sponsored", await send("buy-sponsored", { tierId: tierChoice().value }));
   },
   async "share-event"() {
     const url = new URL("/app", location.origin);

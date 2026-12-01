@@ -99,9 +99,22 @@ export function organizerActions(context) {
     field("confirm-cancel").checked = false;
     const total = `${formatPrice(admin.refundableAmount ?? 0)} tUSD8`;
     const funding = admin.refundFunding;
+    const escrow = admin.escrow;
+    const tUSD8 = (value) => `${formatPrice(value)} tUSD8`;
     field("refund-tickets").hidden = !admin.state.cancelled;
+    field("escrow-status").hidden = !escrow;
+    renderFields(field("escrow-status"), escrow ? [
+      ["Held in escrow", tUSD8(escrow.held)], ["From ticket sales", tUSD8(escrow.primaryProceeds)],
+      ["Backing imported tickets", tUSD8(escrow.importBacking)],
+      ["Service fee on release", escrow.serviceFeeBps ? `${tUSD8(escrow.fee)} (${escrow.serviceFeeBps / 100}% of ticket sales)` : "None"],
+    ] : []);
+    const checkInOpen = Number(admin.state.time) >= Number(admin.state.checkInOpen);
     field("refund-status").textContent = admin.state.cancelled ? `Event cancelled. ${total} remains claimable by current holders.`
-      : Number(admin.state.time) >= Number(admin.state.checkInOpen) ? "Cancellation closed when check-in opened."
+      : escrow && checkInOpen ? (escrow.releasable
+        ? `Check-in is open, so cancellation has closed. Anyone can release ${tUSD8(BigInt(escrow.held) - BigInt(escrow.fee))} to the treasury${BigInt(escrow.fee) ? ` and ${tUSD8(escrow.fee)} to the service fee recipient` : ""}.`
+        : "Proceeds have been released to the treasury.")
+      : escrow ? `The contract holds ${total} in escrow, enough to refund every current holder. Cancelling opens refunds at once. Proceeds release to the treasury when check-in opens.`
+      : checkInOpen ? "Cancellation closed when check-in opened."
         : funding?.hasFunds === false ? `The treasury needs ${total} in its wallet before the organizer can cancel.`
           : funding?.authorized ? `Refund funding authorized. The organizer can cancel and fund ${total} in refunds.`
             : admin.canFund && admin.canManage ? `Approve ${total} from your treasury wallet before confirming cancellation.`
@@ -184,8 +197,13 @@ export function organizerActions(context) {
       if (getAdmin()?.refundFunding?.authorized) return "Refund funding authorized. The organizer can cancel and fund refunds.";
       return "Treasury approval confirmed. Open organizer tools to refresh the funding status.";
     },
+    async "release-proceeds"() {
+      await send("release-proceeds", {});
+      await load();
+      return "Proceeds released to the treasury.";
+    },
     async "cancel-event"() {
-      if (!field("confirm-cancel").checked) throw new Error("Confirm that you want to close this event and fund refunds.");
+      if (!field("confirm-cancel").checked) throw new Error("Confirm that you want to close this event and refund every holder.");
       await send("cancel-event", {});
       await load();
       return "Event cancelled. Current holders can claim refunds from My tickets.";

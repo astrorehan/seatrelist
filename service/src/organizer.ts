@@ -1,5 +1,5 @@
 import { decodeAbiParameters, keccak256, parseAbiParameters, size, slice, stringToHex, zeroAddress, type Address, type Hash, type Hex } from "viem";
-import { address, contract, sameAddress, type ChainClient, type Deployment } from "./chain.js";
+import { address, contract, sameAddress, serviceFee, type ChainClient, type Deployment } from "./chain.js";
 import { seatRelistAbi, seatRelistBytecode } from "./generated/seatRelist.js";
 import type { Store } from "./store.js";
 
@@ -55,6 +55,12 @@ export async function verifiedEvent(
   if (("name" in config && config.name !== name) ||
       tiers.some((tier, index) => "name" in tier && tier.name !== categories[index])) {
     throw new Error("Event or category names do not match the deployment");
+  }
+  if ("serviceFeeBps" in config && "serviceFeeRecipient" in config) {
+    const fee = serviceFee();
+    if (config.serviceFeeBps !== fee.serviceFeeBps || !sameAddress(String(config.serviceFeeRecipient), fee.serviceFeeRecipient)) {
+      throw new Error("The event's service fee does not match this SeatRelist deployment");
+    }
   }
   return {
     address: address(receipt.contractAddress), name, categories, details, chainId: client.chain.id, token,

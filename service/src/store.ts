@@ -200,6 +200,10 @@ export class Store {
     if (!this.db.prepare("PRAGMA table_info(offer_jobs)").all().some(({ name }) => name === "created_at")) {
       this.db.exec("ALTER TABLE offer_jobs ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0");
     }
+    // Relayer limits count sponsored transactions by submission time. Rows from before this column count as old.
+    if (!this.db.prepare("PRAGMA table_info(relay_jobs)").all().some(({ name }) => name === "created_at")) {
+      this.db.exec("ALTER TABLE relay_jobs ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0");
+    }
     if (chainId !== undefined) {
       this.db.prepare("INSERT OR IGNORE INTO settings VALUES ('chainId', ?)").run(chainId);
       if (this.db.prepare("SELECT value FROM settings WHERE key = 'chainId'").get()?.value !== chainId) {
@@ -621,9 +625,19 @@ export class Store {
     `).get(signer) as unknown as RelayJob | undefined;
   }
 
-  saveRelay(job: Omit<RelayJob, "outcome">) {
-    this.db.prepare("INSERT OR REPLACE INTO relay_jobs VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)")
-      .run(job.event, job.ticketId, job.offerId, job.buyer, job.signer, job.nonce, job.hash, job.raw);
+  saveRelay(job: Omit<RelayJob, "outcome">, createdAt = Date.now()) {
+    this.db.prepare(`
+      INSERT OR REPLACE INTO relay_jobs(event, ticket_id, offer_id, buyer, signer, nonce, tx_hash, raw, outcome, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+    `).run(job.event, job.ticketId, job.offerId, job.buyer, job.signer, job.nonce, job.hash, job.raw, createdAt);
+  }
+
+  /** Sponsored transactions submitted since the given time, for one buyer or for all buyers. */
+  relayCount(since: number, buyer?: Address): number {
+    const row = buyer
+      ? this.db.prepare("SELECT COUNT(*) AS count FROM relay_jobs WHERE created_at >= ? AND lower(buyer) = lower(?)").get(since, buyer)
+      : this.db.prepare("SELECT COUNT(*) AS count FROM relay_jobs WHERE created_at >= ?").get(since);
+    return Number(row?.count ?? 0);
   }
 
   resolveRelay(hash: Hash, outcome: "success" | "reverted" | "nonce-used") {

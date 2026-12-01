@@ -60,7 +60,9 @@ export function registerStandbyTools(server: McpServer, origin: URL, services: S
     url.hash = "tickets";
     return { name: event.demoListing?.title ?? event.name, eventAddress: event.address, chainId: event.chainId, token: event.token, tierId,
       category: event.categories[tierId - 1], price: formatUnits(tier.price, 6), currency: "tUSD8", availability,
-      asOfBlock: String(state.block), chainTime: Number(state.time), resaleClose: Number(state.resaleClose), deskUrl: url.href };
+      asOfBlock: String(state.block), chainTime: Number(state.time), resaleClose: Number(state.resaleClose), deskUrl: url.href,
+      // Version 5 tickets are wallet-visible tokens, and the event contract holds every ticket's refund until check-in.
+      ...((event.version ?? 1) >= 5 ? { ticketToken: "ERC-721, locked under ERC-5192", refundsEscrowed: true } : {}) };
   }
 
   async function selected(input: z.infer<typeof selection>) {

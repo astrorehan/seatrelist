@@ -3,10 +3,45 @@ import {
   type Address, type Hex, type LocalAccount,
 } from "viem";
 import { contract, sameAddress, type ChainClient, type Deployment } from "./chain.js";
+import { setting } from "./config.js";
 import { seatRelistAbi } from "./generated/seatRelist.js";
 import type { RelayJob, Store } from "./store.js";
 
 const authorizationAbi = parseAbi(["function DOMAIN_SEPARATOR() view returns (bytes32)"]);
+const DAY = 86_400_000;
+// A primary authorization stays valid long enough to sign and relay, and never past primary sale close.
+const PRIMARY_AUTHORIZATION_SECONDS = 600n;
+
+/** A request the relayer declines. The API returns the message and status to the buyer. */
+export class RelayRefusal extends Error {
+  constructor(readonly status: 409 | 429 | 503, message: string) { super(message); }
+}
+
+export interface RelayLimits {
+  /** Sponsored transactions one buyer can submit in 24 hours. */
+  walletDaily: number;
+  /** Sponsored transactions all buyers together can submit in 24 hours. */
+  globalDaily: number;
+}
+
+export function relayLimits(): RelayLimits {
+  const walletDaily = Number(setting("SEATRELIST_RELAY_WALLET_DAILY") ?? "4");
+  const globalDaily = Number(setting("SEATRELIST_RELAY_DAILY") ?? "100");
+  if (![walletDaily, globalDaily].every((limit) => Number.isSafeInteger(limit) && limit >= 1 && limit <= 100_000) ||
+      walletDaily > globalDaily) {
+    throw new Error("Relayer limits must be whole numbers from 1 to 100000, with the wallet limit at most the daily limit");
+  }
+  return { walletDaily, globalDaily };
+}
+
+// The relayer signs exactly two calls to registered event contracts: submit builds acceptOfferWithAuthorization
+// and submitPrimary builds buyPrimaryWithAuthorization. Nothing else reaches the signing path.
+type RelayedCall = { data: Hex; simulate: () => Promise<unknown> };
+
+function paymentAuthorization(validAfter: bigint, validBefore: bigint, signature: Hex) {
+  const { r, s, yParity } = parseSignature(signature);
+  return { validAfter, validBefore, v: 27 + yParity, r, s };
+}
 const types = {
   ReceiveWithAuthorization: [
     { name: "from", type: "address" },
@@ -43,7 +78,10 @@ export class Relay {
     private readonly account: LocalAccount,
     private readonly gasPriceCap: bigint,
     private readonly confirmations: number,
+    private readonly limits: RelayLimits = relayLimits(),
   ) {}
+
+  get address() { return this.account.address; }
 
   async authorize(event: Deployment, buyer: Address, ticketId: bigint, offerId: bigint) {
     const [block, [nonce, value, seller, validBefore]] = await Promise.all([
@@ -53,23 +91,61 @@ export class Relay {
     return { ...await tokenAuthorization(this.client, event, buyer, value, nonce, block.timestamp - 1n, validBefore), seller };
   }
 
-  async submit(event: Deployment, buyer: Address, ticketId: bigint, offerId: bigint, validAfter: bigint, validBefore: bigint, signature: Hex) {
-    if (this.busy) throw new Error("Relayer is processing another request. Try again shortly.");
+  /** Typed data for a version 5 primary purchase that the buyer signs and the relayer submits. */
+  async authorizePrimary(event: Deployment, buyer: Address, tierId: bigint, purchaseId: Hex) {
+    const target = contract(event);
+    const [block, [nonce, value], saleClose] = await Promise.all([
+      this.client.getBlock({ blockTag: "latest" }),
+      this.client.readContract({ ...target, functionName: "primaryAuthorization", args: [tierId, buyer, purchaseId] }),
+      this.client.readContract({ ...target, functionName: "saleClose" }),
+    ]);
+    const deadline = block.timestamp + PRIMARY_AUTHORIZATION_SECONDS;
+    const validBefore = deadline < saleClose ? deadline : saleClose;
+    if (validBefore <= block.timestamp) throw new RelayRefusal(409, "Primary sale is closed");
+    return tokenAuthorization(this.client, event, buyer, value, nonce, block.timestamp - 1n, validBefore);
+  }
+
+  submit(event: Deployment, buyer: Address, ticketId: bigint, offerId: bigint, validAfter: bigint, validBefore: bigint, signature: Hex) {
+    const functionName = "acceptOfferWithAuthorization";
+    const args = [ticketId, offerId, buyer, paymentAuthorization(validAfter, validBefore, signature)] as const;
+    return this.relay(event, buyer, { ticketId: String(ticketId), offerId: String(offerId) }, {
+      data: encodeFunctionData({ abi: seatRelistAbi, functionName, args }),
+      simulate: () => this.client.simulateContract({ ...contract(event), account: this.account.address, functionName, args }),
+    });
+  }
+
+  submitPrimary(event: Deployment, buyer: Address, tierId: bigint, purchaseId: Hex, validAfter: bigint, validBefore: bigint, signature: Hex) {
+    const functionName = "buyPrimaryWithAuthorization";
+    const args = [tierId, purchaseId, buyer, paymentAuthorization(validAfter, validBefore, signature)] as const;
+    // Primary jobs share the relay journal. The purchase ID makes a retry return the first transaction.
+    return this.relay(event, buyer, { ticketId: `primary:${tierId}`, offerId: purchaseId.toLowerCase() }, {
+      data: encodeFunctionData({ abi: seatRelistAbi, functionName, args }),
+      simulate: () => this.client.simulateContract({ ...contract(event), account: this.account.address, functionName, args }),
+    });
+  }
+
+  private async relay(event: Deployment, buyer: Address, key: { ticketId: string; offerId: string }, call: RelayedCall) {
+    if (this.busy) throw new RelayRefusal(503, "Relayer is processing another request. Try again shortly.");
     this.busy = true;
     try {
-      const previous = this.store.relayJob(event.address, String(ticketId), String(offerId));
-      if (previous && !sameAddress(previous.buyer, buyer)) throw new Error("This offer belongs to another wallet");
+      const previous = this.store.relayJob(event.address, key.ticketId, key.offerId);
+      if (previous && !sameAddress(previous.buyer, buyer)) throw new RelayRefusal(409, "This request belongs to another wallet");
       const pending = this.store.pendingRelay(this.account.address);
       if (pending) await this.reconcile(pending);
-      const stored = this.store.relayJob(event.address, String(ticketId), String(offerId));
+      const stored = this.store.relayJob(event.address, key.ticketId, key.offerId);
       if (stored && (stored.outcome === null || stored.outcome === "success")) return stored.hash;
-      if (this.store.pendingRelay(this.account.address)) throw new Error("Relayer is waiting for a previous transaction");
+      if (this.store.pendingRelay(this.account.address)) throw new RelayRefusal(503, "Relayer is waiting for a previous transaction. Try again shortly.");
+      const since = Date.now() - DAY;
+      if (this.store.relayCount(since, buyer) >= this.limits.walletDaily) {
+        throw new RelayRefusal(429, "This wallet reached today's limit for gas-free transactions. Pay the network fee yourself or try again tomorrow.");
+      }
+      if (this.store.relayCount(since) >= this.limits.globalDaily) {
+        throw new RelayRefusal(429, "Gas-free transactions reached today's limit. Pay the network fee yourself or try again tomorrow.");
+      }
 
-      const { r, s, yParity } = parseSignature(signature);
-      const args = [ticketId, offerId, buyer, { validAfter, validBefore, v: 27 + yParity, r, s }] as const;
-      const target = contract(event);
-      await this.client.simulateContract({ ...target, account: this.account.address, functionName: "acceptOfferWithAuthorization", args });
-      const data = encodeFunctionData({ abi: seatRelistAbi, functionName: "acceptOfferWithAuthorization", args });
+      // Simulate before signing so the relayer never pays gas for a call that would revert.
+      await call.simulate();
+      const { data } = call;
       const [estimated, gasPrice, nonce, balance] = await Promise.all([
         this.client.estimateGas({ to: event.address, account: this.account.address, data }),
         this.client.getGasPrice(),
@@ -77,13 +153,10 @@ export class Relay {
         this.client.getBalance({ address: this.account.address }),
       ]);
       const gas = estimated * 120n / 100n;
-      if (gasPrice > this.gasPriceCap || balance < gas * gasPrice) throw new Error("Relayer gas is temporarily unavailable");
+      if (gasPrice > this.gasPriceCap || balance < gas * gasPrice) throw new RelayRefusal(503, "Relayer gas is temporarily unavailable. Pay the network fee yourself or try again later.");
       const raw = await this.account.signTransaction({ type: "legacy", chainId: event.chainId, nonce, to: event.address, data, gas, gasPrice });
       const hash = keccak256(raw);
-      this.store.saveRelay({
-        event: event.address, ticketId: String(ticketId), offerId: String(offerId), buyer,
-        signer: this.account.address, nonce, hash, raw,
-      });
+      this.store.saveRelay({ event: event.address, ...key, buyer, signer: this.account.address, nonce, hash, raw });
       await this.broadcast(raw);
       return hash;
     } finally {
