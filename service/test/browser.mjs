@@ -17,6 +17,7 @@ import { api } from "../../dist/service/src/api.js";
 import { address, contract, eventState, json, loadDeployments, publicClient, TUSD8 } from "../../dist/service/src/chain.js";
 import { seatRelistBytecode } from "../../dist/service/src/generated/seatRelist.js";
 import { Push } from "../../dist/service/src/push.js";
+import { verifyQueueReceipt } from "../../dist/service/src/queue-audit.js";
 import { Relay } from "../../dist/service/src/relay.js";
 import { buildReport } from "../../dist/service/src/report.js";
 import { Store } from "../../dist/service/src/store.js";
@@ -755,6 +756,16 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     await watchText(firstUI.page, "#queue-status", "You have an offer");
     await buyerUI.page.getByRole("button", { name: "Join waitlist" }).click();
     await watchText(buyerUI.page, "#queue-status", /on the waitlist|Waiting for an offer/);
+    await watchText(buyerUI.page, "#queue-receipt", "Your place in line is signed");
+    const auditLink = await buyerUI.page.locator("#queue-audit-link").getAttribute("href");
+    assert.ok(auditLink.toLowerCase().startsWith(`/events/${event.address.toLowerCase()}/tiers/`) && auditLink.endsWith("/queue/audit"));
+    const [receiptFile] = await Promise.all([
+      buyerUI.page.waitForEvent("download"),
+      buyerUI.page.getByRole("button", { name: "Save receipt" }).click(),
+    ]);
+    const savedReceipt = JSON.parse(await readFile(await receiptFile.path(), "utf8"));
+    assert.equal(savedReceipt.wallet.toLowerCase(), buyer.address.toLowerCase());
+    assert.ok(await verifyQueueReceipt(savedReceipt, savedReceipt.signer));
     if (control) {
       const [offer] = await client.readContract({ ...contract(event), functionName: "getOffer", args: [1n] });
       firstUI.afterSend("approve", async () => {

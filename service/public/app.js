@@ -204,6 +204,7 @@ function updateControls() {
   controls["check-in"].disabled ||= !gatePermit || Number(gatePermit.deadline) <= Date.now() / 1000 ||
     Boolean(account && !sameAddress(account, gatePermit.gate));
   controls["copy-permit"].disabled ||= !holderPermit;
+  controls["save-receipt"].disabled ||= !queueEntry?.receipt;
   showCheckoutGuidance(primary);
   controls.join.hidden = !canJoin;
   controls.join.disabled ||= !canJoin;
@@ -890,9 +891,19 @@ function showQueue(value) {
   const result = field("queue-status");
   renderStatus(result.firstElementChild, title, tone, symbol);
   if (result.lastElementChild.textContent !== description) result.lastElementChild.textContent = description;
+  showQueueReceipt(value?.receipt);
   field("standby-tickets").hidden = !value?.purchase?.standby;
   countdown();
   updateControls();
+}
+
+// The service signs each enrollment. Attendees keep the receipt to check the public allocation log later.
+function showQueueReceipt(receipt) {
+  field("queue-receipt").hidden = !receipt;
+  if (!receipt) return;
+  const detail = `Entry #${receipt.entryId} · Journal record ${receipt.sequence} · Joined after block ${Number(receipt.joinedAfterBlock).toLocaleString()}`;
+  if (field("queue-receipt-detail").textContent !== detail) field("queue-receipt-detail").textContent = detail;
+  field("queue-audit-link").href = `/events/${receipt.event}/tiers/${receipt.tierId}/queue/audit`;
 }
 
 function countdown() {
@@ -1151,7 +1162,7 @@ function newPurchaseId() {
 
 function operationSurface(action) {
   if (["buy", "connect-checkout", "switch-network", "check-funds"].includes(action)) return "checkout";
-  if (["join", "checkout-join", "queue", "leave", "standby", "revoke-standby", "accept", "accept-sponsored", "notify", "mute", "retry-waitlist"].includes(action)) return "waitlist";
+  if (["join", "checkout-join", "queue", "leave", "standby", "revoke-standby", "accept", "accept-sponsored", "notify", "mute", "retry-waitlist", "save-receipt"].includes(action)) return "waitlist";
   return "message";
 }
 
@@ -2461,6 +2472,16 @@ const actions = {
   scan: startScanner,
   "stop-scan": () => interruptGateAttempt("Hold entry. Scan, upload, or paste the attendee’s signed permit."),
   async "copy-permit"() { await navigator.clipboard.writeText(holderPermit); return "Signed permit copied."; },
+  "save-receipt"() {
+    const receipt = queueEntry?.receipt;
+    if (!receipt) return;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([`${JSON.stringify(receipt, null, 2)}\n`], { type: "application/json" }));
+    link.download = `seatrelist-queue-receipt-${receipt.event.slice(2, 10).toLowerCase()}-${receipt.tierId}-${receipt.entryId}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+    return "Receipt saved. Anyone can check it against the allocation log with pnpm cli queue-verify.";
+  },
   async receipt() { await inspectReceipt(true); },
 };
 

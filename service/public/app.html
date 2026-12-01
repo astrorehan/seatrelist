@@ -237,6 +237,14 @@
             <p>Sign in with your wallet to see your position or offer.</p>
           </div>
         </div>
+        <div class="queue-receipt" id="queue-receipt" hidden>
+          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#shield"></use></svg>
+          <p><strong>Your place in line is signed</strong><span id="queue-receipt-detail"></span></p>
+          <div class="tool-actions">
+            <button class="text-link" type="button" data-action="save-receipt" disabled>Save receipt</button>
+            <a class="text-link" id="queue-audit-link" target="_blank" rel="noopener">Public allocation log <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#arrow-up-right"></use></svg></a>
+          </div>
+        </div>
         <div class="waitlist-actions">
           <p class="waitlist-availability" id="waitlist-availability" role="status" hidden></p>
           <p class="muted" id="waitlist-price" hidden></p>
