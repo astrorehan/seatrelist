@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('addresses', 'demo', 'showcase', 'service', 'admin', 'product-test', 'public-standby', 'public-push', 'cloud-secrets')]
+    [ValidateSet('addresses', 'demo', 'showcase', 'service', 'admin', 'product-test', 'public-standby', 'public-push', 'cloud-secrets', 'escrow-demo')]
     [string] $Action = 'addresses',
     [string] $ProofPath = 'data/demo-proof.json',
     [string] $EventName,
@@ -135,6 +135,7 @@ try {
         'public-push' { @('buyer') }
         'service' { @('operator', 'relayer') }
         'admin' { @('deployer') }
+        'escrow-demo' { $seatRoles.Keys | Where-Object { $_ -ne 'backup-gate' } }
         'product-test' { $seatRoles.Keys }
         'showcase' { $seatRoles.Keys | Where-Object { $_ -ne 'relayer' } }
         'demo' { $seatRoles.Keys | Where-Object { $_ -ne 'relayer' } }
@@ -164,6 +165,8 @@ try {
         [Environment]::SetEnvironmentVariable('SEATRELIST_BROWSER_CHAIN', '44005', 'Process')
         [Environment]::SetEnvironmentVariable('SEATRELIST_BROWSER_PROOF', $ProofPath, 'Process')
         & node --test service/test/browser.mjs
+    } elseif ($Action -eq 'escrow-demo') {
+        & node dist/service/src/cli.js escrow-demo
     } elseif ($Action -eq 'admin') {
         & node dist/service/src/cli.js $AdminCommand $EventAddress $RoleAddress $GateAction
     } elseif ($Action -eq 'showcase') {
