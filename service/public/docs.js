@@ -421,7 +421,9 @@ function initFlowExplorer() {
     fromLabel.textContent = data.from;
     toLabel.textContent = data.to;
 
-    // Retrigger crisp arch draw animation via data-anim toggle (zero inline styles)
+    // Sync rail sockets & semantic tone, and retrigger crisp rail draw animation (zero inline styles)
+    canvas.dataset.hops = String(data.hops.length);
+    canvas.dataset.tone = data.tags.some((tag) => tag.tone === "warn") ? "warn" : "active";
     delete canvas.dataset.anim;
     void canvas.offsetWidth;
     canvas.dataset.anim = "pulse";
