@@ -1,4 +1,4 @@
-# Pre-submission rubric review
+# Pre-submission rubric reviewDone |Done |Done |Done |Done |Done |Done |
 
 Reviewed on **1 December 2026 WIB** against the 100-point rubric in [RESEARCH.md](RESEARCH.md#tracks-prizes-and-judging), the hosted app at `www.seatrelist.xyz`, the contract at commit `8351bfb`, and the closest public entry in the same track. Organizer interviews and the screencast are out of scope here. Each finding lists the evidence, the fix and its workstream. Update **Status** when a fix lands.
 
@@ -50,11 +50,14 @@ TIMO (`timoshenry/timo`) sells tUSD8 tickets on Aevum. It holds each event's sal
 
 | ID | Finding | Fix | Workstream | Status |
 | --- | --- | --- | --- | --- |
-| U1 | Every Find events card shows the same black placeholder. Cards omit price, availability and category, and the link sits between the title and details. | Distinct event art, price, availability and category on each card with the action last. | Ticket desk UX | Open |
-| U2 | Find events has search but no availability or category filter. | Filter chips that keep the shareable URL. | Ticket desk UX | Open |
-| U3 | The category picker shows seating only. Price and stock appear after selecting each category. | Show price and availability on each category option. | Ticket desk UX | Open |
-| U4 | For a sold-out category the summary card has no primary action. The waitlist button sits further down, especially on phones. | Put the waitlist action in the summary card. | Ticket desk UX | Open |
-| U5 | The event cover's back link and **Copy event link** read as plain text. | Styled back link and copy button with feedback. | Ticket desk UX | Open |
-| U6 | The Organizer view is empty until an organizer signs in. | Show what the organizer tools cover before sign-in. | Ticket desk UX | Open |
-| U7 | An event with an exact start time shows seconds and a long zone name. | Short time format. | Ticket desk UX | Open |
+| U1 | Every Find events card shows the same black placeholder. Cards omit price, availability and category, and the link sits between the title and details. | Distinct event art, price, availability and category on each card with the action last. | Ticket desk UX | Done |
+| U2 | Find events has search but no availability or category filter. | Filter chips that keep the shareable URL. | Ticket desk UX | Done |
+| U3 | The category picker shows seating only. Price and stock appear after selecting each category. | Show price and availability on each category option. | Ticket desk UX | Done |
+| U4 | For a sold-out category the summary card has no primary action. The waitlist button sits further down, especially on phones. | Put the waitlist action in the summary card. | Ticket desk UX | Done |
+| U5 | The event cover's back link and **Copy event link** read as plain text. | Styled back link and copy button with feedback. | Ticket desk UX | Done |
+| U6 | The Organizer view is empty until an organizer signs in. | Show what the organizer tools cover before sign-in. | Ticket desk UX | Done |
+| U7 | An event with an exact start time shows seconds and a long zone name. | Short time format. | Ticket desk UX | Done |
 | U8 | Version 5 capabilities need clear desk states: gas-free checkout, the ticket token, escrow status and queue receipts. | Desk states after the integration lands. | Ticket desk UX | Waiting for S3 |
+| U9 | Find events read every category separately. Over the slow Aevum RPC, cards waited 10 s or more for prices, and some never loaded. | One cached summary route per event that reads the event, its windows and every category in a single Multicall3 call. | Ticket desk UX | Done |
+| U10 | An event idle for 10 minutes reports a degraded worker until its first tick. The standby showcase opened with "Waitlist temporarily unavailable". | The desk shows that automatic offers are starting for up to 20 s while it polls. Find events treats only a missing or mismatched operator as a paused waitlist. | Ticket desk UX | Done |
+| U11 | Opening a view link such as `/app#organizer` jumped past the page title and event picker. | The desk opens view links at the top. | Ticket desk UX | Done |

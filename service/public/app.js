@@ -39,6 +39,8 @@ let deskEvent;
 let tier;
 let tierRevision = 0;
 let tierReadAt = 0;
+// An idle event reports a degraded worker until its first tick after this page wakes it.
+let workerWait = { path: "", since: 0 };
 let wallet;
 let account;
 let walletChain;
@@ -70,11 +72,13 @@ const agentReview = reviewParams.has("standbyScope") || reviewParams.has("maxTUS
 } : null;
 let revocation;
 let receiptRevision = 0;
+let shareReset;
+let pagePositioned = false;
 
-async function request(url, method = "GET", body, token) {
+async function request(url, method = "GET", body, token, timeout = 12_000) {
   const response = await fetch(url, {
     method,
-    signal: AbortSignal.timeout(12_000),
+    signal: AbortSignal.timeout(timeout),
     headers: {
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -149,7 +153,7 @@ function icon(name) {
   svg.setAttribute("class", "icon");
   svg.setAttribute("aria-hidden", "true");
   const use = document.createElementNS(namespace, "use");
-  use.setAttribute("href", `/assets/icons.svg#${name}`);
+  use.setAttribute("href", `/assets/icons.svg?v=4#${name}`);
   svg.append(use);
   return svg;
 }
@@ -203,6 +207,17 @@ function updateControls() {
   showCheckoutGuidance(primary);
   controls.join.hidden = !canJoin;
   controls.join.disabled ||= !canJoin;
+  controls["checkout-join"].hidden = field("soldout-steps").hidden = !canJoin;
+  controls["checkout-join"].disabled ||= !canJoin;
+  const queued = ["waiting", "assigning", "reserved", "restricted"].includes(queueEntry?.state);
+  const statusLink = field("checkout-waitlist-status");
+  statusLink.hidden = !(soldOut && resale) || canJoin || !queued;
+  if (!statusLink.hidden) {
+    const copy = reserved ? "Review your offer" : queueEntry?.standby?.active ? "Auto-buy is on · see status" : "See your waitlist status";
+    if (statusLink.textContent !== copy) statusLink.textContent = copy;
+    statusLink.classList.toggle("button-primary", reserved);
+    statusLink.classList.toggle("button-outline", !reserved);
+  }
   showHint("waitlist-price", canJoin ? `Joining is free. A ${categoryName(selectedEvent(), tierChoice().value)} ticket costs ${formatPrice(tier.price)} tUSD8.` : "");
   field("offer-actions").hidden = !queueEntry?.offer;
   controls.accept.hidden = !reserved;
@@ -277,10 +292,16 @@ function showCheckoutGuidance(primary) {
   showHint("checkout-guidance", guidance);
 }
 
+function workerStarting() {
+  return tier?.worker === "degraded" && workerWait.path === tierPath() && Date.now() - workerWait.since < 20_000;
+}
+
 function showWaitlistGuidance({ primary, resale, offersReady, soldOut }) {
-  const failed = checkout.hasAttribute("data-availability-error") || (soldOut && resale && !offersReady);
+  const starting = soldOut && resale && !offersReady && workerStarting();
+  const failed = checkout.hasAttribute("data-availability-error") || (soldOut && resale && !offersReady && !starting);
   let copy = "";
   if (failed) copy = "Waitlist temporarily unavailable. Check again or view the recorded standby purchase.";
+  else if (starting) copy = "Starting automatic offers for this event. This takes a few seconds.";
   else if (!tier && catalog) copy = "Checking waitlist availability…";
   else if (primary && !queueEntry?.entryId) copy = "The waitlist opens when this category sells out.";
   else if (tier?.cancelled) copy = "The waitlist closed when the event was cancelled.";
@@ -351,7 +372,7 @@ function searchText(value) {
 
 function sessionDate(details) {
   if (details?.startsAt) return new Intl.DateTimeFormat(undefined, {
-    dateStyle: "medium", timeStyle: "long",
+    weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit",
   }).format(new Date(details.startsAt * 1000));
   // A festival day is a venue calendar date, even for visitors in another time zone.
   if (!details?.sessionDate) return "";
@@ -385,12 +406,20 @@ function showDirectoryStatus(text, state) {
   field("event-loading").hidden = state !== "loading";
   field("event-results").setAttribute("aria-busy", String(state === "loading"));
   field("clear-event-search").hidden = state !== "empty" || !eventSearch.value.trim();
+  field("show-all-events").hidden = !["empty", "error"].includes(state) || directoryFilter === "all";
 }
+
+const directoryFilters = ["all", "on-sale", "waitlist"];
+let directoryFilter = "all";
+let directoryRevision = 0;
+const eventSummaries = new Map();
 
 function writeDirectoryParams(params) {
   const query = eventSearch.value.trim();
   if (query) params.set("q", query);
   else params.delete("q");
+  if (directoryFilter !== "all") params.set("show", directoryFilter);
+  else params.delete("show");
   params.delete("listing");
 }
 
@@ -402,14 +431,96 @@ function updateDirectory() {
   renderDirectory();
 }
 
+function setDirectoryFilter(value) {
+  directoryFilter = directoryFilters.includes(value) ? value : "all";
+  for (const chip of field("directory-filters").querySelectorAll("[data-filter]")) {
+    chip.setAttribute("aria-pressed", String(chip.dataset.filter === directoryFilter));
+  }
+}
+
 function sessionStart(event) {
   if (event.details?.startsAt) return event.details.startsAt * 1000;
   if (event.details?.sessionDate) return new Date(event.details.sessionDate + "T00:00:00").getTime();
   return Infinity;
 }
 
-function renderDirectory() {
+function eventKind(event) {
+  const category = `${event.demoListing?.category ?? ""} ${event.details?.program ?? ""}`.toLowerCase();
+  if (/music|concert|jazz|festival|session|gig/.test(category)) return "music";
+  if (/sport|match| vs |cup|league/.test(category)) return "sport";
+  if (/workshop|meetup|conference|talk|class|rehearsal/.test(category)) return "workshop";
+  return "event";
+}
+
+function eventSeed(event) {
+  return [...event.address.slice(2, 12)].reduce((seed, char) => (seed * 31 + parseInt(char, 16)) % 100_003, 7);
+}
+
+// RGB pairs for each poster's glow. Cards of the same kind still differ by event.
+const posterTones = {
+  music: [["59 98 246", "139 92 246"], ["124 58 237", "219 39 119"], ["37 99 235", "6 182 212"]],
+  sport: [["46 160 82", "20 184 166"], ["22 163 74", "132 204 22"]],
+  workshop: [["243 115 53", "222 64 22"], ["234 88 12", "219 39 119"]],
+  event: [["59 98 246", "100 116 139"], ["79 70 229", "14 165 233"]],
+};
+
+function posterDate(details) {
+  let instant;
+  let timeZone;
+  if (details?.startsAt) instant = new Date(details.startsAt * 1000);
+  else if (details?.sessionDate) {
+    instant = new Date(details.sessionDate + "T00:00:00Z");
+    timeZone = "UTC";
+  }
+  if (!instant || Number.isNaN(instant.valueOf())) return null;
+  const part = (options) => new Intl.DateTimeFormat(undefined, { ...options, timeZone }).format(instant);
+  return { weekday: part({ weekday: "short" }), month: part({ month: "short" }), day: part({ day: "numeric" }) };
+}
+
+function tierState(item) {
+  const now = Number(item.chainTime ?? item.time);
+  const soldOut = Number(item.sold) >= Number(item.capacity);
+  if (item.cancelled) return "cancelled";
+  if (now < Number(item.saleClose) && !soldOut) return "on-sale";
+  // A cold worker wakes when this summary is read, so only a missing or mismatched operator pauses the waitlist.
+  if (soldOut && now < Number(item.resaleClose)) return ["disabled", "operator-mismatch"].includes(item.worker) ? "waitlist-paused" : "waitlist";
+  return "closed";
+}
+
+function summarizeEvent(event, tiers) {
+  const states = tiers.map(tierState);
+  const prices = tiers.map((item) => BigInt(item.price));
+  const min = prices.reduce((low, price) => price < low ? price : low);
+  const remaining = tiers.reduce((sum, item, index) => sum + (states[index] === "on-sale" ? Number(item.capacity) - Number(item.sold) : 0), 0);
+  return {
+    tiers, states, min, remaining, samePrice: prices.every((price) => price === min),
+    cancelled: states.includes("cancelled"), onSale: states.includes("on-sale"), waitlist: states.includes("waitlist"),
+    autoBuy: states.includes("waitlist") && (event.version ?? 1) >= 3,
+  };
+}
+
+function eventSummary(event) {
+  const cached = eventSummaries.get(event.address);
+  if (cached && Date.now() - cached.at < 30_000) return cached.value;
+  const perTier = () => Promise.all(event.categories.map((_, index) => request(`/events/${event.address}/tiers/${index + 1}`)));
+  // Older API deployments lack the summary route, so fall back to one request per category.
+  const value = request(`/events/${event.address}/summary`, "GET", undefined, undefined, 25_000)
+    .then(({ tiers }) => tiers, (error) => error.status === 404 ? perTier() : Promise.reject(error))
+    .then((tiers) => summarizeEvent(event, tiers));
+  eventSummaries.set(event.address, { at: Date.now(), value });
+  value.catch(() => { if (eventSummaries.get(event.address)?.value === value) eventSummaries.delete(event.address); });
+  return value;
+}
+
+function directoryMatch(summary) {
+  if (directoryFilter === "on-sale") return summary.onSale;
+  if (directoryFilter === "waitlist") return summary.waitlist;
+  return true;
+}
+
+async function renderDirectory() {
   if (!catalog) return;
+  const revision = ++directoryRevision;
   const terms = searchText(eventSearch.value).trim().split(/\s+/).filter(Boolean);
   const now = Date.now();
   const today = new Date(now).setHours(0, 0, 0, 0);
@@ -422,13 +533,61 @@ function renderDirectory() {
     return terms.every((term) => text.includes(term));
   }
 
-  const events = deskEvents.filter(matches);
+  let events = deskEvents.filter(matches);
   const list = field("demo-event-results");
+  if (directoryFilter !== "all" && events.length) {
+    showDirectoryStatus("Checking availability…", "loading");
+    list.closest("section").hidden = true;
+    const summaries = await Promise.all(events.map((event) => eventSummary(event).catch(() => null)));
+    if (revision !== directoryRevision) return;
+    if (summaries.every((summary) => !summary)) {
+      showDirectoryStatus("Availability could not be checked. Show all events or try again.", "error");
+      field("clear-event-search").hidden = true;
+      return;
+    }
+    events = events.filter((_, index) => summaries[index] && directoryMatch(summaries[index]));
+  }
   list.closest("section").hidden = !events.length;
   list.replaceChildren(...events.map(renderEventCard));
   const total = events.length;
-  if (total) showDirectoryStatus(`${total} ${total === 1 ? "result" : "results"}`, "results");
-  else showDirectoryStatus(terms.length ? "No matching events." : "No upcoming events.", "empty");
+  const filtered = directoryFilter !== "all";
+  if (total) showDirectoryStatus(`${total} ${total === 1 ? "event" : "events"}${filtered ? ` · ${directoryFilter === "on-sale" ? "on sale" : "waitlist open"}` : ""}`, "results");
+  else showDirectoryStatus(filtered ? `No events match ${directoryFilter === "on-sale" ? "On sale" : "Waitlist open"} right now.`
+    : terms.length ? "No matching events." : "No upcoming events.", "empty");
+}
+
+function statusChip(label, tone, symbol) {
+  const chip = document.createElement("span");
+  chip.className = `poster-chip poster-chip-${tone}`;
+  if (symbol) chip.append(icon(symbol));
+  chip.append(label);
+  return chip;
+}
+
+async function fillEventCard(card, event) {
+  const price = card.querySelector(".event-price");
+  const status = card.querySelector(".poster-status");
+  try {
+    const summary = await eventSummary(event);
+    if (!card.isConnected) return;
+    const chips = [];
+    if (summary.cancelled) chips.push(statusChip("Cancelled", "ember", "alert"));
+    else {
+      if (summary.onSale) chips.push(statusChip(`On sale · ${summary.remaining} left`, "green", "check"));
+      if (summary.waitlist) chips.push(statusChip(summary.onSale ? "Waitlist open" : "Sold out · Waitlist open", "amber", "users"));
+      if (summary.autoBuy) chips.push(statusChip("Auto-buy", "cobalt", "bolt"));
+      if (!chips.length) chips.push(statusChip(summary.states.includes("waitlist-paused") ? "Waitlist paused" : "Sales closed", "ink", "clock"));
+    }
+    status.replaceChildren(...chips);
+    status.hidden = false;
+    price.textContent = `${summary.samePrice ? "" : "From "}${formatPrice(summary.min)} tUSD8`;
+    price.dataset.state = "ready";
+    card.dataset.availability = summary.cancelled ? "cancelled" : summary.onSale ? "on-sale" : summary.waitlist ? "waitlist" : "closed";
+  } catch {
+    if (!card.isConnected) return;
+    price.textContent = "Prices on the event page";
+    price.dataset.state = "error";
+  }
 }
 
 function renderEventCard(event) {
@@ -438,39 +597,82 @@ function renderEventCard(event) {
   const params = new URLSearchParams({ event: event.address });
   writeDirectoryParams(params);
   link.href = `/app?${params}#tickets`;
+  const kind = eventKind(event);
+  const seed = eventSeed(event);
+  link.dataset.kind = kind;
 
   const visual = document.createElement("span");
-  visual.className = "event-visual event-visual-fallback";
-  visual.append(icon("ticket"));
+  visual.className = "event-visual event-poster";
+  const [toneA, toneB] = posterTones[kind][seed % posterTones[kind].length];
+  link.style.setProperty("--tone-a", toneA);
+  link.style.setProperty("--tone-b", toneB);
+  visual.style.setProperty("--poster-x", `${18 + seed % 64}%`);
+  visual.style.setProperty("--poster-y", `${12 + (seed >> 3) % 50}%`);
+  visual.style.setProperty("--poster-turn", `${(seed >> 5) % 90 - 45}deg`);
+  const when = posterDate(event.details);
+  if (when) {
+    const badge = document.createElement("span");
+    badge.className = "poster-date";
+    badge.setAttribute("aria-hidden", "true");
+    for (const [className, text] of [["poster-month", when.month], ["poster-day", when.day], ["poster-weekday", when.weekday]]) {
+      const part = document.createElement("span");
+      part.className = className;
+      part.textContent = text;
+      badge.append(part);
+    }
+    visual.append(badge);
+  }
+  const type = document.createElement("span");
+  type.className = "poster-kind";
+  type.append(icon(kind === "event" ? "ticket" : kind), event.demoListing?.category ?? "Event");
+  const glyph = document.createElement("span");
+  glyph.className = "poster-glyph";
+  glyph.setAttribute("aria-hidden", "true");
+  glyph.append(icon(kind === "event" ? "ticket" : kind));
+  const status = document.createElement("span");
+  status.className = "poster-status";
+  status.hidden = true;
+  visual.append(type, glyph, status);
+
   const copy = document.createElement("span");
   copy.className = "event-card-copy";
   const title = document.createElement("strong");
   title.textContent = eventTitle(event);
-  const destination = document.createElement("span");
-  destination.className = "event-destination text-link";
-  destination.textContent = "View tickets";
-  destination.append(icon("arrow-right"));
-  copy.append(title, destination);
+  copy.append(title);
   if (event.details?.program) {
     const program = document.createElement("span");
     program.className = "event-program";
     program.textContent = event.details.program;
     copy.append(program);
   }
-  const seating = [...new Set((event.details?.admission ?? []).map((row) => row.seating).filter(Boolean))];
-  for (const info of [eventSession(event), seating.length && `Sample seating · ${seating.join(" / ")}`].filter(Boolean)) {
+  const session = eventSession(event);
+  if (session) {
     const detail = document.createElement("span");
-    detail.className = "muted";
-    detail.textContent = info;
+    detail.className = "event-when muted";
+    detail.append(icon("calendar"), session);
     copy.append(detail);
   }
   if (event.details?.description) {
     const description = document.createElement("span");
+    description.className = "event-description";
     description.textContent = event.details.description;
     copy.append(description);
   }
+  const footer = document.createElement("span");
+  footer.className = "event-card-footer";
+  const price = document.createElement("span");
+  price.className = "event-price text-mono";
+  price.dataset.state = "loading";
+  price.textContent = "Checking price…";
+  const destination = document.createElement("span");
+  destination.className = "event-destination text-link";
+  destination.textContent = "View tickets";
+  destination.append(icon("arrow-right"));
+  footer.append(price, destination);
+  copy.append(footer);
   link.append(visual, copy);
   item.append(link);
+  void fillEventCard(link, event);
   return item;
 }
 
@@ -794,6 +996,8 @@ async function showTier() {
     const firstRead = !tier;
     tier = data;
     tierReadAt = Date.now();
+    if (data.worker !== "degraded") workerWait = { path: selected, since: 0 };
+    else if (workerWait.path !== selected || !workerWait.since) workerWait = { path: selected, since: Date.now() };
     field("tier-price").value = formatPrice(tier.price);
     checkout.dataset.priced = "";
     delete checkout.dataset.loading;
@@ -810,6 +1014,7 @@ async function showTier() {
     const availability = onSale ? `${remaining} remaining` : `${tier.sold} of ${tier.capacity} sold`;
     const resale = resaleOpen() ? `Resale closes ${date(tier.resaleClose)}` : "Resale closed";
     field("tier-status").textContent = [availability, onSale && `Sales close ${date(tier.saleClose)}`, resale].filter(Boolean).join(" · ");
+    showCategoryMeta(String(tier.tierId), tier);
     if (firstRead && view === "tickets") void refreshBalance();
   } catch (error) {
     if (revision !== tierRevision) return;
@@ -817,6 +1022,40 @@ async function showTier() {
     throw error;
   } finally {
     updateControls();
+  }
+}
+
+function categoryStock(item) {
+  const state = tierState(item);
+  if (state === "cancelled") return ["Cancelled", "ember"];
+  if (state === "on-sale") return [`${Number(item.capacity) - Number(item.sold)} left`, "green"];
+  if (state === "waitlist") return ["Sold out · waitlist open", "amber"];
+  if (state === "waitlist-paused") return ["Sold out", "amber"];
+  return ["Sales closed", "ink"];
+}
+
+function showCategoryMeta(tierId, item) {
+  const radio = [...tierPicker.querySelectorAll("input")].find(({ value }) => value === String(tierId));
+  const meta = radio?.closest("label").querySelector(".category-meta");
+  if (!meta) return;
+  const price = `${formatPrice(item.price)} tUSD8`;
+  if (meta.firstElementChild.textContent !== price) meta.firstElementChild.textContent = price;
+  const [label, tone] = categoryStock(item);
+  const stock = meta.lastElementChild;
+  if (stock.textContent !== label) stock.textContent = label;
+  stock.dataset.tone = tone;
+  meta.hidden = false;
+}
+
+async function fillCategoryOptions(event) {
+  try {
+    const summary = await eventSummary(event);
+    if (selectedEvent() !== event) return;
+    summary.tiers.forEach((item, index) => {
+      if (String(index + 1) !== tierChoice()?.value || !tier) showCategoryMeta(index + 1, item);
+    });
+  } catch {
+    // The selected category still loads its own price and availability.
   }
 }
 
@@ -855,9 +1094,12 @@ function pickEvent(tierId) {
     return option;
   });
   field("tier-options").replaceChildren(...choices);
+  void fillCategoryOptions(selected);
   field("selected-event").textContent = eventTitle(selected);
   if (view === "tickets") document.title = `${eventTitle(selected)} · SeatRelist`;
-  field("selected-event").closest(".event-cover").removeAttribute("data-loading");
+  const cover = field("selected-event").closest(".event-cover");
+  cover.removeAttribute("data-loading");
+  cover.dataset.kind = eventKind(selected);
   showEventDetails(selected);
   const network = field("network");
   const contract = explorerUrl("address", selected.address);
@@ -909,7 +1151,7 @@ function newPurchaseId() {
 
 function operationSurface(action) {
   if (["buy", "connect-checkout", "switch-network", "check-funds"].includes(action)) return "checkout";
-  if (["join", "queue", "leave", "standby", "revoke-standby", "accept", "accept-sponsored", "notify", "mute", "retry-waitlist"].includes(action)) return "waitlist";
+  if (["join", "checkout-join", "queue", "leave", "standby", "revoke-standby", "accept", "accept-sponsored", "notify", "mute", "retry-waitlist"].includes(action)) return "waitlist";
   return "message";
 }
 
@@ -1680,6 +1922,7 @@ function goTo(name, params = {}) {
 }
 
 function focusPanel(id) {
+  pagePositioned = true;
   const panel = field(id);
   panel.focus({ preventScroll: true });
   panel.scrollIntoView({ block: "start" });
@@ -1960,6 +2203,7 @@ function clearOrganizer() {
   field("confirm-ticket-import").checked = false;
   field("admin-status").textContent = "Connect and sign in with your organizer or treasury wallet.";
   delete field("admin-status").dataset.state;
+  field("organizer-preview").hidden = false;
 }
 
 function registerCreated(created) {
@@ -2018,6 +2262,7 @@ const organizer = organizerActions({
     field("admin-manage").hidden = !admin?.canManage;
     field("admin-cancel").hidden = !admin || (selectedEvent().version ?? 1) < 2;
     field("admin-create").hidden = !canCreate;
+    field("organizer-preview").hidden = Boolean(admin?.canManage || canCreate);
   },
 });
 
@@ -2058,8 +2303,16 @@ const actions = {
     const url = new URL("/app", location.origin);
     url.searchParams.set("event", eventSelect.value);
     if (tierChoice()) url.searchParams.set("tier", tierChoice().value);
+    url.hash = "tickets";
     await navigator.clipboard.writeText(url.href);
-    return "Event link copied.";
+    const label = field("share-event-label");
+    label.textContent = "Link copied";
+    controls["share-event"].dataset.copied = "";
+    clearTimeout(shareReset);
+    shareReset = setTimeout(() => {
+      label.textContent = "Copy event link";
+      delete controls["share-event"].dataset.copied;
+    }, 2200);
   },
   "my-tickets": async () => { if (!account) await connect(); await loadMyTickets(); },
   notify: subscribeToOffers,
@@ -2070,6 +2323,11 @@ const actions = {
     const issue = reviewIssue(current);
     if (issue) throw new Error(issue);
     await queue("PUT", true, { afterEntryId: current.entryId });
+  },
+  async "checkout-join"() {
+    await actions.join();
+    focusPanel("waitlist-heading");
+    return queueEntry?.state === "waiting" ? "You’re on the waitlist. Offers go out in queue order at face value." : undefined;
   },
   async leave() { await queue("DELETE"); },
   async standby() {
@@ -2249,12 +2507,28 @@ function navigate(name) {
 
 const directoryParams = new URLSearchParams(location.search);
 eventSearch.value = (directoryParams.get("q") ?? "").slice(0, 200);
+setDirectoryFilter(directoryParams.get("show"));
 showView(viewFromHash() ?? defaultView());
 eventSearch.addEventListener("input", updateDirectory);
 field("clear-event-search").addEventListener("click", () => {
   eventSearch.value = "";
   updateDirectory();
   eventSearch.focus();
+});
+field("directory-filters").addEventListener("click", (event) => {
+  const chip = event.target.closest("[data-filter]");
+  if (!chip || chip.dataset.filter === directoryFilter) return;
+  setDirectoryFilter(chip.dataset.filter);
+  updateDirectory();
+});
+field("checkout-waitlist-status").addEventListener("click", (event) => {
+  event.preventDefault();
+  focusPanel("waitlist-heading");
+});
+field("show-all-events").addEventListener("click", () => {
+  setDirectoryFilter("all");
+  updateDirectory();
+  field("directory-filters").querySelector('[data-filter="all"]').focus();
 });
 for (const link of viewLinks) {
   link.addEventListener("click", (event) => {
@@ -2406,7 +2680,18 @@ setInterval(() => {
   }
 }, 1000);
 
+// View hashes route the app rather than mark scroll targets. Undo the browser's jump to the panel on first load
+// unless the visitor or the app has already positioned the page.
+for (const type of ["wheel", "touchstart", "keydown", "pointerdown"]) {
+  addEventListener(type, () => { pagePositioned = true; }, { once: true, passive: true });
+}
+function settleViewScroll() {
+  if (!pagePositioned && Object.hasOwn(views, location.hash.slice(1))) window.scrollTo(0, 0);
+}
+addEventListener("load", settleViewScroll, { once: true });
+
 void run(initialize).then(async () => {
+  settleViewScroll();
   document.dispatchEvent(new Event("seatrelist:app-ready"));
   if ("serviceWorker" in navigator && navigator.onLine) {
     void navigator.serviceWorker.register("/sw.js").catch(() => {});

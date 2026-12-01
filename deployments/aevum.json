@@ -241,8 +241,13 @@
     "sourceRef": "b97ff163cc20a32f8494fd21daf6194a6e37c012",
     "details": {
       "venue": "Aevum Testnet",
-      "description": "Test event for rehearsing replacement ticket imports.",
+      "program": "Tickets moved from another issuer",
+      "description": "Ticket #1 replaces a Supporter ticket bought through another issuer. It resells and checks in like any other SeatRelist ticket.",
       "startsAt": 1799078791
+    },
+    "demoListing": {
+      "title": "Kopi & Code Meetup",
+      "category": "Meetup"
     },
     "creationBytecodeHash": "0xd08d357c991607658ba212067954634475f3b08b453d59cdb0b6302b0f2aeb86",
     "sourceVerified": true

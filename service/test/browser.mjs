@@ -905,7 +905,10 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await search.fill("river sideline");
       await watchText(visitor, "#event-results", /Harbor City vs River United/);
       await watchText(visitor, "#event-results", /Jan 2, 2027/);
-      assert.equal(await match.locator(".event-visual-fallback").count(), 1);
+      assert.equal(await match.locator(".event-poster").count(), 1);
+      assert.equal(await match.getAttribute("data-kind"), "sport");
+      await watchText(visitor, "#event-results .poster-status", /On sale · \d+ left|Waitlist open|Waitlist paused|Sales closed/);
+      await watchText(visitor, "#event-results .event-price", /\d\.\d{2} tUSD8/);
       await match.click();
       await watchText(visitor, "#selected-event", "Harbor Cup");
       assert.equal(await visitor.locator("#selected-event").innerText(), "Harbor Cup");

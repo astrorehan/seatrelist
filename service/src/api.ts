@@ -8,7 +8,7 @@ import {
 import { Auth } from "./auth.js";
 import { renderAppPage, renderDocsPage } from "./product-header.js";
 import { serveMcp } from "./mcp.js";
-import { AEVUM_CHAIN_ID, AEVUM_RPC, address, contract, eventDetails, eventState, json, sameAddress, uint, type ChainClient, type Deployment } from "./chain.js";
+import { AEVUM_CHAIN_ID, AEVUM_RPC, address, contract, eventDetails, eventSnapshot, eventState, json, sameAddress, uint, type ChainClient, type Deployment } from "./chain.js";
 import { seatRelistAbi } from "./generated/seatRelist.js";
 import { eventRoles, gatesFor, importRows, ticketImportRows, verifiedEvent } from "./organizer.js";
 import { Projection, type QueueStatus } from "./projection.js";
@@ -330,6 +330,23 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       throw error;
     });
     cachedStates.set(event.address, { until: Date.now() + 2_000, value });
+    return value;
+  }
+
+  // Find events shows every category's price and stock. Serve it in one cached read per event.
+  const cachedSummaries = new Map<string, { until: number; value: Promise<unknown> }>();
+  function summary(event: Deployment) {
+    const cached = cachedSummaries.get(event.address);
+    if (cached && cached.until > Date.now()) return cached.value;
+    const value = eventSnapshot(client, event).then(({ state, operator, tiers }) => {
+      const worker = services.worker?.availability(event, operator) ?? "disabled";
+      return {
+        ...state, chainTime: state.time, worker,
+        tiers: tiers.map((tier, index) => ({ tierId: index + 1, ...tier, ...state, chainTime: state.time, worker })),
+      };
+    });
+    value.catch(() => { if (cachedSummaries.get(event.address)?.value === value) cachedSummaries.delete(event.address); });
+    cachedSummaries.set(event.address, { until: Date.now() + 10_000, value });
     return value;
   }
 
@@ -710,6 +727,9 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
           ticketId, ticket, offer: active ? offer : null, checkInOpen: state.checkInOpen, checkInClose: state.checkInClose,
           cancelled: state.cancelled, refunded, resaleOpen: !state.cancelled && state.time < state.resaleClose,
         });
+      }
+      if (request.method === "GET" && section === "summary" && !id && !extra.length) {
+        return send(response, await summary(event));
       }
       if (section !== "tiers" || !id) throw new HttpError(404, "Unknown route");
       const tierId = getTier(event, id);
