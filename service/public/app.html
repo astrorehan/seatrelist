@@ -59,17 +59,42 @@
           </div>
         </div>
         <div class="spotlight-stage" aria-hidden="true">
-          <svg class="spotlight-arc" viewBox="0 0 420 124">
-            <path id="standby-arc-in" d="M22 108C112 10 308 10 398 108" fill="none" stroke="#3b62f6" stroke-width="5.5" stroke-linecap="round"/>
-            <path id="standby-arc-out" d="M398 108C316 38 104 38 22 108" fill="none" stroke="#fffaf5" stroke-opacity=".42" stroke-width="3" stroke-linecap="round" stroke-dasharray="2 10"/>
-            <path d="M150 52V112M210 46V112M270 52V112" stroke="#fffaf5" stroke-opacity=".18" stroke-width="4" stroke-linecap="round"/>
-            <path d="M10 116H410" stroke="#fffaf5" stroke-opacity=".14" stroke-width="4" stroke-linecap="round"/>
-            <circle r="6" fill="#fffaf5">
-              <animateMotion dur="3.8s" repeatCount="indefinite"><mpath href="#standby-arc-in"/></animateMotion>
+          <svg class="spotlight-arc" viewBox="0 0 420 116">
+            <defs>
+              <linearGradient id="spotlight-ticket-fill" x1="12%" y1="0%" x2="88%" y2="100%">
+                <stop offset="0%" stop-color="#486dff" stop-opacity=".1"/>
+                <stop offset="55%" stop-color="#1b2859" stop-opacity=".04"/>
+                <stop offset="100%" stop-color="#121111" stop-opacity="0"/>
+              </linearGradient>
+              <linearGradient id="spotlight-ticket-edge" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#fffaf5" stop-opacity=".22"/>
+                <stop offset="50%" stop-color="#a5b8ff" stop-opacity=".13"/>
+                <stop offset="100%" stop-color="#fffaf5" stop-opacity=".07"/>
+              </linearGradient>
+              <linearGradient id="spotlight-rail-grad" gradientUnits="userSpaceOnUse" x1="52" y1="38" x2="368" y2="38">
+                <stop offset="0%" stop-color="#274bdb"/>
+                <stop offset="55%" stop-color="#4e74ff"/>
+                <stop offset="100%" stop-color="#9bb4ff"/>
+              </linearGradient>
+            </defs>
+            <path d="M34 10 H205 A5 5 0 0 0 215 10 H386 A16 16 0 0 1 402 26 V42 A16 16 0 0 0 402 74 V90 A16 16 0 0 1 386 106 H215 A5 5 0 0 0 205 106 H34 A16 16 0 0 1 18 90 V74 A16 16 0 0 0 18 42 V26 A16 16 0 0 1 34 10 Z" fill="url(#spotlight-ticket-fill)" stroke="url(#spotlight-ticket-edge)" stroke-width="1.4"/>
+            <path d="M210 18 V41 M210 75 V98" stroke="#fffaf5" stroke-opacity=".16" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="3.5 5.5"/>
+            <path d="M52 38 H368" fill="none" stroke="#fffaf5" stroke-opacity=".08" stroke-width="6" stroke-linecap="round"/>
+            <path id="standby-arc-in" d="M52 38 H368" fill="none" stroke="url(#spotlight-rail-grad)" stroke-width="3.25" stroke-linecap="round"/>
+            <path d="M362 33 L369 38 L362 43" fill="none" stroke="#9bb4ff" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+            <path id="standby-arc-out" d="M368 78 H52" fill="none" stroke="#fffaf5" stroke-opacity=".38" stroke-width="2.25" stroke-linecap="round" stroke-dasharray="2.5 8"/>
+            <path d="M58 73 L51 78 L58 83" fill="none" stroke="#a5b8ff" stroke-opacity=".78" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="52" cy="38" r="2.75" fill="#4e74ff"/>
+            <circle cx="368" cy="78" r="2.5" fill="#fffaf5" fill-opacity=".46"/>
+            <circle cx="210" cy="58" r="13.5" fill="#141315" stroke="#5d80ff" stroke-opacity=".5" stroke-width="1.4"/>
+            <path d="M206.5 57 V54.5 A3.5 3.5 0 0 1 213.5 54.5 V57" fill="none" stroke="#a5b8ff" stroke-width="1.5" stroke-linecap="round"/>
+            <rect x="204.5" y="57" width="11" height="7.5" rx="2" fill="none" stroke="#fffaf5" stroke-width="1.5"/>
+            <circle class="spotlight-pulse" r="4" fill="#fffaf5">
+              <animateMotion dur="3.4s" repeatCount="indefinite"><mpath href="#standby-arc-in"/></animateMotion>
             </circle>
-            <circle r="4.5" fill="#8fa9ff" opacity="0">
-              <set attributeName="opacity" to="1" begin="1.1s"/>
-              <animateMotion dur="4.6s" begin="1.1s" repeatCount="indefinite"><mpath href="#standby-arc-out"/></animateMotion>
+            <circle class="spotlight-pulse" r="3.5" fill="#9bb4ff" opacity="0">
+              <set attributeName="opacity" to="1" begin=".9s"/>
+              <animateMotion dur="4s" begin=".9s" repeatCount="indefinite"><mpath href="#standby-arc-out"/></animateMotion>
             </circle>
           </svg>
           <div class="spotlight-badges">

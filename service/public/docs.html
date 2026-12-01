@@ -44,16 +44,66 @@
           </div>
 
           <figure class="flow-stage" aria-label="Interactive settlement flow diagram">
-            <div class="flow-canvas" id="flow-canvas">
+            <div class="flow-canvas" id="flow-canvas" data-hops="3" data-tone="active">
               <svg class="flow-svg" viewBox="0 0 720 260" aria-hidden="true">
-                <path d="M16 238H704" stroke="#fffaf5" stroke-opacity=".14" stroke-width="3" stroke-linecap="round"/>
-                <path d="M110 248H275M445 248H610" stroke="#fffaf5" stroke-opacity=".09" stroke-width="2" stroke-linecap="round"/>
-                <path d="M148 158V236M248 94V236M360 72V236M472 94V236M572 158V236" stroke="#fffaf5" stroke-opacity=".14" stroke-width="3.5" stroke-linecap="round"/>
-                <path d="M54 218C164 10 556 10 666 218" fill="none" stroke="#fffaf5" stroke-opacity=".12" stroke-width="11" stroke-linecap="round"/>
-                <path id="flow-arch-path" class="flow-arch-lit" d="M54 218C164 10 556 10 666 218" fill="none" stroke="#3b62f6" stroke-width="9" stroke-linecap="round" pathLength="1"/>
-                <circle r="5.5" fill="#fffaf5">
-                  <animateMotion dur="3.4s" repeatCount="indefinite" path="M54 218C164 10 556 10 666 218"/>
+                <defs>
+                  <linearGradient id="flow-ticket-fill" x1="15%" y1="0%" x2="85%" y2="100%">
+                    <stop offset="0%" stop-color="#486dff" stop-opacity=".085"/>
+                    <stop offset="55%" stop-color="#1b2859" stop-opacity=".035"/>
+                    <stop offset="100%" stop-color="#121111" stop-opacity="0"/>
+                  </linearGradient>
+                  <linearGradient id="flow-ticket-edge" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stop-color="#fffaf5" stop-opacity=".22"/>
+                    <stop offset="48%" stop-color="#a5b8ff" stop-opacity=".13"/>
+                    <stop offset="100%" stop-color="#fffaf5" stop-opacity=".07"/>
+                  </linearGradient>
+                  <linearGradient id="flow-rail-grad" gradientUnits="userSpaceOnUse" x1="86" y1="130" x2="634" y2="130">
+                    <stop offset="0%" stop-color="#274bdb"/>
+                    <stop offset="55%" stop-color="#4e74ff"/>
+                    <stop offset="100%" stop-color="#9bb4ff"/>
+                  </linearGradient>
+                  <linearGradient id="flow-rail-warn" gradientUnits="userSpaceOnUse" x1="86" y1="130" x2="634" y2="130">
+                    <stop offset="0%" stop-color="#c95410"/>
+                    <stop offset="55%" stop-color="#f38a36"/>
+                    <stop offset="100%" stop-color="#ffd09b"/>
+                  </linearGradient>
+                </defs>
+                <!-- Architectural notched SeatRelist ticket silhouette -->
+                <path class="flow-ticket-body" d="M78 26 H353 A7 7 0 0 0 367 26 H642 A22 22 0 0 1 664 48 V100 A30 30 0 0 0 664 160 V212 A22 22 0 0 1 642 234 H367 A7 7 0 0 0 353 234 H78 A22 22 0 0 1 56 212 V160 A30 30 0 0 0 56 100 V48 A22 22 0 0 1 78 26 Z" fill="url(#flow-ticket-fill)" stroke="url(#flow-ticket-edge)" stroke-width="1.5"/>
+                <!-- Perforated atomic settlement seam -->
+                <path d="M360 40 V112 M360 148 V220" stroke="#fffaf5" stroke-opacity=".14" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="4 7"/>
+                <!-- Quiet ticket-stub registration marks -->
+                <path d="M84 48 H114 M84 56 H100" stroke="#fffaf5" stroke-opacity=".11" stroke-width="1.5" stroke-linecap="round"/>
+                <path d="M610 202 V214 M616 202 V214 M621 202 V214 M628 202 V214 M633 202 V214" stroke="#fffaf5" stroke-opacity=".1" stroke-width="1.5" stroke-linecap="round"/>
+                <!-- Horizontal settlement rail -->
+                <path d="M86 130 H634" fill="none" stroke="#fffaf5" stroke-opacity=".085" stroke-width="8" stroke-linecap="round"/>
+                <path id="flow-arch-path" class="flow-arch-lit" d="M86 130 H634" fill="none" stroke="url(#flow-rail-grad)" stroke-width="4" stroke-linecap="round" pathLength="1"/>
+                <path class="flow-rail-arrow" d="M618 123.5 L625.5 130 L618 136.5" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <!-- Traveling settlement signal -->
+                <circle class="flow-pulse flow-pulse-halo" r="9">
+                  <animateMotion dur="3.1s" repeatCount="indefinite" path="M86 130 H634"/>
                 </circle>
+                <circle class="flow-pulse flow-pulse-core" r="4.25" fill="#fffaf5">
+                  <animateMotion dur="3.1s" repeatCount="indefinite" path="M86 130 H634"/>
+                </circle>
+                <!-- Checkpoint stems & rail sockets (3-hop mode) -->
+                <g class="flow-nodes flow-nodes-3">
+                  <path d="M194 122 V85 M360 138 V175 M526 122 V85" class="flow-stem"/>
+                  <circle cx="194" cy="130" r="6.5" class="flow-socket-outer"/>
+                  <circle cx="194" cy="130" r="3" class="flow-socket-core"/>
+                  <circle cx="360" cy="130" r="6.5" class="flow-socket-outer"/>
+                  <circle cx="360" cy="130" r="3" class="flow-socket-core"/>
+                  <circle cx="526" cy="130" r="6.5" class="flow-socket-outer"/>
+                  <circle cx="526" cy="130" r="3" class="flow-socket-core"/>
+                </g>
+                <!-- Checkpoint stems & rail sockets (2-hop mode) -->
+                <g class="flow-nodes flow-nodes-2">
+                  <path d="M230 122 V85 M490 138 V175" class="flow-stem"/>
+                  <circle cx="230" cy="130" r="6.5" class="flow-socket-outer"/>
+                  <circle cx="230" cy="130" r="3" class="flow-socket-core"/>
+                  <circle cx="490" cy="130" r="6.5" class="flow-socket-outer"/>
+                  <circle cx="490" cy="130" r="3" class="flow-socket-core"/>
+                </g>
               </svg>
               <span class="flow-endpoint flow-endpoint-start" id="flow-start-badge" aria-hidden="true">
                 <img src="/assets/usd8.png" alt="" width="24" height="24">
