@@ -575,7 +575,7 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
                 <li><strong>My tickets</strong> — Shows confirmed ownership and history for the active wallet. Checkout stores its purchase ID and tx hashes locally so <strong>Resume</strong> recovers reloads or dropped networks.</li>
                 <li><strong>Gate</strong> — Lets a current holder sign an EIP-712 QR permit for a specific enabled gate; staff can scan via camera, upload a QR image, or paste the signed JSON.</li>
                 <li><strong>Receipts</strong> — Independently verifies tUSD8 transfers, payouts, reservations, and check-ins directly against on-chain logs.</li>
-                <li><strong>Organizer</strong> — Deploys and registers version 4 events, updates metadata and gate epochs, imports invited wallets, inspects worker health, funds cancellations, and exports CSV reconciliation.</li>
+                <li><strong>Organizer</strong> — Deploys and registers version 5 events, updates metadata and gate epochs, imports invited wallets, inspects worker health, cancels events, releases escrow, and exports CSV reconciliation.</li>
               </ul>
             </section>
 
@@ -595,7 +595,7 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
               <div>
                 <p class="docs-kicker">/ 02 · Architecture &amp; contract</p>
                 <h2>On-chain rules &amp; queue projection</h2>
-                <p class="doc-summary">Solidity 0.8.28 (Shanghai) enforces one buyer per offer, exact face-value settlement, holder-only admission, and treasury-funded cancellation.</p>
+                <p class="doc-summary">Solidity 0.8.28 (Shanghai) enforces one buyer per offer, exact face-value settlement, holder-only admission, and refunds after cancellation. Version 5 holds ticket sales in escrow until check-in opens and issues each ticket as a locked ERC-721 token.</p>
               </div>
               <button class="doc-copy-md" type="button" data-copy-article="part-architecture">
                 <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#copy"></use></svg>
@@ -647,15 +647,17 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
                     <tr><th>Function</th><th>Enforced contract rules</th></tr>
                   </thead>
                   <tbody>
-                    <tr><td><code>buyPrimary(tierId, purchaseId)</code></td><td>Buyer (not treasury) pays exact category price from ERC-20 allowance. Enforces capacity and prevents duplicate tickets per wallet + purchase ID.</td></tr>
+                    <tr><td><code>buyPrimary(tierId, purchaseId)</code></td><td>Buyer (not treasury) pays exact category price from ERC-20 allowance. Enforces capacity and prevents duplicate tickets per wallet + purchase ID. Version 5 holds the payment in escrow.</td></tr>
+                    <tr><td><code>buyPrimaryWithAuthorization</code></td><td>Version 5 gas-free primary checkout. Any relayer submits the buyer’s EIP-3009 authorization. The nonce binds chain, event, category, buyer, purchase ID, and price, and the ticket always goes to the signer.</td></tr>
                     <tr><td><code>listForResale(ticketId)</code></td><td>Current holder of an unused ticket lists once its category sells out and before <code>resaleClose</code>. Holder keeps admission until sold.</td></tr>
                     <tr><td><code>reserveOffer(...)</code></td><td>Queue operator only. Expected listing &amp; last offer IDs prevent stale txs. At most one active offer per ticket and per buyer per tier.</td></tr>
                     <tr><td><code>acceptOffer(ticketId, offerId)</code></td><td>Reserved buyer pays exact face price directly to seller, increments ownership version, emits <code>TicketResold</code>. Failed transfer reverts both.</td></tr>
                     <tr><td><code>acceptOfferWithAuthorization</code></td><td>Version 2 gas-sponsored resale using an EIP-3009 nonce bound to chain, event, ticket, listing, offer, buyer, seller, and amount.</td></tr>
                     <tr><td><code>reserveStandbyOffer</code></td><td>Version 3 atomic standby fill. Worker attaches the buyer’s scoped EIP-3009 authorization, pays seller, and transfers the ticket in one tx.</td></tr>
-                    <tr><td><code>importTickets</code></td><td>Version 4 organizer issuance before primary sales close. Replacements count toward capacity and cancellation refunds. The organizer must void the original tickets with their issuer.</td></tr>
-                    <tr><td><code>checkIn(...)</code></td><td>Enabled gate submits holder’s EIP-712 permit during admission window. Checks holder, version, gate epoch, deadline, and single use.</td></tr>
-                    <tr><td><code>cancelEvent() / claimRefund()</code></td><td>Version 2+ pre-check-in cancellation. Treasury funds 100% of outstanding tickets upfront; current holders claim original face value once.</td></tr>
+                    <tr><td><code>importTickets</code></td><td>Version 4+ organizer issuance before primary sales close. Replacements count toward capacity and cancellation refunds. Version 5 pulls their face value from the organizer into escrow. The organizer must void the original tickets with their issuer.</td></tr>
+                    <tr><td><code>checkIn(...)</code></td><td>Enabled gate submits holder’s EIP-712 permit during admission window. Checks holder, version, gate epoch, deadline, and single use. Version 5 also accepts ERC-1271 contract wallets.</td></tr>
+                    <tr><td><code>cancelEvent() / claimRefund()</code></td><td>Version 2+ pre-check-in cancellation. Versions 2–4: treasury funds 100% of outstanding tickets at cancellation. Version 5: escrow already holds them. Current holders claim original face value once.</td></tr>
+                    <tr><td><code>releaseProceeds()</code></td><td>Version 5. Anyone can call it once check-in opens on an uncancelled event. Pays the treasury the escrow minus the immutable service fee (at most 1%, primary sales only).</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -710,7 +712,7 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
 
             <section class="doc-sub" id="doc-prepare">
               <h3>Prepare calldata actions</h3>
-              <p>Send <code>{ action, wallet, ...fields }</code> to <code>POST /events/{address}/prepare</code>. Supported actions: <code>buy</code> (with nonzero bytes32 <code>purchaseId</code>), <code>list</code>, <code>withdraw</code>, <code>accept</code>, <code>check-in</code>, <code>revoke-standby</code> (v3), <code>refund</code> (v2+), <code>gate-role</code>, <code>queue-operator</code>, <code>fund-cancellation</code>, and <code>cancel-event</code>.</p>
+              <p>Send <code>{ action, wallet, ...fields }</code> to <code>POST /events/{address}/prepare</code>. Supported actions: <code>buy</code> (with nonzero bytes32 <code>purchaseId</code>), <code>list</code>, <code>withdraw</code>, <code>accept</code>, <code>check-in</code>, <code>revoke-standby</code> (v3), <code>refund</code> (v2+), <code>gate-role</code>, <code>queue-operator</code>, <code>import-tickets</code> (v4+), <code>fund-cancellation</code> (v2–4), <code>cancel-event</code>, and <code>release-proceeds</code> (v5). Version 5 gas-free primary checkout uses <code>POST /events/{address}/primary-authorization</code>, then <code>POST /events/{address}/relay</code>.</p>
             </section>
 
             <section class="doc-sub" id="doc-sessions">
@@ -872,7 +874,7 @@ pnpm cli receipt 0x8f21B4E677Ed0d48d086750117e21930964bca04 0x71e1eca6dec4201239
 
             <section class="doc-sub" id="doc-ticket-migration">
               <h3>Replace tickets sold elsewhere</h3>
-              <p>Create a version 4 event with the matching categories, face values, and capacity. Verify the holders’ wallets. Before issuing replacements, void the original tickets with Loket, Ticketmaster, or the original issuer. SeatRelist cannot verify or void external tickets. Use the SeatRelist ticket list at the gate.</p>
+              <p>Create a version 5 event with the matching categories, face values, and capacity. Each import deposits its face value into escrow from the organizer wallet. Verify the holders’ wallets. Before issuing replacements, void the original tickets with Loket, Ticketmaster, or the original issuer. SeatRelist cannot verify or void external tickets. Use the SeatRelist ticket list at the gate.</p>
               <p>Before primary sales close, open <strong>Organizer → Replace previously sold tickets</strong> and paste up to 50 <code>wallet,category</code> rows at a time. Use a category name or number such as <code>#1</code>. Confirm each batch. Holders open <strong>My tickets</strong> to see their replacements and use standard resale and check-in.</p>
               <p>Each replacement consumes one category seat without collecting payment. The treasury must cover its category face value if the event is cancelled.</p>
             </section>

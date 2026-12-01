@@ -22,10 +22,10 @@ For each conversation record the date, organizer role, event size, an attributab
 
 ## Replace tickets sold elsewhere
 
-1. Configure a version 4 event with capacity for the tickets already sold and any remaining inventory. Set each category's resale and cancellation refund amount to the agreed face value. Collect and verify a wallet for every ticket holder.
+1. Configure a version 5 event with capacity for the tickets already sold and any remaining inventory. Set each category's resale and cancellation refund amount to the agreed face value. Collect and verify a wallet for every ticket holder.
 2. Void the original tickets with their issuer before issuing replacements. SeatRelist cannot verify external purchases or invalidate tickets issued by Loket, Ticketmaster, or another system. Switch gate staff to the SeatRelist ticket list to avoid duplicate admission.
-3. Before primary sales close, use **Organizer → Replace previously sold tickets**. Paste one `wallet,category` row per ticket in batches of up to 50. Use the category name or its one-based number, such as `#1`. Repeat a wallet on multiple rows if it holds multiple tickets. Confirm each batch and reconcile the import receipts before sending the next one. The organizer form rejects a previously issued batch even if its rows are reordered.
-4. Tell holders to open **My tickets** with the wallet they provided. Replacements follow the standard resale and check-in rules. Keep enough tUSD8 in the treasury to fund cancellation refunds at category face value, including tickets paid through the original issuer. The import itself moves no payment.
+3. Before primary sales close, use **Organizer → Replace previously sold tickets**. Paste one `wallet,category` row per ticket in batches of up to 50. Use the category name or its one-based number, such as `#1`. Repeat a wallet on multiple rows if it holds multiple tickets. Each batch deposits the total face value of its rows from the organizer wallet into escrow, so the desk asks for a tUSD8 approval first when the allowance is short. Confirm each batch and reconcile the import receipts before sending the next one. The organizer form rejects a previously issued batch even if its rows are reordered.
+4. Tell holders to open **My tickets** with the wallet they provided. Replacements follow the standard resale and check-in rules and carry the same escrowed refund as tickets bought through SeatRelist. The deposit returns to the treasury with the other proceeds when check-in opens. On a version 4 event the import moves no payment, and the treasury must keep enough tUSD8 to fund cancellation refunds at category face value.
 
 ## At the door
 
@@ -42,9 +42,11 @@ For each conversation record the date, organizer role, event size, an attributab
 
 ## Cancellation and reconciliation
 
-Before check-in opens, the treasury must cover the full outstanding ticket amount. If treasury and organizer are separate wallets, the treasury approves funding in Organizer first. The organizer signs **Cancel event**. Cancellation freezes sales and check-in and moves the refund reserve to the event contract. Current holders claim their ticket price from **My tickets**. A seller already paid at resale has transferred the refund right to the buyer. Agree with the organizer on the communication and claim process before inviting participants.
+Before check-in opens, the organizer can sign **Cancel event**. Cancellation freezes sales and check-in. A version 5 event already holds the face value of every ticket in escrow, so no other wallet signs. On versions 2–4, the treasury must cover the full outstanding ticket amount. If treasury and organizer are separate wallets, the treasury approves funding in Organizer first, and cancellation moves the refund reserve to the event contract. Current holders claim their ticket price from **My tickets**. A seller already paid at resale has transferred the refund right to the buyer. Agree with the organizer on the communication and claim process before inviting participants.
 
-Export the CSV after the last check-in or refund. Reconcile primary payments to the treasury, resale payouts to sellers, and cancellation funding and refunds separately. Record the chain, block, and time used for the export.
+If the event goes ahead, select **Release proceeds** in Organizer once check-in opens. The contract accepts the release from any wallet, so `pnpm cli release-proceeds <event>` works with any funded key in `SEATRELIST_DEPLOYER_KEY`. The treasury receives primary sales and import deposits minus the service fee fixed at deployment.
+
+Export the CSV after the last check-in or refund. Reconcile primary payments, resale payouts to sellers, escrow releases, the service fee, cancellation funding and refunds separately. Version 5 primary payments go to the event contract and reach the treasury in the release row. Record the chain, block, and time used for the export.
 
 ## Pilot acceptance
 

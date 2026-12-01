@@ -1,4 +1,4 @@
-# Pre-submission rubric reviewDone |Done |Done |Done |Done |Done |Done |
+# Pre-submission rubric review
 
 Reviewed on **1 December 2026 WIB** against the 100-point rubric in [RESEARCH.md](RESEARCH.md#tracks-prizes-and-judging), the hosted app at `www.seatrelist.xyz`, the contract at commit `8351bfb`, and the closest public entry in the same track. Organizer interviews and the screencast are out of scope here. Each finding lists the evidence, the fix and its workstream. Update **Status** when a fix lands.
 
@@ -36,8 +36,8 @@ TIMO (`timoshenry/timo`) sells tUSD8 tickets on Aevum. It holds each event's sal
 | ID | Finding | Fix | Workstream | Status |
 | --- | --- | --- | --- | --- |
 | S1 | The README lists operator reordering as a limitation. Attendees have no evidence of their position, and nobody can audit allocation order. | Sign a queue receipt for each enrollment and publish an append-only allocation log that anyone can check against the receipts and confirmed offers. | Queue audit | Implemented in service. [Audit API and verifier](../../docs/API.md#waitlist-receipts-and-allocation-audit) |
-| S2 | The relayer has a single-flight lock and a gas price cap but no per-wallet or daily limits. Gas-free primary checkout widens its exposure. | Add per-wallet and global limits, an explicit function allowlist and simulation before signing. | V5 integration | Open |
-| S3 | The service, CLI, MCP tools, receipt reader and reports need to understand version 5 without breaking versions 1–4. | Version-gated prepare actions, relay, receipts, reconciliation, CLI deployment and tests. | V5 integration | Open |
+| S2 | The relayer has a single-flight lock and a gas price cap but no per-wallet or daily limits. Gas-free primary checkout widens its exposure. | Add per-wallet and global limits, an explicit function allowlist and simulation before signing. | V5 integration | Implemented. 4 per wallet and 100 overall in 24 hours by default, both configurable. A retry returns the first transaction. [Relayer limits](../../docs/API.md#relayer-limits) |
+| S3 | The service, CLI, MCP tools, receipt reader and reports need to understand version 5 without breaking versions 1–4. | Version-gated prepare actions, relay, receipts, reconciliation, CLI deployment and tests. | V5 integration | Implemented. New events deploy as version 5 with the configured fee. Gas-free primary checkout, escrow release in the API, desk and CLI, release and fee rows in reports, and V5 fields in MCP quotes. Anvil and browser tests cover each path. |
 | S4 | Verifiers must pin the audit signer from a source other than the receipts it signs. The hosted service generates that key on first start, and no document names it yet. | After the next deploy, publish the production audit signer address in the README and the demo guide. | Queue audit | Waiting for deploy |
 
 ## Demo and documentation
@@ -45,7 +45,7 @@ TIMO (`timoshenry/timo`) sells tUSD8 tickets on Aevum. It holds each event's sal
 | ID | Finding | Fix | Workstream | Status |
 | --- | --- | --- | --- | --- |
 | D1 | Version 5 has no Aevum evidence yet. | Deploy and verify a version 5 event, then record a gas-free primary purchase, the ticket token on the explorer, a blocked early withdrawal and a refund from escrow. Requires the funded testnet keystores and the maintainer's approval. | Testnet evidence | Waiting for approval |
-| DOC1 | Judges have to assemble the story from the README, `docs/` and this folder. | Put a judge path, a deployed-contract table, a roles and permissions matrix, the trust model and rubric evidence at the top of the README. | Documentation | Open |
+| DOC1 | Judges have to assemble the story from the README, `docs/` and this folder. | Put a judge path, a deployed-contract table, a roles and permissions matrix, the trust model and rubric evidence at the top of the README. | Documentation | Done. [For judges](../../README.md#for-judges) |
 
 ## Ticket desk UX
 
@@ -58,7 +58,7 @@ TIMO (`timoshenry/timo`) sells tUSD8 tickets on Aevum. It holds each event's sal
 | U5 | The event cover's back link and **Copy event link** read as plain text. | Styled back link and copy button with feedback. | Ticket desk UX | Done |
 | U6 | The Organizer view is empty until an organizer signs in. | Show what the organizer tools cover before sign-in. | Ticket desk UX | Done |
 | U7 | An event with an exact start time shows seconds and a long zone name. | Short time format. | Ticket desk UX | Done |
-| U8 | Version 5 capabilities need clear desk states: gas-free checkout, the ticket token, escrow status and queue receipts. | Desk states after the integration lands. Queue receipts are done: the waitlist shows the signed place in line, saves the receipt for `queue-verify` and links the public allocation log. | Ticket desk UX | Receipts done. The rest waits for S3 |
+| U8 | Version 5 capabilities need clear desk states: gas-free checkout, the ticket token, escrow status and queue receipts. | Desk states after the integration lands. Queue receipts are done: the waitlist shows the signed place in line, saves the receipt for `queue-verify` and links the public allocation log. | Ticket desk UX | Done. **Buy ticket · no gas needed** with wallet-paid checkout as the fallback, an explorer link to each ticket token, escrow status and **Release proceeds** in Organizer, and V5 receipt entries |
 | U9 | Find events read every category separately. Over the slow Aevum RPC, cards waited 10 s or more for prices, and some never loaded. | One cached summary route per event that reads the event, its windows and every category in a single Multicall3 call. | Ticket desk UX | Done |
 | U10 | An event idle for 10 minutes reports a degraded worker until its first tick. The standby showcase opened with "Waitlist temporarily unavailable". | The desk shows that automatic offers are starting for up to 20 s while it polls. Find events treats only a missing or mismatched operator as a paused waitlist. | Ticket desk UX | Done |
 | U11 | Opening a view link such as `/app#organizer` jumped past the page title and event picker. | The desk opens view links at the top. | Ticket desk UX | Done |
