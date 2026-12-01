@@ -13,6 +13,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
 import { createTestClient, encodeFunctionData, erc20Abi, http, keccak256, parseEther } from "viem";
 import { mnemonicToAccount } from "viem/accounts";
+import { agentRegistryAbi, agentRequestTypedData } from "../../dist/service/src/agent-checkout.js";
 import { api } from "../../dist/service/src/api.js";
 import { address, contract, eventState, json, loadDeployments, publicClient, TUSD8 } from "../../dist/service/src/chain.js";
 import { seatRelistBytecode } from "../../dist/service/src/generated/seatRelist.js";
@@ -490,7 +491,7 @@ async function fromPage(origin, user, path, method, body) {
   });
 }
 
-async function agentStandby(origin, buyer, event, joinFromDesk) {
+async function agentStandby(origin, buyer, event, joinFromDesk, registered) {
   const agent = new McpClient({ name: "standby-rehearsal", version: "1" });
   const guest = new McpClient({ name: "standby-guest", version: "1" });
   const { token } = await walletSession(origin, buyer);
@@ -529,6 +530,21 @@ async function agentStandby(origin, buyer, event, joinFromDesk) {
     for (const change of [{ maxPrice: "0.999999" }, { validBefore: category.chainTime }, { entryId: request.entryId + 1 }, { to: buyer.address }]) {
       assert.equal((await call("prepare_standby_authorization", { ...request, ...change })).isError, true);
     }
+    if (registered) {
+      const terms = {
+        chainId: event.chainId, registry: registered.registry, agentId: "1", event: event.address, tierId: String(args.tierId),
+        buyer: buyer.address, entryId: joined.structuredContent.onchainEntryId, maxAmount: "2000000", validBefore,
+        salt: keccak256(event.deployTx),
+      };
+      Object.assign(request, {
+        entryId: terms.entryId, buyer: terms.buyer, agentId: terms.agentId, agentSalt: terms.salt,
+        agentSignature: await registered.operator.signTypedData(agentRequestTypedData(terms)),
+      });
+      const handoff = await guest.callTool({ name: "prepare_standby_authorization", arguments: request });
+      assert.equal(handoff.structuredContent.state, "wallet_required");
+      assert.equal(handoff.structuredContent.agent.name, "SeatRelist Concierge");
+      assert.equal(handoff.structuredContent.typedData, undefined);
+    }
     const result = await call("prepare_standby_authorization", request);
     assert.equal(result.structuredContent.state, "awaiting_signature");
     assert.equal(result.structuredContent.typedData.message.value, "1000000");
@@ -545,6 +561,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
   let browser;
   let timer;
   let inspectFailure;
+  let agentCheckout;
   let tick = Promise.resolve();
   const pages = [];
   try {
@@ -593,6 +610,17 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       const match = listings.find((event) => event.demoListing?.title === "Harbor Cup");
       Object.assign(anchor[0], { demoListing: match.demoListing, details: match.details });
     }
+    let registeredAgent;
+    if (control) {
+      const operator = mnemonicToAccount("test test test test test test test test test test test junk", { addressIndex: 8 });
+      const artifact = JSON.parse(await readFile("out/AgentRegistry.sol/AgentRegistry.json", "utf8"));
+      const deployment = await write(client, organizer, { data: artifact.bytecode.object });
+      const registry = address(deployment.contractAddress);
+      const registration = await write(client, operator, { to: registry, data: encodeFunctionData({
+        abi: agentRegistryAbi, functionName: "register", args: ["SeatRelist Concierge", "https://www.seatrelist.xyz/mcp", operator.address],
+      }) });
+      registeredAgent = { registry, operator, deployTx: deployment.transactionHash, registerTx: registration.transactionHash };
+    }
     const events = [...anchor];
     const options = {
       confirmations: live ? 2 : 1,
@@ -607,7 +635,9 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     const { port } = probe.address();
     await new Promise((resolve) => probe.close(resolve));
     const origin = `http://127.0.0.1:${port}`;
-    server = api(client, store, events, new URL(origin), { worker, relay, push: new Push(store, new URL(origin)), confirmations: options.confirmations });
+    server = api(client, store, events, new URL(origin), {
+      worker, relay, push: new Push(store, new URL(origin)), confirmations: options.confirmations, agentRegistry: registeredAgent?.registry,
+    });
     server.listen(port, "127.0.0.1");
     await once(server, "listening");
     await worker.tick();
@@ -1071,9 +1101,10 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await firstUI.page.getByRole("button", { name: "Leave waitlist" }).click();
       await watchText(firstUI.page, "#queue-status", "Waitlist entry withdrawn");
       await msg(firstUI.page, "Left the waitlist");
-      const replacement = await agentStandby(origin, first, standbyEvent, joinFromDesk);
+      const replacement = await agentStandby(origin, first, standbyEvent, joinFromDesk, registeredAgent);
       assert.notEqual(replacement.orderRef, draft.orderRef);
       await firstUI.page.goto(replacement.reviewUrl);
+      await watchText(firstUI.page, "#agent-standby-review", "Agent #1 · SeatRelist Concierge asks to buy 1 General ticket, max 2.00 tUSD8, until");
       await firstUI.page.getByRole("button", { name: "Check status" }).click();
       await enable.click();
       await msg(firstUI.page, "Standby enabled");
@@ -1097,13 +1128,30 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       assert.equal(receipt.payments[0].standbyOrder, armed.standby.orderRef);
       assert.equal(receipt.payments[0].tUSD8, "1");
       assert.equal(receipt.payments[0].to, seller.address);
+      assert.equal(receipt.payments[0].agent?.name, "SeatRelist Concierge");
+      assert.equal(receipt.payments[0].agent?.buyer, first.address);
+      assert.equal(receipt.payments[0].agent?.proof.entryId, armed.onchainEntryId);
       assert.equal(receipt.feePayer, operator.address);
       assert.equal(address((await client.getTransaction({ hash: confirmed.purchase.hash })).from), operator.address);
       assert.equal(await client.getBalance({ address: first.address }), 0n);
       await firstUI.context.setOffline(false);
       await navigateProduct(firstUI.page, "My tickets");
-      await watchText(firstUI.page, "#owned-tickets", "Ticket #1");
-      console.log("Verified offline standby purchase for 1 tUSD8, with the queue operator paying gas.");
+      await watchText(firstUI.page, "#owned-tickets", "Verified agent");
+      const ticket = firstUI.page.locator("#owned-tickets");
+      assert.match(await ticket.innerText(), /Bought by Agent #1 · SeatRelist Concierge on behalf of 0x/);
+      await ticket.getByText("Verify", { exact: true }).click();
+      await watchText(firstUI.page, "#owned-tickets", armed.standby.orderRef);
+      await firstUI.page.goto(`${origin}/app?receipt=${receipt.hash}&receipt-event=${standbyEvent.address}#receipts`);
+      await watchText(firstUI.page, "#receipt-entries", "Verified agent");
+      await firstUI.page.locator("#receipt-entries").getByText("Verify", { exact: true }).click();
+      await watchText(firstUI.page, "#receipt-entries", registeredAgent.registry);
+      agentCheckout = {
+        chainId, event: standbyEvent.address, registry: registeredAgent.registry, agentId: "1", operator: registeredAgent.operator.address,
+        deployRegistry: registeredAgent.deployTx, registerAgent: registeredAgent.registerTx,
+        sellerListing: store.events(standbyEvent.address).find(({ name }) => name === "TicketListed").tx,
+        receipt,
+      };
+      console.log("Verified Agent Checkout on Anvil. The seller received 1 tUSD8 and the worker paid gas.");
     }
     const [expired, next] = report.evidence.filter(({ offers }) => offers.length);
     const [nextBlock, resaleBlock] = await Promise.all([
@@ -1111,14 +1159,14 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       client.getBlock({ blockNumber: BigInt(report.payments.find(({ kind }) => kind === "resale").block) }),
     ]);
     const proof = {
-      chainId, sale: report, cancelled: refundReport, measurements: {
+      chainId, sale: report, cancelled: refundReport, ...(agentCheckout && { agentCheckout }), measurements: {
         gateMs, nextOfferAfterExpirySeconds: Number(nextBlock.timestamp - BigInt(expired.offers[0].expiresAt)),
         secondOfferToResaleSeconds: Number(resaleBlock.timestamp - nextBlock.timestamp),
       },
       build: { compiler: "0.8.28", evm: "shanghai", optimizerRuns: 200, creationBytecodeHash: keccak256(seatRelistBytecode) },
     };
     const proofPath = setting("SEATRELIST_BROWSER_PROOF");
-    if (live && proofPath) {
+    if (proofPath) {
       await writeFile(proofPath, JSON.stringify(JSON.parse(json(proof)), null, 2) + "\n", "utf8");
     }
     console.log(`Verified 1 tUSD8 sponsored resale, one gate admission and 1 tUSD8 refund on chain ${chainId}.`);

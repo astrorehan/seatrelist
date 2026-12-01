@@ -66,12 +66,7 @@ let balanceRevision = 0;
 let balance;
 let checkoutFee;
 let standbyConsent;
-const reviewParams = new URLSearchParams(location.search);
-const agentReview = reviewParams.has("standbyScope") || reviewParams.has("maxTUSD8") || reviewParams.has("standbyUntil") ? {
-  scope: reviewParams.get("standbyScope"), maxPrice: reviewParams.get("maxTUSD8") ?? "",
-  until: Number(reviewParams.get("standbyUntil")), buyer: reviewParams.get("standbyBuyer"),
-  entry: reviewParams.get("standbyEntry"), orderRef: reviewParams.get("standbyRef"),
-} : null;
+let registeredReview;
 let revocation;
 let receiptRevision = 0;
 let shareReset;
@@ -337,9 +332,52 @@ function showWaitlistGuidance({ primary, resale, offersReady, soldOut }) {
   field("waitlist-recovery").hidden = !failed;
 }
 
-function reviewIssue(entry = queueEntry) {
-  if (!agentReview) return "";
-  const { scope, maxPrice, until, buyer, entry: expectedEntry } = agentReview;
+function standbyReview() {
+  const params = new URLSearchParams(location.search);
+  const id = params.get("agentRequest");
+  if (id !== null) return registeredReview?.id === id ? registeredReview : { id, issue: "Checking the registered agent request…" };
+  if (!params.has("standbyScope") && !params.has("maxTUSD8") && !params.has("standbyUntil")) return;
+  return {
+    scope: params.get("standbyScope"), maxPrice: params.get("maxTUSD8") ?? "",
+    until: Number(params.get("standbyUntil")), buyer: params.get("standbyBuyer"),
+    entry: params.get("standbyEntry"), orderRef: params.get("standbyRef"),
+  };
+}
+
+async function loadAgentReview() {
+  const params = new URLSearchParams(location.search);
+  const id = params.get("agentRequest");
+  if (view !== "tickets" || id === null || !catalog) return;
+  const event = eventByAddress(params.get("event"));
+  let review;
+  try {
+    if (!event || !catalog.agentRegistry || !/^0x[0-9a-f]{64}$/.test(id)) throw new Error("This agent review link is invalid.");
+    const [signed, { agentRequestId }] = await Promise.all([
+      request(`/events/${event.address}/agent-requests/${id}`), import("/standby.js"),
+    ]);
+    const terms = signed.request;
+    if (agentRequestId(signed) !== id || terms.chainId !== catalog.chain.id ||
+        !sameAddress(terms.registry, catalog.agentRegistry) || !sameAddress(terms.event, event.address) ||
+        signed.agent.id !== terms.agentId) throw new Error("This agent review link does not match the registered request.");
+    review = {
+      id, name: signed.agent.name, identityId: terms.agentId, registryBlockHash: signed.registryBlock.hash,
+      scope: [terms.chainId, event.address, terms.tierId].join("/"), maxPrice: formatPrice(terms.maxAmount),
+      until: terms.validBefore, buyer: /^0x0{40}$/i.test(terms.buyer) ? null : terms.buyer,
+      entry: terms.entryId === "0" ? null : terms.entryId,
+    };
+  } catch (error) {
+    review = { id, issue: error.message || "The registered agent request could not be checked." };
+  }
+  if (id === new URLSearchParams(location.search).get("agentRequest")) {
+    registeredReview = review;
+    updateControls();
+  }
+}
+
+function reviewIssue(entry = queueEntry, review = standbyReview()) {
+  if (!review) return "";
+  if (review.issue) return review.issue;
+  const { scope, maxPrice, until, buyer, entry: expectedEntry } = review;
   if (!tier || !catalog) return "Loading the contract price for your agent request…";
   if (scope !== [catalog.chain.id, eventSelect.value, tierChoice()?.value].join("/")) return "Select the event and category from the agent request.";
   if (!/^(?:0|[1-9]\d{0,17})(?:\.\d{1,6})?$/.test(maxPrice)) return "The agent request has an invalid price limit.";
@@ -347,24 +385,33 @@ function reviewIssue(entry = queueEntry) {
   if (BigInt(tier.price) > BigInt(whole + fraction.padEnd(6, "0"))) return "The ticket price exceeds the agent request's limit.";
   if (!Number.isSafeInteger(until) || until <= chainTime() || until > Number(tier.resaleClose)) return "The requested deadline is expired or outside this resale window.";
   if (buyer && account && !sameAddress(account, buyer)) return "Connect the wallet that requested this authorization.";
-  if (expectedEntry && entry && String(entry.entryId) !== expectedEntry) return "The waitlist entry has changed. Request a fresh authorization.";
+  if (expectedEntry && entry && String((review.id && entry.onchainEntryId) || entry.entryId) !== expectedEntry) {
+    return "The waitlist entry has changed. Request a fresh authorization.";
+  }
   return "";
 }
 
 function showStandbyTerms(available) {
   let copy = "";
-  const issue = reviewIssue();
-  if (agentReview) {
-    showHint("agent-standby-review", issue || `Agent request: one ${categoryName(selectedEvent(), tierChoice().value)} ticket, maximum ${agentReview.maxPrice} tUSD8, until ${deadline(agentReview.until)}. Check your waitlist status to review the payment.`);
+  const review = standbyReview();
+  const issue = reviewIssue(queueEntry, review);
+  if (review) {
+    const category = issue ? "" : categoryName(selectedEvent(), tierChoice().value);
+    const label = issue || (review.id
+      ? `Agent #${review.identityId} · ${review.name} asks to buy 1 ${category} ticket, max ${review.maxPrice} tUSD8, until ${deadline(review.until)}`
+      : `Agent request: one ${category} ticket, maximum ${review.maxPrice} tUSD8, until ${deadline(review.until)}. Check your waitlist status to review the payment.`);
+    showHint("agent-standby-review", label);
     if (issue) {
       controls.join.disabled = true;
       if (!queueEntry?.standby) controls.standby.disabled = true;
       standbyConsent = undefined;
     }
-  }
+  } else showHint("agent-standby-review", "");
   if (available && !issue) {
-    if (standbyConsent?.entryId !== queueEntry.entryId || standbyConsent?.validBefore <= chainTime()) {
-      standbyConsent = { entryId: queueEntry.entryId, validBefore: agentReview?.until ?? Math.min(chainTime() + 3600, Number(tier.resaleClose)) };
+    if (standbyConsent?.entryId !== queueEntry.entryId || standbyConsent?.validBefore <= chainTime() ||
+        standbyConsent?.reviewUntil !== review?.until || standbyConsent?.agentRequest !== review?.id) {
+      standbyConsent = { entryId: queueEntry.entryId, validBefore: review?.until ?? Math.min(chainTime() + 3600, Number(tier.resaleClose)),
+        reviewUntil: review?.until, agentRequest: review?.id };
     }
     copy = `Allow auto-buy for one ${categoryName(selectedEvent(), tierChoice().value)} ticket at ${formatPrice(tier.price)} tUSD8 until ${deadline(standbyConsent.validBefore)}. Your wallet pays only if a ticket is bought. You can close this app.`;
   } else if (queueEntry?.standby?.active && !revocation) {
@@ -1620,7 +1667,42 @@ async function inspectTicket() {
   return data;
 }
 
-function receiptEntry(title, amount, details, tone = "green", symbol = "check") {
+function agentEvidence(agent) {
+  const section = document.createElement("div");
+  section.className = "agent-evidence";
+  const badge = document.createElement("span");
+  renderStatus(badge, "Verified agent", "green", "shield");
+  const copy = document.createElement("p");
+  copy.textContent = `Bought by Agent #${agent.id} · ${agent.name} on behalf of ${agent.buyer}`;
+  section.append(badge, copy);
+  const details = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.className = "text-link";
+  summary.textContent = "Verify";
+  const fields = document.createElement("dl");
+  fields.className = "result-fields";
+  renderFields(fields, [
+    ["Agent registry", agent.registry], ["Operator at review", agent.operator],
+    ["Registry block", agent.proof.registryBlock.number],
+    ["Waitlist entry", `#${agent.preimage.entryId}`], ["Standby order reference", agent.orderRef],
+  ]);
+  const proof = document.createElement("pre");
+  proof.textContent = JSON.stringify({ preimage: agent.preimage, ...agent.proof }, null, 2);
+  details.append(summary, fields, proof);
+  if (agent.explorerUrl) {
+    const link = document.createElement("a");
+    link.className = "text-link";
+    link.href = agent.explorerUrl;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.append("Agent token on the explorer ", icon("arrow-up-right"));
+    section.append(link);
+  }
+  section.append(details);
+  return section;
+}
+
+function receiptEntry(title, amount, details, tone = "green", symbol = "check", evidence) {
   const entry = document.createElement("article");
   entry.className = "receipt-entry";
   const heading = document.createElement("h3");
@@ -1635,6 +1717,7 @@ function receiptEntry(title, amount, details, tone = "green", symbol = "check") 
   fields.className = "result-fields";
   renderFields(fields, details);
   entry.append(heading, fields);
+  if (evidence) entry.append(evidence);
   return timelineStep(entry, tone, symbol);
 }
 
@@ -1689,7 +1772,7 @@ function showReceipt(receipt, event, { recorded = false, operator, explorerBase 
             ["Buyer paid", `${amount} from ${payment.from}`], ["Seller received", `${amount} at ${payment.to}`],
             ["Ticket now held by", `#${payment.ticketId} transferred to ${payment.from} in this transaction.`],
             ["Network fee paid by", `Queue operator${receipt.feePayer || operator ? ` · ${receipt.feePayer ?? operator}` : ""}`],
-          ], "green", "coins"),
+          ], "green", "coins", payment.agent && agentEvidence(payment.agent)),
         ];
       }
       // Version 5 holds primary payments in the event contract. A relayer that pays gas differs from the buyer.
@@ -1904,6 +1987,7 @@ async function loadMyTickets(targetBlock) {
         link.append("Ticket token on the explorer ", icon("arrow-up-right"));
         actions.append(link);
       }
+      if (ticket.agent) body.append(agentEvidence(ticket.agent));
       body.append(actions);
       card.append(heading, seam, body);
       return card;
@@ -2094,7 +2178,7 @@ function goTo(name, params = {}) {
     if (name !== "tickets" && name !== "my-tickets") url.searchParams.delete("wallet");
   }
   if (name === "replay") {
-    for (const key of ["event", "tier", "q", "standbyScope", "maxTUSD8", "standbyUntil", "standbyBuyer", "standbyEntry", "standbyRef"]) url.searchParams.delete(key);
+    for (const key of ["event", "tier", "q", "standbyScope", "maxTUSD8", "standbyUntil", "standbyBuyer", "standbyEntry", "standbyRef", "agentRequest"]) url.searchParams.delete(key);
   } else if (catalog && name !== "discover") writeDeskParams(url.searchParams);
   for (const [key, value] of Object.entries(params)) url.searchParams.set(key, value);
   if (url.href !== location.href) history.pushState(null, "", url);
@@ -2378,10 +2462,12 @@ async function initialize() {
     writeMessage("That SeatRelist event is no longer listed. Choose another event.", "error");
   }
   updateRecordedLinks();
-  if (view === "tickets" && navigator.onLine && initial) await showTier().catch(() => {});
+  if (view === "tickets" && navigator.onLine && initial) {
+    await Promise.all([showTier().catch(() => {}), loadAgentReview()]);
+  }
   if (view === "gate" && navigator.onLine && initial) void loadGates().catch(() => {});
   if (params.toString() === new URLSearchParams(location.search).toString()) await openRouteEvidence(params);
-  if (agentReview && view === "tickets") focusPanel("waitlist-heading");
+  if (standbyReview() && view === "tickets") focusPanel("waitlist-heading");
 }
 
 function clearOrganizer() {
@@ -2545,14 +2631,17 @@ const actions = {
       return "Auto-buy is off. Your place in line is unchanged.";
     }
     if (current.standby) return "This entry already has a standby authorization.";
-    const issue = reviewIssue(current);
+    const review = standbyReview();
+    const issue = reviewIssue(current, review);
     if (issue) throw new Error(issue);
-    if (current.state !== "waiting" || consent?.entryId !== entryId || consent.validBefore <= chainTime()) {
+    if (current.state !== "waiting" || consent?.entryId !== entryId || consent.validBefore <= chainTime() ||
+        consent.agentRequest !== review?.id || consent.reviewUntil !== review?.until) {
       throw new Error("The auto-buy terms changed. Review them and try again.");
     }
-    const { validBefore } = consent;
-    const { domain, types, primaryType, message, orderRef } = await request(path, "POST", { entryId, validBefore }, token);
-    if ((agentReview?.orderRef && agentReview.orderRef !== orderRef) ||
+    const { validBefore, agentRequest } = consent;
+    const terms = { entryId, validBefore, agentRequest };
+    const { domain, types, primaryType, message, orderRef, agentProof } = await request(path, "POST", terms, token);
+    if ((review?.orderRef && review.orderRef !== orderRef) ||
         primaryType !== "ReceiveWithAuthorization" || domain.chainId !== catalog.chain.id ||
         domain.verifyingContract.toLowerCase() !== selectedEvent().token.toLowerCase() ||
         message.from.toLowerCase() !== signer.toLowerCase() || message.to.toLowerCase() !== eventSelect.value.toLowerCase() ||
@@ -2560,7 +2649,13 @@ const actions = {
       throw new Error("The payment terms changed. Refresh the category and try again.");
     }
     await verifyWallet(signer);
-    const { readStandbyTerms } = await import("/standby.js");
+    const { agentOrderReference, agentRequestId, readStandbyTerms, verifyAgentOperator } = await import("/standby.js");
+    if (agentRequest && (!agentProof || agentRequestId(agentProof) !== agentRequest ||
+        agentProof.registryBlock.hash !== review.registryBlockHash || !sameAddress(agentProof.buyer, signer) ||
+        agentProof.entryId !== String(current.onchainEntryId ?? entryId) || agentOrderReference(agentProof) !== orderRef ||
+        !await verifyAgentOperator(wallet, agentProof, review.name))) {
+      throw new Error("The payment no longer matches this agent's registered request. Ask for a new review link.");
+    }
     const [nonce, amount, revoked] = await readStandbyTerms(wallet, eventSelect.value, tierChoice().value, signer, orderRef);
     if (revoked || nonce !== message.nonce || amount !== BigInt(message.value)) {
       throw new Error("This authorization does not match the selected category. Refresh the waitlist.");
@@ -2576,8 +2671,10 @@ const actions = {
       throw error;
     }
     await verifyWallet(signer);
-    if (path !== `${tierPath()}/queue/me/standby`) throw new Error("Select the original event and category to authorize auto-buy.");
-    await request(path, "PUT", { entryId, orderRef, validBefore, signature }, token);
+    if (path !== `${tierPath()}/queue/me/standby` || standbyReview()?.id !== agentRequest) {
+      throw new Error("Return to the original review to authorize auto-buy.");
+    }
+    await request(path, "PUT", { ...terms, orderRef, signature }, token);
     await queue();
     return "Standby enabled. You can close the ticket desk.";
   },
@@ -2772,6 +2869,7 @@ window.addEventListener("popstate", () => {
   navigate(name ?? defaultView());
   if (view === "receipts" && !params.has("demo") && !params.has("receipt")) setReceiptHash("");
   updateRecordedLinks();
+  if (view === "tickets") void loadAgentReview();
   if (catalog || (view === "receipts" && params.has("demo"))) {
     const href = location.href;
     void openRouteEvidence(params).catch((error) => {

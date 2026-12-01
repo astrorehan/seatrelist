@@ -2,33 +2,33 @@
 
 SeatRelist is event ticketing with fair resale built in. Sell your tickets through SeatRelist and keep sold-out demand on your event's waitlist. When a fan can't attend, they can recover the original price if their ticket resells. The contract enforces the original ticket price on resale, pays the seller in tUSD8, and transfers the ticket to the buyer in the same transaction. At the gate, staff verify the current holder.
 
-With standby checkout, a buyer can authorize one ticket at its exact face value before a deadline. When their turn arrives and a holder lists a ticket, the queue worker can complete the purchase while the buyer is offline.
+**Agent Checkout — Your AI agent buys. You authorize. Anyone can verify.** An agent with an on-chain identity requests one ticket within your price and deadline. You sign the exact face-value payment. When a holder lists a seat and your turn arrives, the queue worker can buy it while you're offline. The receipt names the agent and includes proof that your authorization bound its identity. [Agent Checkout demo](docs/DEMO.md#agent-checkout)
 
 **60-second replay** · [Inspect the 2 tUSD8 Aevum receipt](https://www.seatrelist.xyz/app?demo=standby#receipts). Check **Buyer paid**, **Seller received**, and **Ticket now held by** for ticket #1. [Verify block 4,420,007 in the explorer](https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63).
 
 [Watch the 2:39 captioned screencast](service/public/assets/standby-checkout.mp4) · [Open the standby desk](https://www.seatrelist.xyz/app?event=0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9&tier=1#tickets)
 
-**Try the agent flow** · “Find one General ticket for Lantern Sessions for up to 2 tUSD8, valid for the next hour.” The MCP server checks the contract price and prepares a wallet review. The buyer signs the payment permission and can opt into a purchase notification. [MCP setup and wallet handoff](docs/API.md#agent-standby-checkout)
+**Connect your agent.** Register an identity and sign a standby request over MCP. The desk shows the agent's name, price limit and deadline before the buyer authorizes payment. [Register and sign a request](docs/API.md#agent-checkout)
 
 The testnet demo targets Web3 event organizers who already accept wallet payments. Organizers control event configuration and waitlist admission. The contract enforces one buyer per active offer, the original ticket price, and the holder who can authorize check-in.
 
 ## For judges
 
-**Six-step path**
-
-1. **One settled receipt.** Open the [standby receipt](https://www.seatrelist.xyz/app?demo=standby#receipts). One Aevum transaction paid the seller **2 tUSD8** and moved ticket #1 to a buyer who was offline and held no tQDAY. [Explorer](https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63)
-2. **Gas-free checkout.** Open [Builders Night](https://www.seatrelist.xyz/app?event=0xD7E99268dBE27b116a851b6149814D4121E0007b&tier=1#tickets), a version 5 event on sale until 12 December 2026. With 1 tUSD8 and no tQDAY, **Buy ticket · no gas needed** asks for one signature. The ticket then appears in your wallet as a locked token, and the payment waits in escrow until check-in. The event contract enforces FIFO on resale. [Recorded version 5 run](docs/DEMO.md#version-5-escrow-on-aevum)
-3. **The marketplace.** Open [Find events](https://www.seatrelist.xyz/app#discover). Cards show the price, availability and category read from each contract. Open an event for stock per category, the waitlist and checkout.
-4. **The contracts.** Each event is its own source-verified contract. Read prices, holders and payments on the explorer from the [table below](#deployed-contracts).
-5. **The trust claims.** Read the [roles and permissions](#roles-and-permissions) and the [trust model](#trust-model). Each claim names the contract rule or check that enforces it.
-6. **Reproduce.** Docker serves the same ticket desk locally. `forge test`, `pnpm test` and `pnpm test:browser` rerun every flow on Anvil. [Reproduce and test locally](#reproduce-and-test-locally)
+1. **Agent Checkout.** Inspect [SeatRelist Concierge, Agent #1](https://explorer-test.qday.info/token/0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37/instance/1) on Aevum. Follow the [Agent Checkout demo](docs/DEMO.md#agent-checkout) to see a V5 purchase with the **Verified agent** badge and the proof behind it.
+2. **One settled receipt.** Open the [standby receipt](https://www.seatrelist.xyz/app?demo=standby#receipts). One Aevum transaction paid the seller **2 tUSD8** and moved ticket #1 to a buyer who was offline and held no tQDAY. [Explorer](https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63)
+3. **Gas-free checkout.** Open [Builders Night](https://www.seatrelist.xyz/app?event=0xD7E99268dBE27b116a851b6149814D4121E0007b&tier=1#tickets), a version 5 event on sale until 12 December 2026. With 1 tUSD8 and no tQDAY, **Buy ticket · no gas needed** asks for one signature. The ticket then appears in your wallet as a locked token, and the payment waits in escrow until check-in. The event contract enforces FIFO on resale. [Recorded version 5 run](docs/DEMO.md#version-5-escrow-on-aevum)
+4. **The marketplace.** Open [Find events](https://www.seatrelist.xyz/app#discover). Cards show the price, availability and category read from each contract. Open an event for stock per category, the waitlist and checkout.
+5. **The contracts.** Each event is its own source-verified contract. Read prices, holders and payments on the explorer from the [table below](#deployed-contracts).
+6. **The trust claims.** Read the [roles and permissions](#roles-and-permissions) and the [trust model](#trust-model). Each claim names the contract rule or check that enforces it.
+7. **Reproduce.** Docker serves the same ticket desk locally. `forge test`, `pnpm test` and `pnpm test:browser` rerun every flow on Anvil. [Reproduce and test locally](#reproduce-and-test-locally)
 
 ### Deployed contracts
 
 QDay Aevum Testnet, chain **44005**. All events pay in the official six-decimal tUSD8 at [`0x4565…3483`](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483). Each contract is source-verified on the explorer. [Deployment manifest](deployments/aevum.json)
 
-| Event | Version | Contract | What it shows |
+| Deployment | Version | Contract | What it shows |
 | --- | ---: | --- | --- |
+| SeatRelist Agent Registry | 1 | [0xAc46…CD37](https://explorer-test.qday.info/address/0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37?tab=contract) | ERC-721 agent identities and owner-controlled signing wallets. [Agent #1](https://explorer-test.qday.info/token/0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37/instance/1) · [Registry manifest](deployments/agent-registry.json) |
 | Builders Night | 5 | [0xD7E9…007b](https://explorer-test.qday.info/address/0xD7E99268dBE27b116a851b6149814D4121E0007b?tab=contract) | Open for gas-free checkout until 12 December 2026. On-chain FIFO, escrow and a 0% service fee. |
 | Escrow Release Rehearsal | 5 | [0xEA13…AA68](https://explorer-test.qday.info/address/0xEA138dB6Bb65663Eba279797512e36F99a17AA68?tab=contract) | Gas-free purchase, import deposit, a refused early release, check-in, and release of 1.50 tUSD8. The treasury received 1.49 and the fee recipient received 0.01. [Release receipt](https://explorer-test.qday.info/tx/0xdb5c7e50fbcda0ea4ad8c8bb00d971732cf3f0595180df2f5425a1856ddad05d) |
 | Escrow Refund Rehearsal | 5 | [0x9e1d…42f1](https://explorer-test.qday.info/address/0x9e1d6E75F3D5973bE159760d14Ce61987A3c42f1?tab=contract) | Cancellation with no treasury funding, followed by a 0.50 tUSD8 refund from escrow. [Refund receipt](https://explorer-test.qday.info/tx/0x130aa87f0fd24af8dc05d434cd7fa1a0bb79a7ba188db33cc3cf22598ef7cc46) |
@@ -68,7 +68,7 @@ Version 5 is the current contract. It adds on-chain FIFO allocation, escrow, loc
 
 | Criterion | Points | Where to look |
 | --- | ---: | --- |
-| Innovation and originality | 20 | Face-value resale to a first-come waitlist with the seller paid in the same transaction. An agent can prepare a one-ticket standby authorization that fills while the buyer is offline. Version 5 tickets are wallet-visible locked ERC-721 tokens. [Standby receipt](https://www.seatrelist.xyz/app?demo=standby#receipts) · [Agent flow](docs/API.md#agent-standby-checkout) |
+| Innovation and originality | 20 | Agent Checkout binds a registered agent's identity to a buyer's one-ticket standby authorization. The worker fills in FIFO order on V5 while the buyer is offline, and anyone can verify the agent from the receipt. [Agent Checkout](docs/DEMO.md#agent-checkout) · [Standby receipt](https://www.seatrelist.xyz/app?demo=standby#receipts) |
 | Usefulness and market potential | 15 | Organizers can move tickets sold elsewhere into SeatRelist, keep refunds escrowed, and charge a capped fee on primary sales. [Migration](#move-an-existing-event-to-seatrelist) · [Pilot guide](docs/PILOT.md) |
 | Technical quality and integration | 15 | One verified contract per event on the official tUSD8. Foundry and tUSD8 fork tests, an Anvil integration test with lost responses and restarts, and a browser suite that drives the real ticket desk. [Architecture](docs/ARCHITECTURE.md) |
 | Security, trust and control | 15 | [Roles and permissions](#roles-and-permissions) · [Trust model](#trust-model) |
@@ -170,7 +170,7 @@ flowchart LR
 
 ## Operate or integrate
 
-Connect an agent using Streamable HTTP at `/mcp`. Use `search_testnet_events`, `join_waitlist`, and `prepare_standby_authorization` for standby checkout. [Agent integration](docs/API.md#agent-standby-checkout)
+Connect an agent using Streamable HTTP at `/mcp`. Use `search_testnet_events`, `join_waitlist`, and `prepare_standby_authorization` for standby checkout. Registered agents can sign the request so the receipt identifies them. [Agent integration](docs/API.md#agent-checkout)
 
 Set `SEATRELIST_ORIGIN` to the exact display origin used for SIWE and CORS. Run one worker per SQLite database and operator wallet. Use a persistent volume for `data/`, which stores the waitlist, registered events, and notification subscriptions. Pass the operator and relayer keys to the service at runtime. Participants, treasury, organizers, and gates sign from their own wallets.
 

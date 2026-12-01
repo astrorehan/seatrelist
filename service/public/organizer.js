@@ -186,6 +186,7 @@ export function organizerActions(context) {
         ["Primary sales", `${report.primaryUSD8} tUSD8`], ["Resale payouts", `${report.resaleUSD8} tUSD8`],
         ...((selectedEvent().version ?? 1) >= 4 ? [["Replacement tickets", report.importedTickets]] : []),
         ...((selectedEvent().version ?? 1) >= 3 ? [["Standby purchases", report.standbyPurchases]] : []),
+        ...(report.agentPurchases ? [["Verified agent purchases", report.agentPurchases]] : []),
         ["Cancellation funding", `${report.fundedUSD8} tUSD8`], ["Refunded", `${report.refundUSD8} tUSD8`],
         ["Check-ins", report.evidence.reduce((total, entry) => total + entry.checkIns.length, 0)],
         ["Indexed block", report.asOfBlock ?? "Waiting for chain"],

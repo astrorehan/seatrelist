@@ -3,6 +3,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import type { StatementSync } from "node:sqlite";
 import type { Address, Hash, Hex } from "viem";
+import type { AdmittedAgentRequest, AgentOrderProof } from "./agent-checkout.js";
 import { address, json, parseDeployment, type Deployment, type EventDetails } from "./chain.js";
 import { QueueChain, type AuditEntry } from "./projection.js";
 import { auditRecordHash, confirmedAllocations, emptyAuditHead, type AuditData, type AuditRecord, type Enrollment } from "./queue-audit.js";
@@ -149,6 +150,14 @@ export class Store {
         nonce TEXT,
         valid_before TEXT,
         signature TEXT
+      );
+      CREATE TABLE IF NOT EXISTS agent_requests (
+        request_id TEXT PRIMARY KEY,
+        request TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS agent_orders (
+        order_ref TEXT PRIMARY KEY,
+        proof TEXT NOT NULL
       );
       CREATE TABLE IF NOT EXISTS offer_jobs (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -469,13 +478,41 @@ export class Store {
       FROM standby_orders WHERE entry_id = ? AND signature IS NOT NULL`).get(entryId) as unknown as StandbyOrder | undefined;
   }
 
-  armStandby(entryId: number, order: StandbyOrder) {
-    return this.db.prepare(`UPDATE standby_orders SET nonce = ?, valid_before = ?, signature = ?
-      WHERE entry_id = ? AND order_ref = ?
-      AND (signature IS NULL OR signature = ?)
-      AND EXISTS (SELECT 1 FROM queue_entries WHERE id = entry_id AND (current = 1 OR onchain_id IS NOT NULL) AND withdrawn = 0)
-      AND NOT EXISTS (SELECT 1 FROM offer_jobs j WHERE j.entry_id = standby_orders.entry_id AND j.outcome IS NULL)`)
-      .run(order.nonce, order.validBefore, order.signature, entryId, order.orderRef, order.signature).changes === 1;
+  saveAgentRequest(id: Hash, request: AdmittedAgentRequest) {
+    this.db.prepare("INSERT OR IGNORE INTO agent_requests(request_id, request) VALUES (?, ?)")
+      .run(id, json(request));
+  }
+
+  agentRequest(id: Hash): AdmittedAgentRequest | undefined {
+    const row = this.db.prepare("SELECT request FROM agent_requests WHERE request_id = ?").get(id);
+    if (row) return JSON.parse(String(row.request));
+  }
+
+  agentOrder(orderRef: Hash): AgentOrderProof | undefined {
+    const row = this.db.prepare("SELECT proof FROM agent_orders WHERE order_ref = ?").get(orderRef);
+    if (row) return JSON.parse(String(row.proof));
+  }
+
+  armStandby(entryId: number, order: StandbyOrder, agentProof?: AgentOrderProof) {
+    const agentOrder = Number(Boolean(agentProof));
+    return this.transaction(() => {
+      const result = this.db.prepare(`INSERT INTO standby_orders(entry_id, order_ref, nonce, valid_before, signature)
+        SELECT ?, ?, ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM queue_entries WHERE id = ? AND (current = 1 OR onchain_id IS NOT NULL) AND withdrawn = 0)
+        AND NOT EXISTS (SELECT 1 FROM offer_jobs WHERE entry_id = ? AND outcome IS NULL)
+        AND (? OR EXISTS (SELECT 1 FROM standby_orders WHERE entry_id = ? AND order_ref = ?))
+        ON CONFLICT(entry_id) DO UPDATE SET order_ref = excluded.order_ref, nonce = excluded.nonce,
+          valid_before = excluded.valid_before, signature = excluded.signature
+        WHERE (standby_orders.order_ref = excluded.order_ref OR (? AND standby_orders.signature IS NULL))
+        AND (standby_orders.signature IS NULL OR standby_orders.signature = excluded.signature)`)
+        .run(entryId, order.orderRef, order.nonce, order.validBefore, order.signature,
+          entryId, entryId, agentOrder, entryId, order.orderRef, agentOrder);
+      if (result.changes !== 1) return false;
+      if (agentProof) {
+        this.db.prepare("INSERT OR IGNORE INTO agent_orders(order_ref, proof) VALUES (?, ?)").run(order.orderRef, json(agentProof));
+      }
+      return true;
+    });
   }
 
   stopStandby(entryId: number, orderRef: Hash) {

@@ -1,5 +1,13 @@
 # SeatRelist demo on QDay Aevum Testnet
 
+## Agent Checkout
+
+**Your AI agent buys. You authorize. Anyone can verify.** Agent #1, SeatRelist Concierge, is registered on Aevum Testnet. Its owner and operator are `0xf9e4E2561DDb689da07D897Fa1fed9b73f078E9c`. [Registry deployment](https://explorer-test.qday.info/tx/0xc70a7bddb03068b92b93c6f44e1a7d916cbd4049b2f9f8800587ecad2c9bce45) · [Registration receipt](https://explorer-test.qday.info/tx/0xf5cd65efbad3aa735f92ad6a2522e73973379d1c015a06f6829a2098f3cee4d3) · [Agent token](https://explorer-test.qday.info/token/0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37/instance/1) · [Deployment proof](../deployments/agent-registry.json)
+
+Run `forge build` and `pnpm test:browser` for the complete V5 purchase on Anvil. The agent signs an MCP request, the buyer reviews and authorizes one ticket, and a seller lists a seat. The worker fills the order while the buyer is offline and pays the seller 1 tUSD8. **My tickets** and the purchase receipt show **Verified agent**. Open **Verify** to see the order reference and signed request. Set `SEATRELIST_BROWSER_PROOF` to a file in an existing directory to save the listing and fill receipts. [Browser rehearsal](../service/test/browser.mjs) · [Third-party integration](API.md#agent-checkout)
+
+The Aevum purchase receipt is pending funding. When checked, Builders Night had all five Supporter seats available at 2 tUSD8 each. The cheapest full run needed 10 tUSD8 for those seats and 2 tUSD8 for the standby buyer. The test wallets held 5 tUSD8 in total.
+
 ## Self-serve ticket return replay
 
 Open **Find events → Start ticket return replay** in the public ticket desk. Join as buyer 1 and buyer 2, return the only General ticket as its seller, advance past the first offer’s expiry, accept the second offer, and verify the new holder at the gate. **Start over** resets the journey. The replay needs no wallet and uses a browser-controlled clock. It works even when the live event registry is unavailable. [Open the replay](https://www.seatrelist.xyz/app#replay)

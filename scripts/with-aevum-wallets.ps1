@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('addresses', 'demo', 'showcase', 'service', 'admin', 'product-test', 'public-standby', 'public-push', 'cloud-secrets', 'escrow-demo')]
+    [ValidateSet('addresses', 'demo', 'showcase', 'service', 'admin', 'product-test', 'public-standby', 'public-push', 'cloud-secrets', 'escrow-demo', 'agent-registry')]
     [string] $Action = 'addresses',
     [string] $ProofPath = 'data/demo-proof.json',
     [string] $EventName,
@@ -33,6 +33,7 @@ $seatRoles = [ordered]@{
     'gate' = 'SEATRELIST_GATE_KEY'
     'backup-gate' = 'SEATRELIST_BACKUP_GATE_KEY'
     'relayer' = 'SEATRELIST_RELAYER_KEY'
+    'agent' = 'SEATRELIST_AGENT_KEY'
 }
 
 function Invoke-SeatWalletCast([string] $command, [string] $password, [string] $passwordVariable) {
@@ -129,17 +130,19 @@ if ($Action -eq 'addresses') {
 
 $seatSavedEnvironment = @{}
 try {
+    $seatExistingRoles = $seatRoles.Keys | Where-Object { $_ -ne 'agent' }
     $seatUseRoles = switch ($Action) {
+        'agent-registry' { @('deployer', 'agent') }
         'cloud-secrets' { @('operator', 'relayer') }
         'public-standby' { @('deployer', 'seller', 'buyer') }
         'public-push' { @('buyer') }
         'service' { @('operator', 'relayer') }
         'admin' { @('deployer') }
-        'escrow-demo' { $seatRoles.Keys | Where-Object { $_ -ne 'backup-gate' } }
-        'product-test' { $seatRoles.Keys }
-        'showcase' { $seatRoles.Keys | Where-Object { $_ -ne 'relayer' } }
-        'demo' { $seatRoles.Keys | Where-Object { $_ -ne 'relayer' } }
-        default { $seatRoles.Keys }
+        'escrow-demo' { $seatExistingRoles | Where-Object { $_ -ne 'backup-gate' } }
+        'product-test' { $seatExistingRoles }
+        'showcase' { $seatExistingRoles | Where-Object { $_ -ne 'relayer' } }
+        'demo' { $seatExistingRoles | Where-Object { $_ -ne 'relayer' } }
+        default { $seatExistingRoles }
     }
     foreach ($seatRole in $seatUseRoles) {
         $seatVariable = $seatRoles[$seatRole]
@@ -149,6 +152,8 @@ try {
     if ($Action -eq 'cloud-secrets') {
         $seatConfig = @{ SEATRELIST_OPERATOR_KEY = $env:SEATRELIST_OPERATOR_KEY; SEATRELIST_RELAYER_KEY = $env:SEATRELIST_RELAYER_KEY }
         $seatConfig | ConvertTo-Json -Compress | pnpm exec wrangler secret bulk
+    } elseif ($Action -eq 'agent-registry') {
+        & node scripts/deploy-agent-registry.mjs
     } elseif ($Action -eq 'public-push') {
         & node service/test/public-push.mjs
     } elseif ($Action -eq 'public-standby') {

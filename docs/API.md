@@ -76,7 +76,32 @@ Connect a Streamable HTTP MCP client to `/mcp` on the same origin as the ticket 
 
 Anonymous MCP clients can search and call the prepare tool with the same budget and deadline, omitting `entryId`. For an on-chain waitlist, signed-in clients also receive `wallet_required` when a join needs the buyer’s signature. Open the scoped review link and select **Join waitlist for free** before signing the separate auto-buy permission. A signed-in client can reuse a confirmed waiting entry to prepare a scoped payment draft.
 
-Event names and descriptions are display data. The tools resolve the contract and category against the registered deployments running version 3 or later, verify the price on chain, and restrict Aevum payments to the official tUSD8 token. Arguments for arbitrary recipients, transaction calldata and signatures are outside these tools’ schemas. An expired request or a price one base unit above budget fails. The worker can settle only after a human signature and an eligible resale. [Standby terms and revocation](#standby-checkout)
+Event names and descriptions are display data. The tools resolve the contract and category against the registered deployments running version 3 or later, verify the price on chain, and restrict Aevum payments to the official tUSD8 token. The buyer signs through the desk for the event contract as the payment recipient. An expired request or a price one base unit above budget fails. The worker can settle only after a human signature and an eligible resale. [Standby terms and revocation](#standby-checkout)
+
+## Agent Checkout
+
+Any agent can mint an ERC-721 identity on Aevum Testnet, chain 44005. Discover the SeatRelist Agent Registry address with `GET /events/agent-registry` or the `agentRegistry` field returned by `search_testnet_events`. Call `register(string name, string endpoint, address operator)` from the account that should own the token. Use the ID in the `AgentRegistered` log. The owner can call `setOperator(uint256 agentId, address operator)` to rotate the signing wallet or set it to zero to pause new requests. A token transfer clears the operator. [Verified registry](https://explorer-test.qday.info/address/0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37?tab=contract) · [Registry ABI](../service/src/agent-checkout.ts)
+
+Call `prepare_standby_authorization` with `eventAddress`, `tierId`, `maxPrice`, `validBefore`, `agentId`, `agentSalt` and `agentSignature`. Use the EIP-712 domain `{ name: "SeatRelist Agent Checkout", version: "1", chainId, verifyingContract: agentRegistry }` and the primary type below, with the fields in this order.
+
+```text
+AgentStandbyRequest(
+  uint256 agentId,
+  address event,
+  uint256 tierId,
+  address buyer,
+  uint256 entryId,
+  uint256 maxAmount,
+  uint64 validBefore,
+  bytes32 salt
+)
+```
+
+Set `event` to `eventAddress` and `maxAmount` to `parseUnits(maxPrice, 6)`. Use Unix seconds for `validBefore` and generate 32 fresh random bytes for `agentSalt`. Sign with the registered operator wallet and send the hex signature as `agentSignature`. Use decimal strings for large IDs. An optional `buyer` address limits the link to that wallet. Omit it to sign for the SIWE session wallet when present, or the zero address for a shareable link without a session. Use zero for the signed `entryId` when omitting it from the tool call. To bind an existing entry, supply the buyer address or session and sign the `onchainEntryId` returned by `join_waitlist` for on-chain FIFO. Use `entryId` for a service-managed queue. [Request builder](../service/src/agent-checkout.ts)
+
+Share the returned `reviewUrl`. The desk resolves the `agentRequest` through `GET /events/{address}/agent-requests/{agentRequest}` and shows the registered name, one ticket, the maximum price and the deadline. The buyer connects their wallet, joins the waitlist if needed, and signs an EIP-3009 payment for the exact category price. For a custom wallet integration, include `agentRequest` in both the standby `POST` and `PUT` bodies along with the fields in [Standby checkout](#standby-checkout). The draft includes `agentProof`, which the wallet can use to recompute `orderRef` before checking the contract nonce. The ordinary standby flow remains available when the agent fields are omitted.
+
+When the worker settles, the receipt's resale row includes `agent` with the ID, name, operator, buyer, registry, order reference, hash preimage and signed agent request. **Verify** on the receipt and in **My tickets** shows those fields. `pnpm cli receipt <event> <hash>` reads the preimage from the local database or the hosted receipt and verifies it with the configured chain RPC. Set `SEATRELIST_RECEIPT_ORIGIN` to use another desk and `SEATRELIST_AGENT_REGISTRY` for a local registry. Organizer JSON includes the proof and CSV includes the ID, name, registry and operator. [Verification rules](ARCHITECTURE.md#agent-checkout)
 
 ## Waitlist receipts and allocation audit
 

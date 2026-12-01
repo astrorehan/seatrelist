@@ -7,7 +7,7 @@ import { Relay } from "./relay.js";
 import { Store } from "./store.js";
 import { Worker, workerOptions } from "./worker.js";
 import { assertWritableChain } from "./transactions.js";
-import { databasePath, setting } from "./config.js";
+import { configuredAgentRegistry, databasePath, setting } from "./config.js";
 
 const isVercel = process.env.VERCEL === "1";
 const deployments = await loadDeployments(setting("SEATRELIST_DEPLOYMENTS") ?? "deployments/aevum.json");
@@ -45,7 +45,8 @@ if (operator && relayAccount && sameAddress(operator.address, relayAccount.addre
 const relay = relayAccount ? new Relay(client, store, relayAccount, options.gasPriceCap, options.confirmations) : undefined;
 const pushMode = setting("SEATRELIST_PUSH") ?? (isVercel ? "off" : "on");
 const push = pushMode === "off" ? undefined : new Push(store, origin);
-const server = api(client, store, deployments, origin, { worker, relay, push, confirmations: options.confirmations });
+const agentRegistry = await configuredAgentRegistry(client.chain.id);
+const server = api(client, store, deployments, origin, { worker, relay, push, confirmations: options.confirmations, agentRegistry });
 
 let busy = false;
 async function tick() {

@@ -3,7 +3,7 @@ import { httpServerHandler } from "cloudflare:node";
 import { privateKeyToAccount } from "viem/accounts";
 import manifest from "../../deployments/aevum.json";
 import { api } from "../../service/src/api.ts";
-import { assertChain, contract, parseDeployment, publicClient, verifyDeployment } from "../../service/src/chain.ts";
+import { address, assertChain, contract, parseDeployment, publicClient, verifyDeployment } from "../../service/src/chain.ts";
 import { Projection } from "../../service/src/projection.ts";
 import { Push } from "../../service/src/push.ts";
 import { Relay } from "../../service/src/relay.ts";
@@ -50,6 +50,7 @@ export class TicketDesk extends DurableObject {
     this.push = new Push(this.store, origin);
     this.handler = httpServerHandler(api(this.client, this.store, this.events, origin, {
       worker: this.worker, relay: this.relay, push: this.push, confirmations: options.confirmations, legacyOrigin,
+      agentRegistry: env.SEATRELIST_AGENT_REGISTRY && address(env.SEATRELIST_AGENT_REGISTRY),
       wakeEvent: async (event) => { this.warmEvent(event); await this.schedule(); },
     }));
     this.sql = ctx.storage.sql;

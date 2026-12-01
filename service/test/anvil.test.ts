@@ -2,22 +2,26 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm, rmdir, writeFile } from "node:fs/promises";
-import { createServer } from "node:net";
+import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import { concatHex, createTestClient, decodeFunctionData, encodeFunctionData, hashMessage, http, parseTransaction, type Abi, type Hex } from "viem";
+import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { concatHex, createTestClient, decodeFunctionData, encodeFunctionData, hashMessage, http, parseTransaction, type Abi, type Hex, type LocalAccount } from "viem";
 import { generatePrivateKey, mnemonicToAccount } from "viem/accounts";
-import { address, contract, legacyReservationAbi, publicClient, type Deployment } from "../src/chain.js";
+import { agentOrderReference, agentRegistryAbi, agentRequestTypedData, type AgentRequest } from "../src/agent-checkout.js";
+import type { AgentProofSource } from "../src/agent-verification.js";
+import { address, contract, legacyReservationAbi, publicClient, type ChainClient, type Deployment } from "../src/chain.js";
 import { seatRelistAbi } from "../src/generated/seatRelist.js";
 import { Projection } from "../src/projection.js";
 import { verifiedEvent } from "../src/organizer.js";
 import { auditRecordHash, emptyAuditHead, enrollmentReceipt, queueAuditSigner } from "../src/queue-audit.js";
 import { verifyQueueAudit } from "../src/queue-verify.js";
 import { Relay, tokenAuthorization } from "../src/relay.js";
-import { buildReport, reportCsv } from "../src/report.js";
+import { buildReport, inspectReceipt, reportCsv } from "../src/report.js";
 import { api } from "../src/api.js";
 import { syncEvent } from "../src/indexer.js";
 import { walletTickets } from "../src/tickets.js";
@@ -32,6 +36,84 @@ for (const onchain of [true, false]) {
   const queue = onchain ? "on-chain FIFO" : "service-managed FIFO";
   test(`Anvil recovers reservations, resells once and reconciles payments with ${queue}`, { timeout: 55_000 },
     (t) => runAnvil(t, onchain));
+}
+
+async function armAgentStandby(
+  client: ChainClient, store: Store, worker: Worker, event: Deployment,
+  owner: LocalAccount, agent: LocalAccount, buyer: LocalAccount, validBefore: bigint,
+) {
+  const artifact = JSON.parse(await readFile("out/AgentRegistry.sol/AgentRegistry.json", "utf8"));
+  const registry = address((await write(client, owner, { data: artifact.bytecode.object })).contractAddress);
+  await write(client, owner, { to: registry, data: encodeFunctionData({
+    abi: agentRegistryAbi, functionName: "register", args: ["SeatRelist Concierge", "https://example.org/mcp", agent.address],
+  }) });
+  const origin = new URL("http://127.0.0.1");
+  const server = api(client, store, [event], origin, { worker, agentRegistry: registry });
+  await once(server.listen(0, "127.0.0.1"), "listening");
+  origin.port = String((server.address() as AddressInfo).port);
+  const mcp = new McpClient({ name: "agent-checkout-test", version: "1" });
+  try {
+    async function request(path: string, body: object, method = "POST", token?: string) {
+      const response = await fetch(new URL(path, origin), {
+        method, headers: { "Content-Type": "application/json", ...(token && { Authorization: "Bearer " + token }) },
+        body: JSON.stringify(body),
+      });
+      const result = await response.json();
+      assert.ok(response.ok, JSON.stringify(result));
+      return result;
+    }
+    const challenge = await request("/auth/nonce", { address: buyer.address });
+    const login = await request("/auth/verify", {
+      nonce: challenge.nonce, signature: await buyer.signMessage({ message: challenge.message }),
+    });
+    await mcp.connect(new StreamableHTTPClientTransport(new URL("/mcp", origin), {
+      requestInit: { headers: { Authorization: "Bearer " + login.token } },
+    }));
+    const entry = new Projection(store, event).entry("1", buyer.address)!;
+    const terms: AgentRequest = {
+      chainId: event.chainId, registry, agentId: "1", event: event.address, tierId: "1", buyer: buyer.address,
+      entryId: entry.onchainId!, maxAmount: "2000000", validBefore: Number(validBefore), salt: hashMessage("agent test request"),
+    };
+    const typed = agentRequestTypedData(terms);
+    const args = {
+      eventAddress: event.address, tierId: 1, entryId: terms.entryId, agentId: terms.agentId,
+      maxPrice: "2", validBefore: terms.validBefore, agentSalt: terms.salt,
+    };
+    const prepare = (args: Record<string, unknown>) => mcp.callTool({ name: "prepare_standby_authorization", arguments: args });
+    const agentSignature = await agent.signTypedData(typed);
+    for (const attempt of [
+      { ...args, agentSignature: await owner.signTypedData(typed) },
+      { ...args, agentSignature, maxPrice: "3" },
+      { ...args, agentSignature, agentId: "2" },
+    ]) {
+      const spoofed = await prepare(attempt);
+      assert.equal(spoofed.isError, true);
+      assert.match(JSON.stringify(spoofed.content), /registered operator/);
+    }
+    const result = await prepare({ ...args, agentSignature });
+    assert.equal(result.isError, undefined, JSON.stringify(result));
+    const draft = result.structuredContent as { state: string; agentRequest: Hex; orderRef: Hex } | undefined;
+    assert.ok(draft);
+    assert.equal(draft.state, "awaiting_signature");
+    assert.equal(store.standbyOrder(entry.id), undefined);
+    const path = `/events/${event.address}/tiers/1/queue/me/standby`;
+    const review = { entryId: entry.id, validBefore: terms.validBefore, agentRequest: draft.agentRequest };
+    const authorization = await request(path, review, "POST", login.token);
+    assert.equal(authorization.orderRef, draft.orderRef);
+    assert.equal(authorization.orderRef, agentOrderReference(authorization.agentProof));
+    const signature = await buyer.signTypedData({
+      ...authorization,
+      message: { ...authorization.message, value: BigInt(authorization.message.value),
+        validAfter: BigInt(authorization.message.validAfter), validBefore },
+    });
+    const armed = await request(path, { ...review, orderRef: draft.orderRef, signature }, "PUT", login.token);
+    assert.equal(armed.standby.active, true);
+    assert.equal(armed.standby.signature, undefined);
+    return { registry, operator: agent.address, orderRef: authorization.orderRef as Hex };
+  } finally {
+    await mcp.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 }
 
 async function runAnvil(t: TestContext, onchain: boolean) {
@@ -391,18 +473,23 @@ async function runAnvil(t: TestContext, onchain: boolean) {
     await recoveringWorker.tick();
     if (!onchain) store.enqueue(recovery.address, "1", buyer.address, recovery.deployBlock);
     const entry = new Projection(store, recovery).entry("1", buyer.address)!;
-    const orderRef = store.standbyReference(entry.id);
-    const validBefore = await client.readContract({ ...contract(recovery), functionName: "resaleClose" });
-    const [orderNonce, amount] = await client.readContract({
-      ...contract(recovery), functionName: "standbyAuthorization", args: [1n, buyer.address, orderRef],
-    });
-    const authorization = await tokenAuthorization(client, recovery, buyer.address, amount, orderNonce, 0n, validBefore);
-    const signature = await buyer.signTypedData({ ...authorization, domain: { ...authorization.domain, chainId: 31337n } });
-    assert.ok(store.armStandby(entry.id, { orderRef, nonce: orderNonce, validBefore: String(validBefore), signature }));
     await approveUSD8(client, seller, recovery, 2_000_000n);
     await write(client, seller, { to: recovery.address, data: encodeFunctionData({
       abi: seatRelistAbi, functionName: "buyPrimary", args: [1n, hashMessage("recovery-purchase")],
     }) });
+    const validBefore = await client.readContract({ ...contract(recovery), functionName: "resaleClose" });
+    const identified = onchain
+      ? await armAgentStandby(client, store, recoveringWorker, recovery, admin, sponsor, buyer, validBefore)
+      : undefined;
+    const orderRef = identified?.orderRef ?? store.standbyReference(entry.id);
+    const [orderNonce, amount] = await client.readContract({
+      ...contract(recovery), functionName: "standbyAuthorization", args: [1n, buyer.address, orderRef],
+    });
+    if (!identified) {
+      const authorization = await tokenAuthorization(client, recovery, buyer.address, amount, orderNonce, 0n, validBefore);
+      const signature = await buyer.signTypedData({ ...authorization, domain: { ...authorization.domain, chainId: 31337n } });
+      assert.ok(store.armStandby(entry.id, { orderRef, nonce: orderNonce, validBefore: String(validBefore), signature }));
+    }
     await write(client, seller, { to: recovery.address, data: encodeFunctionData({
       abi: seatRelistAbi, functionName: "listForResale", args: [1n],
     }) });
@@ -441,12 +528,33 @@ async function runAnvil(t: TestContext, onchain: boolean) {
     await waitUntil(async () => (await restarted.tick()) === "success" ? true : undefined, "standby receipt", 8_000);
     const purchase = new Projection(store, recovery).status("1", buyer.address).purchase;
     assert.deepEqual(purchase, { ticketId: "1", hash: pendingStandby.hash, standby: true });
-    const standbyReport = await buildReport(client, store, recovery);
+    const proofs: AgentProofSource | undefined = identified && { registry: identified.registry, find: (ref) => store!.agentOrder(ref) };
+    const standbyReport = await buildReport(client, store, recovery, proofs);
     assert.equal(standbyReport.standbyPurchases, 1);
     assert.equal(standbyReport.resaleUSD8, "2");
     assert.equal(standbyReport.payments[1].standbyOrder, orderRef);
     assert.equal(standbyReport.payments[1].to, seller.address);
     assert.equal(standbyReport.payments[1].sponsored, true);
+
+    if (identified && proofs) await t.test("agent receipt survives operator rotation and rejects altered proof", async () => {
+      assert.equal(standbyReport.agentPurchases, 1);
+      const agent = standbyReport.payments[1].agent!;
+      assert.equal(agent.name, "SeatRelist Concierge");
+      assert.equal(agent.operator, identified.operator);
+      assert.equal(agent.buyer, buyer.address);
+      assert.equal(agent.preimage.entryId, entry.onchainId);
+      assert.match(reportCsv(standbyReport), /,1,SeatRelist Concierge,0x[\da-f]+,0x[\da-f]+/i);
+      await write(client, admin, { to: identified.registry, data: encodeFunctionData({
+        abi: agentRegistryAbi, functionName: "setOperator", args: [1n, admin.address],
+      }) });
+      const historical = await inspectReceipt(client, recovery, pendingStandby.hash, proofs);
+      assert.equal(historical.payments[0].agent?.operator, identified.operator);
+      const forged = await inspectReceipt(client, recovery, pendingStandby.hash, {
+        ...proofs, find: () => ({ ...agent.proof, request: { ...agent.proof.request, maxAmount: "3000000" } }),
+      });
+      assert.equal(forged.payments[0].standbyOrder, orderRef);
+      assert.equal(forged.payments[0].agent, undefined);
+    });
 
     if (!onchain) await t.test("the CLI verifies a re-mined standby fill and rejects a confirmed allocation outside the journal", async () => {
       assert.ok(store);
