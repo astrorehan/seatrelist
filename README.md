@@ -17,7 +17,7 @@ The testnet demo targets Web3 event organizers who already accept wallet payment
 **Six-step path**
 
 1. **One settled receipt.** Open the [standby receipt](https://www.seatrelist.xyz/app?demo=standby#receipts). One Aevum transaction paid the seller **2 tUSD8** and moved ticket #1 to a buyer who was offline and held no tQDAY. [Explorer](https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63)
-2. **Gas-free checkout.** Open [Builders Night](https://www.seatrelist.xyz/app?event=0x9711BDB19892F0e5635a1Df40d2Dc71AB1EF7168&tier=1#tickets), a version 5 event on sale until 12 December 2026. With 1 tUSD8 and no tQDAY, **Buy ticket · no gas needed** asks for one signature. The ticket then appears in your wallet as a locked token, and the payment waits in escrow until check-in. [Recorded version 5 run](docs/DEMO.md#version-5-escrow-on-aevum)
+2. **Gas-free checkout.** Open [Builders Night](https://www.seatrelist.xyz/app?event=0xD7E99268dBE27b116a851b6149814D4121E0007b&tier=1#tickets), a version 5 event on sale until 12 December 2026. With 1 tUSD8 and no tQDAY, **Buy ticket · no gas needed** asks for one signature. The ticket then appears in your wallet as a locked token, and the payment waits in escrow until check-in. The event contract enforces FIFO on resale. [Recorded version 5 run](docs/DEMO.md#version-5-escrow-on-aevum)
 3. **The marketplace.** Open [Find events](https://www.seatrelist.xyz/app#discover). Cards show the price, availability and category read from each contract. Open an event for stock per category, the waitlist and checkout.
 4. **The contracts.** Each event is its own source-verified contract. Read prices, holders and payments on the explorer from the [table below](#deployed-contracts).
 5. **The trust claims.** Read the [roles and permissions](#roles-and-permissions) and the [trust model](#trust-model). Each claim names the contract rule or check that enforces it.
@@ -29,9 +29,9 @@ QDay Aevum Testnet, chain **44005**. All events pay in the official six-decimal 
 
 | Event | Version | Contract | What it shows |
 | --- | ---: | --- | --- |
-| Builders Night | 5 | [0x9711…7168](https://explorer-test.qday.info/address/0x9711BDB19892F0e5635a1Df40d2Dc71AB1EF7168?tab=contract) | Open for gas-free checkout until 12 December 2026, with escrow and a 1% service fee. |
-| Escrow Release Rehearsal | 5 | [0x1EE6…Cbc8](https://explorer-test.qday.info/address/0x1EE661829bD928cB44b6a26B05ccce2AdC74Cbc8?tab=contract) | Gas-free purchase, import deposit, a refused early release, check-in, and release of 3 tUSD8: 2.98 to the treasury and 0.02 in fees. |
-| Escrow Refund Rehearsal | 5 | [0x58e3…253e](https://explorer-test.qday.info/address/0x58e3022719c3916731e03dC116ed5E0cdC67253e?tab=contract) | Cancellation with no treasury funding, then a refund paid from escrow. |
+| Builders Night | 5 | [0xD7E9…007b](https://explorer-test.qday.info/address/0xD7E99268dBE27b116a851b6149814D4121E0007b?tab=contract) | Open for gas-free checkout until 12 December 2026. On-chain FIFO, escrow and a 0% service fee. |
+| Escrow Release Rehearsal | 5 | [0xEA13…AA68](https://explorer-test.qday.info/address/0xEA138dB6Bb65663Eba279797512e36F99a17AA68?tab=contract) | Gas-free purchase, import deposit, a refused early release, check-in, and release of 1.50 tUSD8. The treasury received 1.49 and the fee recipient received 0.01. [Release receipt](https://explorer-test.qday.info/tx/0xdb5c7e50fbcda0ea4ad8c8bb00d971732cf3f0595180df2f5425a1856ddad05d) |
+| Escrow Refund Rehearsal | 5 | [0x9e1d…42f1](https://explorer-test.qday.info/address/0x9e1d6E75F3D5973bE159760d14Ce61987A3c42f1?tab=contract) | Cancellation with no treasury funding, followed by a 0.50 tUSD8 refund from escrow. [Refund receipt](https://explorer-test.qday.info/tx/0x130aa87f0fd24af8dc05d434cd7fa1a0bb79a7ba188db33cc3cf22598ef7cc46) |
 | Lantern Sessions | 3 | [`0xA5BD…c4D9`](https://explorer-test.qday.info/address/0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9?tab=contract) | Standby checkout: the queue operator filled a buyer's one-ticket authorization while the buyer was offline. |
 | Kopi & Code Meetup | 4 | [`0xd9A4…4BFb`](https://explorer-test.qday.info/address/0xd9A47eA8A263Afeb3f4fFbD47Cd21049C7164BFb?tab=contract) | A Supporter ticket sold by another issuer, reissued on chain by import. |
 | Night Garden Sessions | 2 | [`0x8078…5873`](https://explorer-test.qday.info/address/0x807827A9e6F9fFd52184862397c18B1190d35873?tab=contract) | Open primary sale and waitlist resale. |
@@ -40,7 +40,7 @@ QDay Aevum Testnet, chain **44005**. All events pay in the official six-decimal 
 | SeatRelist Aevum Demo | 1 | [`0x8f21…ca04`](https://explorer-test.qday.info/address/0x8f21B4E677Ed0d48d086750117e21930964bca04?tab=contract) | First run: two reservations, an expired offer, resale and one check-in. |
 | Harbor Cup | 1 | [`0x8580…9042`](https://explorer-test.qday.info/address/0x8580b0f4E89319aC0B3C1AE2f4eDF57E6ee99042?tab=contract) | Gate revocation and re-enablement with a new epoch. |
 
-Version 5 is the current contract. It adds on-chain FIFO allocation, escrow, locked ERC-721 tickets, gas-free primary checkout, ERC-1271 gate permits and a capped service fee. Organizer deploys version 5 for new events. It passes the Foundry suite and the fork suite against the official tUSD8, and the three version 5 events above record each feature on Aevum. [Version 5 receipts](docs/DEMO.md#version-5-escrow-on-aevum) · [Contract rules](docs/ARCHITECTURE.md#ticket-lifecycle)
+Version 5 is the current contract. It adds on-chain FIFO allocation, escrow, locked ERC-721 tickets, gas-free primary checkout, ERC-1271 gate permits and a capped service fee. Organizer deploys version 5 for new events. The Foundry suite covers FIFO and payments, including a fork suite against official tUSD8. The three live events above record gas-free checkout, escrow release and refunds. [Version 5 receipts](docs/DEMO.md#version-5-escrow-on-aevum) · [Contract rules](docs/ARCHITECTURE.md#ticket-lifecycle)
 
 ### Roles and permissions
 

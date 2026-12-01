@@ -1,11 +1,12 @@
 {
   "chainId": 44005,
   "token": "0x456569838f1d43009A91ebA4263147Afd7233483",
-  "creationBytecodeHash": "0x408658077869e21067c6447201c8c2d3d025717ba2db6221e34b8dac451c974a",
+  "creationBytecodeHash": "0xca0d4f9b08966f3cb28324f16a374dbf7e63723d6e3fcc3f5886440ab5e5911a",
   "serviceFee": {
     "bps": 100,
     "recipient": "0xa048b521A0B0fB9CFf56863A56362e903E106eef"
   },
+  "rehearsalTicketPrice": "0.5",
   "roles": {
     "organizer": "0xa048b521A0B0fB9CFf56863A56362e903E106eef",
     "treasury": "0xdAfC6D96Ff61653a7b5C72C11D11Bf57db51bC72",
@@ -16,76 +17,76 @@
     "walletBuyer": "0x96d4E34d5FAC243Ecd22e82dB2148a0AE4F82812"
   },
   "events": {
-    "escrow": "0x1EE661829bD928cB44b6a26B05ccce2AdC74Cbc8",
-    "refund": "0x58e3022719c3916731e03dC116ed5E0cdC67253e",
-    "showcase": "0x9711BDB19892F0e5635a1Df40d2Dc71AB1EF7168"
+    "escrow": "0xEA138dB6Bb65663Eba279797512e36F99a17AA68",
+    "refund": "0x9e1d6E75F3D5973bE159760d14Ce61987A3c42f1",
+    "showcase": "0xD7E99268dBE27b116a851b6149814D4121E0007b"
   },
   "steps": [
     {
       "step": "Deploy SeatRelist Escrow Release",
-      "hash": "0x85876cbcdbc967798421e8c76a1a1598dc18d6922a582a07c54e925b8bed3ef3",
-      "explorer": "https://explorer-test.qday.info/tx/0x85876cbcdbc967798421e8c76a1a1598dc18d6922a582a07c54e925b8bed3ef3",
-      "detail": "Version 5 event at 0x1EE661829bD928cB44b6a26B05ccce2AdC74Cbc8"
+      "hash": "0x84ba60e473c3fe55d2f3b34d53322fdc0aa26a2c09f7c84a172fa0ba31c8c7b9",
+      "explorer": "https://explorer-test.qday.info/tx/0x84ba60e473c3fe55d2f3b34d53322fdc0aa26a2c09f7c84a172fa0ba31c8c7b9",
+      "detail": "Version 5 event at 0xEA138dB6Bb65663Eba279797512e36F99a17AA68"
     },
     {
       "step": "Gas-free primary purchase",
-      "hash": "0xf13760aac9646852faf8470783fc621c9a49d621d62bc3143bd94c00b649b7fb",
-      "explorer": "https://explorer-test.qday.info/tx/0xf13760aac9646852faf8470783fc621c9a49d621d62bc3143bd94c00b649b7fb",
-      "detail": "The buyer signed one 1 tUSD8 authorization. The relayer paid the network fee, and the payment went to the event contract."
+      "hash": "0xcdb8beab9c923d61803b062107d79735c7bf69b585eb336caded64b5133eb514",
+      "explorer": "https://explorer-test.qday.info/tx/0xcdb8beab9c923d61803b062107d79735c7bf69b585eb336caded64b5133eb514",
+      "detail": "The buyer signed one 0.5 tUSD8 authorization. The relayer paid the network fee, and the payment went to the event contract."
     },
     {
       "step": "Wallet-paid primary purchase",
-      "hash": "0x5bf05ed9787bbc75c2d392fd34f1208ac53cdf7fb1dee919a8d4421501348225",
-      "explorer": "https://explorer-test.qday.info/tx/0x5bf05ed9787bbc75c2d392fd34f1208ac53cdf7fb1dee919a8d4421501348225",
-      "detail": "The seller approved and paid 1 tUSD8 to the event contract and paid their own gas."
+      "hash": "0x1056aa1381398ff9a5b4aeddac3bd29f88d1d300a8a610968847fa9c3bbb2724",
+      "explorer": "https://explorer-test.qday.info/tx/0x1056aa1381398ff9a5b4aeddac3bd29f88d1d300a8a610968847fa9c3bbb2724",
+      "detail": "The seller approved and paid 0.5 tUSD8 to the event contract and paid their own gas."
     },
     {
       "step": "Import with deposit",
-      "hash": "0xdb9e72bce9c3b195f186bf83c88d36ab02d5165280ad3d73940dcd71deabe411",
-      "explorer": "https://explorer-test.qday.info/tx/0xdb9e72bce9c3b195f186bf83c88d36ab02d5165280ad3d73940dcd71deabe411",
-      "detail": "The organizer issued a replacement ticket and deposited its 1 tUSD8 face value into escrow."
+      "hash": "0xa1211e0ca2b96e65ad8eec946dc8d41f9cfdbb9ed087fc3f7cf0fa469a14efdb",
+      "explorer": "https://explorer-test.qday.info/tx/0xa1211e0ca2b96e65ad8eec946dc8d41f9cfdbb9ed087fc3f7cf0fa469a14efdb",
+      "detail": "The organizer issued a replacement ticket and deposited its 0.5 tUSD8 face value into escrow."
     },
     {
       "step": "Deploy SeatRelist Escrow Refund",
-      "hash": "0xcb0e0c007f71d3b020f687fb60aa687e5694bd308edc1d1bece91c2e873a504e",
-      "explorer": "https://explorer-test.qday.info/tx/0xcb0e0c007f71d3b020f687fb60aa687e5694bd308edc1d1bece91c2e873a504e",
-      "detail": "Version 5 event at 0x58e3022719c3916731e03dC116ed5E0cdC67253e"
+      "hash": "0x9a752e2f9a96e886777790c540b267f90f4d8e126a06612408c833bd9ad5c526",
+      "explorer": "https://explorer-test.qday.info/tx/0x9a752e2f9a96e886777790c540b267f90f4d8e126a06612408c833bd9ad5c526",
+      "detail": "Version 5 event at 0x9e1d6E75F3D5973bE159760d14Ce61987A3c42f1"
     },
     {
       "step": "Purchase before cancellation",
-      "hash": "0xdfca15c00e6d53e883e62d05a1877ea91fc60b2a3d16031de2ec9794d1e452d0",
-      "explorer": "https://explorer-test.qday.info/tx/0xdfca15c00e6d53e883e62d05a1877ea91fc60b2a3d16031de2ec9794d1e452d0",
-      "detail": "1 tUSD8 held in escrow."
+      "hash": "0x9570dff74fa034243864f458daab22912274dde29e26c420762d89343173170c",
+      "explorer": "https://explorer-test.qday.info/tx/0x9570dff74fa034243864f458daab22912274dde29e26c420762d89343173170c",
+      "detail": "0.5 tUSD8 held in escrow."
     },
     {
       "step": "Cancel event",
-      "hash": "0x160f51f41a2381cbed83ca21e6f05bd6bb00218b12a42b7b3c4b9a3b4ec1157b",
-      "explorer": "https://explorer-test.qday.info/tx/0x160f51f41a2381cbed83ca21e6f05bd6bb00218b12a42b7b3c4b9a3b4ec1157b",
+      "hash": "0xca5284fd3f85b01c8d5bcf92f6e7e2a37cf5d332808efe2b3b7c0c041697957f",
+      "explorer": "https://explorer-test.qday.info/tx/0xca5284fd3f85b01c8d5bcf92f6e7e2a37cf5d332808efe2b3b7c0c041697957f",
       "detail": "The organizer cancelled. The treasury allowance was 0 tUSD8 and no funds moved."
     },
     {
       "step": "Refund from escrow",
-      "hash": "0x736147e713bbdeb4aba487e1069bbe425c5a41b9ae8f4c93e8afd3c2d752637b",
-      "explorer": "https://explorer-test.qday.info/tx/0x736147e713bbdeb4aba487e1069bbe425c5a41b9ae8f4c93e8afd3c2d752637b",
-      "detail": "The holder claimed 1 tUSD8 from the event contract."
+      "hash": "0x130aa87f0fd24af8dc05d434cd7fa1a0bb79a7ba188db33cc3cf22598ef7cc46",
+      "explorer": "https://explorer-test.qday.info/tx/0x130aa87f0fd24af8dc05d434cd7fa1a0bb79a7ba188db33cc3cf22598ef7cc46",
+      "detail": "The holder claimed 0.5 tUSD8 from the event contract."
     },
     {
       "step": "Deploy SeatRelist Escrow Showcase",
-      "hash": "0x2354e04dc41d6e5ebb69c2d8d848355563611ac0e420d4e7ba3955ab5b9a545d",
-      "explorer": "https://explorer-test.qday.info/tx/0x2354e04dc41d6e5ebb69c2d8d848355563611ac0e420d4e7ba3955ab5b9a545d",
-      "detail": "Version 5 event at 0x9711BDB19892F0e5635a1Df40d2Dc71AB1EF7168"
+      "hash": "0x16c99f387b4e341d67c6d3c6a73fa37f7a9f4155ac02b9ed06286663b730a2f8",
+      "explorer": "https://explorer-test.qday.info/tx/0x16c99f387b4e341d67c6d3c6a73fa37f7a9f4155ac02b9ed06286663b730a2f8",
+      "detail": "Version 5 event at 0xD7E99268dBE27b116a851b6149814D4121E0007b"
     },
     {
       "step": "Check-in",
-      "hash": "0xbcf433cad4a1e2bd090fbce886d965b3f7857ec17eb6430c060c59f4db70a92b",
-      "explorer": "https://explorer-test.qday.info/tx/0xbcf433cad4a1e2bd090fbce886d965b3f7857ec17eb6430c060c59f4db70a92b",
+      "hash": "0xf434ba0ccba51a874e4365d04688f348caf7c9b1546dfd64605b3cd504c3d190",
+      "explorer": "https://explorer-test.qday.info/tx/0xf434ba0ccba51a874e4365d04688f348caf7c9b1546dfd64605b3cd504c3d190",
       "detail": "The gate submitted the gas-free buyer's signed permit."
     },
     {
       "step": "Escrow release",
-      "hash": "0xac774e8a480b32e384e41944c53063627cd4fef6810f9dcfdaf6c2dea05267cc",
-      "explorer": "https://explorer-test.qday.info/tx/0xac774e8a480b32e384e41944c53063627cd4fef6810f9dcfdaf6c2dea05267cc",
-      "detail": "A wallet with no role released 3 tUSD8: 2.98 to the treasury and a 0.02 service fee (1% of 2 tUSD8 in ticket sales)."
+      "hash": "0xdb5c7e50fbcda0ea4ad8c8bb00d971732cf3f0595180df2f5425a1856ddad05d",
+      "explorer": "https://explorer-test.qday.info/tx/0xdb5c7e50fbcda0ea4ad8c8bb00d971732cf3f0595180df2f5425a1856ddad05d",
+      "detail": "A wallet with no role released 1.5 tUSD8. The treasury received 1.49 tUSD8 and the service fee was 0.01 tUSD8."
     }
   ],
   "checks": {
@@ -120,15 +121,16 @@
       },
       "transferFrom": "TicketLocked"
     },
-    "escrowBeforeCheckIn": "3",
+    "escrowBeforeCheckIn": "1.5",
     "earlyRelease": "ReleaseTooEarly",
     "cancellationTreasuryAllowance": "0",
+    "refund": "0.5",
     "release": {
-      "treasury": "2.98",
-      "serviceFee": "0.02",
-      "primary": "2",
-      "importBacking": "1"
+      "treasury": "1.49",
+      "serviceFee": "0.01",
+      "primary": "1",
+      "importBacking": "0.5"
     }
   },
-  "sourceRef": "b680ff57c019faedf4227b1531c8abab70391945"
+  "sourceRef": "233fb0cc76219d9124c84baeb186ff628282c4ab"
 }
