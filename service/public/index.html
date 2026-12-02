@@ -60,12 +60,12 @@
             <a class="button button-large button-primary" href="/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&amp;tier=1#tickets" aria-describedby="hero-wallet-note">Try the live waitlist <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
             <a class="button button-large button-outline" href="/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&amp;receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts">Verify an agent purchase</a>
           </div>
-          <p class="hero-wallet-note" id="hero-wallet-note">Live standby costs 0.01 test tUSD8 per ticket. You can inspect the settled receipt without a wallet.</p>
+          <p class="hero-wallet-note"><span id="hero-wallet-note">Live standby at Aevum Open House (V6) costs 0.01 test tUSD8 per ticket.</span> The Lantern Sessions recording shows a 2 tUSD8 purchase.</p>
         </div>
 
         <div class="hero-stage" data-phone-stage="3">
           <div class="hero-stage-ring" aria-hidden="true"></div>
-          <a class="hero-phone" href="/app?demo=standby#receipts" aria-label="Inspect the standby purchase">
+          <a class="hero-phone" href="/app?demo=standby#receipts" aria-label="Inspect the standby purchase" aria-describedby="standby-recording standby-recorded-ticket">
             <div class="phone-hardware-notch" aria-hidden="true"></div>
             <div class="phone-screen">
               <div class="ps-bar">
@@ -75,7 +75,7 @@
                   <strong class="ps-stage-title" data-stage-label="2">Offline settlement</strong>
                   <strong class="ps-stage-title" data-stage-label="3">Standby receipt</strong>
                 </span>
-                <span class="ps-status"><span class="status-dot green" aria-hidden="true"></span> Testnet</span>
+                <span class="ps-status" id="standby-recording">Recorded · V3</span>
               </div>
 
               <div class="ps-story-progress" aria-hidden="true">
@@ -85,7 +85,7 @@
                 <span class="ps-progress-seg" data-seg="3"><span></span></span>
               </div>
 
-              <div class="ps-cover">
+              <div class="ps-cover" id="standby-recorded-ticket">
                 <div class="ps-cover-head">
                   <strong>Lantern Sessions</strong>
                   <span class="ps-cover-pill" aria-hidden="true">
@@ -95,7 +95,7 @@
                     <span data-stage-badge="3">Owned</span>
                   </span>
                 </div>
-                <span>Ticket #1 · General</span>
+                <span>Ticket #1 · General · 2 tUSD8</span>
               </div>
 
               <div class="ps-viewport">
@@ -635,7 +635,7 @@
           <span class="demo-banner-badge"><svg class="icon"><use href="/assets/icons.svg#shield"></use></svg></span>
         </div>
         <h2 id="standby-demo-heading">See a sold-out ticket change hands.</h2>
-        <p>Follow a 2 tUSD8 standby purchase on Aevum Testnet, from the buyer’s permission to the seller’s payout and the ticket transfer.</p>
+        <p>Follow the recorded 2 tUSD8 standby purchase at Lantern Sessions (V3), from the buyer’s permission to the seller’s payout and the ticket transfer.</p>
         <a class="button button-large button-primary" href="/app?demo=standby#receipts">View standby receipt <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
       </div>
     </section>
@@ -697,7 +697,7 @@
           Built for <a href="https://qday.io/builder-challenge">Aevum Builder Challenge #1</a> on QDay Aevum Testnet (Chain 44005).
           Face-value resale and gas-sponsored standby checkout enforced on-chain ·
           <a href="/docs">Documentation</a> ·
-          <a href="/app?demo=standby#receipts">Live receipt</a>
+          <a href="/app?demo=standby#receipts">Recorded standby receipt</a>
         </p>
       </div>
     </div>

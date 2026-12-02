@@ -22,11 +22,11 @@ Run `forge build` and `pnpm test:browser` for the complete V5 purchase on Anvil.
 
 Open **Find events → Start ticket return replay** in the public ticket desk. Join as buyer 1 and buyer 2, return the only General ticket as its seller, advance past the first offer’s expiry, accept the second offer, and verify the new holder at the gate. **Start over** resets the journey. The replay needs no wallet and uses a browser-controlled clock. It works even when the live event registry is unavailable. [Open the replay](https://www.seatrelist.xyz/app#replay)
 
-The joins and time controls are replayed in your browser. The evidence links point to the original Aevum purchase, listing, two reservations, seller payout, and check-in. That event used a service-managed waitlist. Its receipts show the order of reservations. Version 5 adds on-chain evidence for queue membership and allocation on new events. **Browse live testnet events** returns to the separate event directory, including Lantern Sessions. [Saved evidence](../deployments/proof.json) · [Version 5 verification](ARCHITECTURE.md#queue-allocation-and-recovery)
+The joins and time controls are replayed in your browser. The evidence links point to the original Aevum purchase, listing, two reservations, seller payout, and check-in. That event used a service-managed waitlist. Its receipts show the order of reservations. Version 5 adds on-chain evidence for queue membership and allocation on new events. **Browse live testnet events** returns to the separate event directory. [Saved evidence](../deployments/proof.json) · [Version 5 verification](ARCHITECTURE.md#queue-allocation-and-recovery)
 
 ## Standby checkout on Aevum
 
-The public version 3 showcase settled ticket **1** for **2 tUSD8** after the buyer closed the ticket desk and the seller listed the seat. The Cloudflare queue operator paid gas, the seller received the full price, and the returning buyer opened **My tickets** on the public Vercel app. Open **Receipts → Automatic standby purchase** to inspect the payment without a wallet. [Receipt in the app](https://www.seatrelist.xyz/app?demo=standby#receipts) · [Explorer transaction](https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63) · [Recorded receipt](../deployments/standby-testnet.json)
+The recorded **Lantern Sessions (V3)** purchase settled ticket **1** for **2 tUSD8** after the buyer closed the ticket desk and the seller listed the seat. The Cloudflare queue operator paid gas, the seller received the full price, and the returning buyer opened **My tickets** on the public Vercel app. Open **Receipts → Automatic standby purchase** to inspect the payment without a wallet. [Receipt in the app](https://www.seatrelist.xyz/app?demo=standby#receipts) · [Explorer transaction](https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63) · [Recorded receipt](../deployments/standby-testnet.json)
 
 Microsoft Edge also received **Standby purchased your ticket** through Windows Push Notification Services with all SeatRelist tabs closed. The public notification check registers a temporary browser subscription, verifies wallet sign-in, reads the native notification and detaches the subscription. [Closed-tab check](../service/test/public-push.mjs)
 
@@ -47,7 +47,7 @@ On 1 December 2026, `pnpm cli escrow-demo` deployed three source-verified events
 
 ## Two-minute screencast
 
-The 2:39 screen recording follows a real MCP client, the SeatRelist desk, and a local Anvil signing wallet. The buyer leaves checkout before the seller lists the seat. The film then opens the separate public Aevum receipt. Captions carry the narration. [Watch the screencast](../service/public/assets/standby-checkout.mp4)
+The 2:39 screen recording follows a real MCP client, the SeatRelist desk, and a local Anvil signing wallet. The buyer leaves checkout before the seller lists the seat. The film then opens the recorded **Lantern Sessions (V3)** receipt for **2 tUSD8**. Captions carry the narration. [Watch the screencast](../service/public/assets/standby-checkout.mp4)
 
 | Time | Builder voiceover cue |
 | --- | --- |
@@ -108,7 +108,7 @@ For the two ticket payments, the total moves are A **−2 + 2**, B **0**, C **�
 
 ## Replay
 
-Use the Docker command in the README and choose **View standby receipt** in the recorded demo section. Select **View ticket #1** to verify the standby ticket’s holder. To review the original rehearsal, choose **Original purchase**, **Resale to the next buyer**, or **Gate check-in** under **Receipts**. The CLI reads the same public chain through `report` and exports CSV. The Showcase fixture gives a live surface for a funded testnet wallet. To rerun the entire timed scenario on a clean Aevum deployment, inject dedicated testnet role keys and use `pnpm cli demo data/new-proof.json` with a separate manifest. [Run instructions](../README.md#try-the-demo) · [Integration API](API.md)
+Use the Docker command in the README and choose **View standby receipt** in the recorded demo section. Select **View ticket #1** to verify the standby ticket’s holder. To review the original rehearsal, choose **Original purchase**, **Resale to the next buyer**, or **Gate check-in** under **Receipts**. The CLI reads the same public chain through `report` and exports CSV. To rerun the entire timed scenario on a clean Aevum deployment, inject dedicated testnet role keys and use `pnpm cli demo data/new-proof.json` with a separate manifest. [Run instructions](../README.md#try-the-demo) · [Integration API](API.md)
 
 ## Other discovery examples
 
