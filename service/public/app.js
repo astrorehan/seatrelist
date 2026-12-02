@@ -24,6 +24,10 @@ const controls = Object.fromEntries(actionElements.map((element) => [
 ]));
 const txHash = /^0x[0-9a-fA-F]{64}$/;
 const ethAddress = /^0x[0-9a-fA-F]{40}$/;
+const maxWalletSignatureBytes = 2_048;
+const maxPermitLength = 2 * maxWalletSignatureBytes + 512;
+// Generated permit JSON is ASCII. Cap the QR payload to keep codes readable at the gate.
+const maxPermitQrLength = 1_536;
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
 const deadlineFormat = new Intl.DateTimeFormat(undefined, {
   year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit", timeZoneName: "short",
@@ -88,6 +92,23 @@ async function request(url, method = "GET", body, token, timeout = 12_000) {
     throw Object.assign(new Error(payload.error ?? "SeatRelist could not complete the request."), { status: response.status, code: payload.code });
   }
   return payload;
+}
+
+function walletSignature(value) {
+  if (typeof value === "string" && value.length > 2 + 2 * maxWalletSignatureBytes) {
+    throw new Error(`Wallet signature exceeds the ${maxWalletSignatureBytes}-byte limit.`);
+  }
+  if (typeof value !== "string" || value.length % 2 !== 0 || !/^0x[0-9a-fA-F]*$/.test(value)) {
+    throw new Error("Expected a wallet signature in hex bytes.");
+  }
+  return value;
+}
+
+function paymentSignature(value) {
+  if (typeof value !== "string" || !/^0x[0-9a-fA-F]{130}$/.test(value)) {
+    throw new Error("tUSD8 requires a 65-byte ECDSA payment signature. Choose wallet-paid checkout if your wallet supports transactions.");
+  }
+  return value;
 }
 
 const eventPath = () => `/events/${eventSelect.value}`;
@@ -233,15 +254,19 @@ function updateControls() {
   showWaitlistGuidance({ primary, resale, offersReady, soldOut });
   controls.leave.hidden = !waiting && !(queueEntry?.entryId && ["restricted", "closed"].includes(queueEntry.state));
   const standby = queueEntry?.standby;
+  const sponsoredStandby = (selectedEvent()?.version ?? 1) >= 6;
+  const stoppingStandby = sponsoredStandby ? standby?.active : Boolean(standby);
   controls.standby.hidden = !catalog || (selectedEvent()?.version ?? 1) < 3 || !tier ||
-    !(waiting || (standby && ["restricted", "reserved"].includes(queueEntry.state)));
-  controls.standby.disabled ||= Boolean(revocation) || (!standby && (!resale || !offersReady));
-  controls.standby.textContent = standby ? "Turn off auto-buy and keep my place" : "Allow auto-buy for one ticket";
-  controls["revoke-standby"].hidden = !standby?.active || Boolean(revocation);
-  showStandbyTerms(!controls.standby.hidden && !standby && resale && offersReady && queueEntry?.entryId);
+    !(waiting || (stoppingStandby && ["restricted", "reserved", "assigning"].includes(queueEntry.state)));
+  controls.standby.disabled ||= Boolean(revocation) || (!stoppingStandby && (!resale || !offersReady));
+  controls.standby.textContent = !stoppingStandby ? "Allow auto-buy for one ticket"
+    : sponsoredStandby && selectedEvent()?.relay ? "Turn off auto-buy · no gas needed" : "Turn off auto-buy and keep my place";
+  controls["revoke-standby"].hidden = !standby?.active || Boolean(revocation) || (sponsoredStandby && !selectedEvent()?.relay);
+  controls["revoke-standby"].textContent = sponsoredStandby ? "Revoke with wallet gas" : "Revoke signed permission";
+  showStandbyTerms(!controls.standby.hidden && !stoppingStandby && resale && offersReady && queueEntry?.entryId);
   controls["stop-scan"].hidden = !scanner;
   showNotificationStatus();
-  const canCancel = admin && !admin.state.cancelled && Number(admin.state.time) < Number(admin.state.checkInOpen);
+  const canCancel = admin?.cancellation?.open ?? (admin && !admin.state.cancelled && Number(admin.state.time) < Number(admin.state.checkInOpen));
   const fundingReady = admin?.refundFunding?.authorized && admin.refundFunding.hasFunds;
   controls["fund-cancellation"].hidden = !admin?.canFund || !canCancel || fundingReady;
   controls["fund-cancellation"].disabled ||= admin?.refundFunding?.hasFunds === false;
@@ -256,7 +281,7 @@ function updateControls() {
   controls["import-tickets"].disabled ||= !canImport;
   const escrowImports = (selectedEvent()?.version ?? 1) >= 5;
   const importTerms = `Paste up to 50 rows, one per ticket. Use a category name or its number, such as #1. Each ticket uses one seat and ${escrowImports
-    ? "your wallet deposits its face value into the event escrow. The deposit backs refunds and releases to the treasury when check-in opens."
+    ? `your wallet deposits its face value into escrow. The deposit backs refunds, and proceeds release to the treasury when check-in ${(selectedEvent()?.version ?? 1) >= 6 ? "closes" : "opens"}.`
     : "adds its face value to the treasury’s cancellation liability."}`;
   if (field("ticket-import-terms").textContent !== importTerms) field("ticket-import-terms").textContent = importTerms;
   controls["release-proceeds"].hidden = !admin?.escrow?.releasable;
@@ -415,7 +440,9 @@ function showStandbyTerms(available) {
     }
     copy = `Allow auto-buy for one ${categoryName(selectedEvent(), tierChoice().value)} ticket at ${formatPrice(tier.price)} tUSD8 until ${deadline(standbyConsent.validBefore)}. Your wallet pays only if a ticket is bought. You can close this app.`;
   } else if (queueEntry?.standby?.active && !revocation) {
-    copy = "Turn off auto-buy to stop the queue from using your permission and keep your place. Revoke signed permission to cancel it on-chain.";
+    copy = (selectedEvent()?.version ?? 1) >= 6
+      ? "Turning off auto-buy revokes your permission on-chain and keeps your place in line. A purchase already confirmed on-chain still stands."
+      : "Turn off auto-buy to stop the queue from using your permission and keep your place. Revoke signed permission to cancel it on-chain.";
   }
   showHint("standby-terms", copy);
 }
@@ -929,7 +956,7 @@ async function signIn() {
     if (walletRejected(error)) throw new Error("Wallet sign-in declined. Repeat the action and approve sign-in to continue.");
     throw error;
   }
-  const verified = await request("/auth/verify", "POST", { nonce: challenge.nonce, signature });
+  const verified = await request("/auth/verify", "POST", { nonce: challenge.nonce, signature: walletSignature(signature) });
   if (!sameAddress(account, signer)) throw new Error("Wallet changed during sign-in.");
   session = verified;
   void refreshPushStatus();
@@ -961,7 +988,8 @@ function showQueue(value) {
   } else if (value?.standby && value.state === "waiting" && !revocation) {
     description = value.standby.active ? `Auto-buy is on for one ticket at ${formatPrice(value.standby.amount)} tUSD8 until ${deadline(value.standby.validBefore)}.`
       : value.standby.revoked ? "Signed permission revoked. You can still receive a regular offer."
-        : "Your auto-buy permission expired. You can still receive a regular offer.";
+        : value.standby.stale ? "Your auto-buy permission no longer applies. You can still receive a regular offer."
+          : "Your auto-buy permission expired. You can still receive a regular offer.";
   } else if (value?.state === "waiting" && (selectedEvent()?.version ?? 1) >= 3 && !value.standby) {
     description = "Auto-buy is off. You can still receive a regular offer.";
   }
@@ -1067,6 +1095,29 @@ function waitlistTypedData(authorization, operation) {
   return { domain, types, primaryType: "WaitlistUpdate", message };
 }
 
+function standbyRevocationTypedData(authorization, operation) {
+  const { domain, message } = authorization;
+  const { tierId, orderRef, nonce, validBefore } = operation.details;
+  if (authorization.primaryType !== "StandbyRevocation" || domain.name !== "SeatRelist" || domain.version !== "1" ||
+      Number(domain.chainId) !== catalog.chain.id || !sameAddress(domain.verifyingContract, operation.event) ||
+      !sameAddress(message.buyer, operation.wallet) || String(message.tierId) !== String(tierId) ||
+      message.orderRef !== orderRef || message.nonce !== nonce || !/^[1-9]\d{0,19}$/.test(message.deadline) ||
+      BigInt(message.deadline) > BigInt(validBefore)) {
+    throw new Error("The revocation terms changed. Check your waitlist status again.");
+  }
+  const types = {
+    EIP712Domain: [
+      { name: "name", type: "string" }, { name: "version", type: "string" },
+      { name: "chainId", type: "uint256" }, { name: "verifyingContract", type: "address" },
+    ],
+    StandbyRevocation: [
+      { name: "tierId", type: "uint256" }, { name: "buyer", type: "address" }, { name: "orderRef", type: "bytes32" },
+      { name: "nonce", type: "bytes32" }, { name: "deadline", type: "uint64" },
+    ],
+  };
+  return { domain, types, primaryType: "StandbyRevocation", message };
+}
+
 function formatPrice(value) {
   const units = BigInt(value);
   const decimals = (units % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "").padEnd(2, "0");
@@ -1148,7 +1199,10 @@ async function showTier() {
     badge.hidden = false;
     const availability = onSale ? `${remaining} remaining` : `${tier.sold} of ${tier.capacity} sold`;
     const resale = resaleOpen() ? `Resale closes ${date(tier.resaleClose)}` : "Resale closed";
-    field("tier-status").textContent = [availability, onSale && `Sales close ${date(tier.saleClose)}`, resale].filter(Boolean).join(" · ");
+    const inventory = tier.prepaidReturnsToList === undefined ? "" : tier.prepaidReturnsToList > 0
+      ? `${tier.prepaidReturnsToList} prepaid demo returns left to list after auto-buy is enabled`
+      : "All prepaid demo returns have been listed. Ticket holders can still resell.";
+    field("tier-status").textContent = [availability, onSale && `Sales close ${date(tier.saleClose)}`, resale, inventory].filter(Boolean).join(" · ");
     showCategoryMeta(String(tier.tierId), tier);
     if (firstRead && view === "tickets") void refreshBalance();
   } catch (error) {
@@ -1286,7 +1340,7 @@ function newPurchaseId() {
 
 function operationSurface(action) {
   if (["buy", "buy-sponsored", "connect-checkout", "switch-network", "check-funds"].includes(action)) return "checkout";
-  if (["join", "checkout-join", "queue", "leave", "standby", "revoke-standby", "accept", "accept-sponsored", "notify", "mute", "retry-waitlist", "save-receipt"].includes(action)) return "waitlist";
+  if (["join", "checkout-join", "queue", "leave", "standby", "revoke-standby", "revoke-standby-sponsored", "accept", "accept-sponsored", "notify", "mute", "retry-waitlist", "save-receipt"].includes(action)) return "waitlist";
   return "message";
 }
 
@@ -1360,7 +1414,9 @@ function showPendingOperations() {
     const title = event ? eventTitle(event) : operation.event;
     const target = operation.action === "buy" ? `${category} purchase` : operation.action === "buy-sponsored" ? `gas-free ${category} purchase`
       : ({ accept: "offer purchase", "accept-sponsored": "sponsored offer purchase", "check-in": `check-in for ticket #${operation.details.ticketId}`,
-        list: "resale listing", withdraw: "listing withdrawal", "revoke-standby": "auto-buy revocation" })[operation.action] ?? operation.action.replaceAll("-", " ");
+        list: "resale listing", withdraw: "listing withdrawal", "revoke-standby": "auto-buy revocation",
+        "revoke-standby-sponsored": "gas-free auto-buy revocation", "refund-sponsored": `gas-free refund for ticket #${operation.details.ticketId}`,
+      })[operation.action] ?? operation.action.replaceAll("-", " ");
     const summary = document.createElement("span");
     summary.className = "text-mono";
     summary.title = operation.hash ?? "Saved transaction";
@@ -1378,7 +1434,7 @@ function showPendingOperations() {
       selectDesk(event, details.tierId ?? ticket?.ticket?.tierId);
       const surface = operationSurface(action);
       const targetView = surface !== "message" ? "tickets" : operation.action === "check-in" ? "gate"
-        : ["refund", "list", "withdraw"].includes(operation.action) ? "my-tickets" : "organizer";
+        : ["refund", "refund-sponsored", "list", "withdraw"].includes(operation.action) ? "my-tickets" : "organizer";
       goTo(targetView);
       if (action === "check-in") {
         interruptGateAttempt("Hold entry. Verifying the saved check-in.");
@@ -1401,7 +1457,8 @@ function showPendingOperations() {
     steps.className = "step-spine";
     if (operation.approvalHash) steps.append(timelineStep("tUSD8 approval confirmed", "green", "check"));
     if (operation.authorization) steps.append(timelineStep(
-      ["join", "leave"].includes(operation.action) ? "Waitlist update signed" : "Payment authorization signed", "green", "check",
+      ["join", "leave"].includes(operation.action) ? "Waitlist update signed"
+        : operation.action === "revoke-standby-sponsored" ? "Auto-buy revocation signed" : "Payment authorization signed", "green", "check",
     ));
     const submitted = operation.phase === "approval" ? "Approval awaiting confirmation" : "Transaction awaiting confirmation";
     steps.append(timelineStep(operation.hash ? submitted : "Ready to resume", "cobalt", operation.hash ? "clock" : "wallet"));
@@ -1422,10 +1479,19 @@ async function settle(key, operation, confirmation, gateAttempt) {
     return { event: created, operation };
   }
   let id = details.ticketId;
-  if (["buy", "buy-sponsored", "accept", "accept-sponsored", "refund", "check-in", "cancel-event"].includes(action) && hash) {
+  const revokingStandby = action.startsWith("revoke-standby");
+  if ((revokingStandby || ["buy", "buy-sponsored", "accept", "accept-sponsored", "refund", "refund-sponsored", "check-in", "cancel-event"].includes(action)) && hash) {
     try {
       const evidence = await request(`${endpoint}/receipts/${hash}`);
       if (evidence.payments.length) id = evidence.payments[0].ticketId;
+      if (revokingStandby && !evidence.standbyRevocations?.some((entry) =>
+        String(entry.tierId) === String(details.tierId) && sameAddress(entry.buyer, signer) && entry.nonce === details.nonce)) {
+        throw new RevertedTransaction("This receipt did not revoke the signed permission. Check your waitlist status.");
+      }
+      if (action === "refund-sponsored" && !evidence.payments.some((payment) =>
+        payment.kind === "refund" && payment.ticketId === String(details.ticketId) && sameAddress(payment.to, signer))) {
+        throw new RevertedTransaction("This receipt did not refund this ticket. Check My tickets for the current status.");
+      }
       if (action === "check-in" && !evidence.checkIns.some((entry) =>
         entry.ticketId === String(BigInt(details.ticketId)) && sameAddress(entry.gate, signer) &&
         sameAddress(entry.holder, details.holder) && entry.version === String(BigInt(details.ownershipVersion)))) {
@@ -1437,6 +1503,14 @@ async function settle(key, operation, confirmation, gateAttempt) {
         showReceipt(evidence, eventByAddress(event));
       }
     } catch (error) {
+      if (revokingStandby) {
+        if (error instanceof RevertedTransaction) throw error;
+        throw new PendingTransaction("Revocation submitted. Resume to verify the receipt.");
+      }
+      if (action === "refund-sponsored") {
+        if (error instanceof RevertedTransaction) throw error;
+        throw new PendingTransaction("Refund submitted. Resume to verify the receipt.");
+      }
       if (action === "check-in") {
         if (error instanceof RevertedTransaction) throw error;
         throw new PendingTransaction("Check-in submitted. Reconnect and resume to verify the receipt.");
@@ -1458,8 +1532,10 @@ async function send(action, details, resumeKey) {
   if (!account) await connect();
   const signingAccount = account;
   if (event !== eventSelect.value) throw new Error("The selected event changed. Repeat the action to continue.");
+  const v6Refund = action.startsWith("refund") && (eventByAddress(event)?.version ?? 1) >= 6;
   const subject = details.offerId ? `${details.ticketId}-${details.offerId}`
-    : details.tierId ?? details.ticketId ?? details.roleWallet ?? "event";
+    : action === "revoke-standby-sponsored" ? `${details.tierId}-${details.nonce}`
+      : v6Refund ? details.ticketId : details.tierId ?? details.ticketId ?? details.roleWallet ?? "event";
   const key = resumeKey ?? operationKey(catalog.chain.id, event, signingAccount, action, subject);
   return withOperationLock(key, async () => {
     let operation = readOperation(key);
@@ -1475,6 +1551,7 @@ async function send(action, details, resumeKey) {
       throw new Error("Resume the saved waitlist update before starting another.");
     }
     const waitlistUpdate = action === "join" || action === "leave";
+    const sponsoredRevocation = action === "revoke-standby-sponsored";
     const gateAttempt = action === "check-in" && gatePermit?.signature === operation.details.signature ? gateRevision : undefined;
     const endpoint = `/events/${event}`;
     try {
@@ -1515,9 +1592,9 @@ async function send(action, details, resumeKey) {
             const { domain, types, primaryType, message } = authorization;
             await verifyWallet(signingAccount);
             operationProgress(operation, `Sign payment of ${formatPrice(message.value)} tUSD8 for one ticket. SeatRelist pays the network fee.`);
-            const signature = await wallet.request({
+            const signature = paymentSignature(await wallet.request({
               method: "eth_signTypedData_v4", params: [signingAccount, JSON.stringify({ domain, types, primaryType, message })],
-            });
+            }));
             operation.authorization = { validAfter: message.validAfter, validBefore: message.validBefore, signature };
             saveOperation(key, operation);
           }
@@ -1531,15 +1608,39 @@ async function send(action, details, resumeKey) {
             const { domain, types, primaryType, message } = authorization;
             await verifyWallet(signingAccount);
             operationProgress(operation, `Sign payment of ${formatPrice(message.value)} tUSD8 for ticket #${details.ticketId}. SeatRelist pays the network fee.`);
-            const signature = await wallet.request({
+            const signature = paymentSignature(await wallet.request({
               method: "eth_signTypedData_v4", params: [signingAccount, JSON.stringify({ domain, types, primaryType, message })],
-            });
+            }));
             operation.authorization = { validAfter: message.validAfter, validBefore: message.validBefore, signature };
             saveOperation(key, operation);
           }
           const { hash } = await request(`${endpoint}/relay`, "POST", { ...operation.details, ...operation.authorization }, token);
           operation.hash = hash;
           operation.phase = "settlement";
+        } else if (action === "refund-sponsored" || sponsoredRevocation) {
+          const token = await signIn();
+          if (sponsoredRevocation && !operation.authorization) {
+            const draft = await request(`${endpoint}/standby-revocation`, "POST", operation.details, token);
+            if (draft.completed) return settle(key, operation, {});
+            const typed = standbyRevocationTypedData(draft, operation);
+            await verifyWallet(signingAccount);
+            if (!operationIsCurrent(operation)) throw new Error("The wallet or category changed. Check your waitlist status.");
+            operationProgress(operation, "Sign to revoke this auto-buy permission. SeatRelist pays the network fee.");
+            const signature = await wallet.request({
+              method: "eth_signTypedData_v4", params: [signingAccount, JSON.stringify(typed)],
+            });
+            operation.authorization = { deadline: typed.message.deadline, signature };
+          }
+          await verifyWallet(signingAccount);
+          if (!operationIsCurrent(operation)) throw new Error("The wallet or selection changed. Switch back to resume.");
+          operation.phase = "settlement";
+          saveOperation(key, operation);
+          operationProgress(operation, sponsoredRevocation ? "Submitting your revocation…" : "Requesting your refund…");
+          const { hash, completed } = await request(`${endpoint}/relay`, "POST", {
+            ...operation.details, ...operation.authorization, action: sponsoredRevocation ? "revoke-standby" : "refund",
+          }, token);
+          if (completed) return settle(key, operation, {});
+          operation.hash = hash;
         } else if (waitlistUpdate) {
           const token = await signIn();
           const path = `${endpoint}/tiers/${operation.details.tierId}/queue/me`;
@@ -1555,9 +1656,9 @@ async function send(action, details, resumeKey) {
               await verifyWallet(signingAccount);
               if (!operationIsCurrent(operation)) throw new Error("The wallet or selection changed. Check your waitlist status.");
               operationProgress(operation, `Sign to ${join ? "join" : "leave"} the waitlist. SeatRelist pays the network fee.`);
-              const signature = await wallet.request({
+              const signature = walletSignature(await wallet.request({
                 method: "eth_signTypedData_v4", params: [signingAccount, JSON.stringify(typed)],
-              });
+              }));
               operation.authorization = { entryId, deadline, signature };
             }
           }
@@ -1608,6 +1709,7 @@ async function send(action, details, resumeKey) {
       if (error instanceof RevertedTransaction || walletRejected(error)) finishOperation(key);
       if (!operation.hash && !operation.authorization && error.status >= 400 && error.status < 500) finishOperation(key);
       if (waitlistUpdate && !operation.hash && error.status >= 400 && error.status < 500) finishOperation(key);
+      if (sponsoredRevocation && !operation.hash && error.status === 409) finishOperation(key);
       if (walletRejected(error)) {
         const retry = action === "buy" ? `Select ${gasFreeCheckout() ? "Pay gas from my wallet" : "Buy ticket"} to try again.`
           : action === "buy-sponsored" ? "Select Buy ticket · no gas needed to try again." : action.startsWith("accept") ? "Select an offer checkout option to try again."
@@ -1759,6 +1861,11 @@ function showReceipt(receipt, event, { recorded = false, operator, explorerBase 
       `Replacement ticket #${ticketId} issued`, undefined,
       [["Category", categoryName(event, tierId)], ["Holder", holder]], "green", "ticket",
     )),
+    ...(receipt.standbyRevocations ?? []).map(({ tierId, buyer, nonce }) => receiptEntry(
+      "Signed auto-buy permission revoked", undefined,
+      [["Category", categoryName(event, tierId)], ["Buyer", buyer], ["Authorization nonce", nonce], ["Network fee paid by", receipt.feePayer]],
+      "green", "lock",
+    )),
     ...receipt.payments.flatMap((payment) => {
       const [payer, recipient] = paymentRoles[payment.kind] ?? ["From", "To"];
       const amount = `${payment.tUSD8} tUSD8`;
@@ -1778,13 +1885,15 @@ function showReceipt(receipt, event, { recorded = false, operator, explorerBase 
       // Version 5 holds primary payments in the event contract. A relayer that pays gas differs from the buyer.
       const escrowed = payment.kind === "primary" && event && sameAddress(payment.to, event.address);
       const gasFree = payment.kind === "primary" && receipt.feePayer && !sameAddress(receipt.feePayer, payment.from);
+      const sponsoredRefund = payment.kind === "refund" && receipt.feePayer && !sameAddress(receipt.feePayer, payment.to);
       return [receiptEntry(
         payment.kind === "refund" ? "Ticket refund" : payment.sponsored ? "Gas-sponsored resale payout"
           : payment.kind === "resale" ? "Resale payout" : gasFree ? "Gas-free primary purchase" : "Primary purchase",
         amount,
         [["Ticket", `#${payment.ticketId}`], [payer, payment.from], [escrowed ? "Held in escrow by" : recipient, payment.to],
           ...(payment.offerId ? [["Offer", `#${payment.offerId}`]] : []),
-          ...(gasFree ? [["Network fee paid by", `SeatRelist relayer · ${receipt.feePayer}`]] : [])],
+          ...(gasFree ? [["Network fee paid by", `SeatRelist relayer · ${receipt.feePayer}`]] : []),
+          ...(sponsoredRefund ? [["Network fee paid by", receipt.feePayer]] : [])],
         "green", "coins",
       )];
     }),
@@ -1929,7 +2038,11 @@ async function loadMyTickets(targetBlock) {
       const details = { ticketId: ticket.ticketId, tierId: ticket.tierId };
       const active = !state.cancelled && !ticket.checkedIn && !ticket.refunded;
       if (state.cancelled && !ticket.refunded) {
-        actions.append(ticketButton("Claim refund", async () => finishAction("refund", await send("refund", details))));
+        const sponsored = (selection.version ?? 1) >= 6 && selection.relay;
+        if (sponsored) {
+          actions.append(ticketButton("Claim refund · no gas needed", async () => finishAction("refund-sponsored", await send("refund-sponsored", details))));
+        }
+        actions.append(ticketButton(sponsored ? "Pay gas from my wallet" : "Claim refund", async () => finishAction("refund", await send("refund", details))));
       } else if (active) {
         actions.append(ticketButton("Prepare check-in QR", () => {
           selectDesk(selection, ticket.tierId);
@@ -2042,12 +2155,15 @@ function showGateProgress(text = "", state = "") {
 }
 
 function readPermit(value) {
+  if (value.length > maxPermitLength) throw new Error("The check-in permit is too large. Ask the holder for a fresh permit.");
   let permit;
   try { permit = JSON.parse(value); } catch { throw new Error("Scan a SeatRelist check-in QR or paste the signed permit."); }
-  if (!permit || !/^0x[0-9a-fA-F]{130}$/.test(permit.signature) || !ethAddress.test(permit.holder) || !ethAddress.test(permit.gate) ||
-      ![permit.ticketId, permit.deadline, permit.ownershipVersion, permit.gateEpoch].every((value) => /^\d{1,78}$/.test(value))) {
+  if (!permit || ![permit.holder, permit.gate].every((value) => typeof value === "string" && ethAddress.test(value)) ||
+      ![permit.ticketId, permit.deadline, permit.ownershipVersion, permit.gateEpoch].every((value) =>
+        typeof value === "string" ? /^\d{1,78}$/.test(value) : Number.isSafeInteger(value) && value >= 0)) {
     throw new Error("Invalid signed check-in permit.");
   }
+  walletSignature(permit.signature);
   if (permit.chain && Number(permit.chain) !== catalog.chain.id) throw new Error(`This QR is for another network. Use a permit for ${catalog.chain.name}.`);
   if (permit.event && (typeof permit.event !== "string" || !ethAddress.test(permit.event))) throw new Error("This QR contains an invalid event address.");
   if (permit.event && permit.event.toLowerCase() !== eventSelect.value.toLowerCase()) {
@@ -2222,17 +2338,17 @@ async function finishAction(action, result) {
     }
     return;
   }
-  if (action === "revoke-standby") {
+  if (action.startsWith("revoke-standby")) {
     revocation = result.operation.details.orderRef;
     writeMessage(session ? "Revocation confirmed. Updating status…" : "Revocation confirmed. Use Check status to refresh your waitlist.", "pending", undefined, "waitlist");
     showQueue(queueEntry);
     await queue("GET", false).catch(() => {});
     return;
   }
-  if (["refund", "list", "withdraw"].includes(action)) {
+  if (["refund", "refund-sponsored", "list", "withdraw"].includes(action)) {
     if (view === "my-tickets") await loadMyTickets(result.block).catch(() => {});
     const ticket = `Ticket #${result.ticketId}`;
-    return { message: action === "refund" ? `Refund for ticket #${result.ticketId} confirmed.`
+    return { message: action.startsWith("refund") ? `Refund for ticket #${result.ticketId} confirmed.`
       : action === "list" ? `${ticket} listed. Waiting for a buyer.` : `Listing for ${ticket.toLowerCase()} withdrawn.`, context: result.operation };
   }
   if (action === "create-event") return registerCreated(result.event);
@@ -2616,7 +2732,9 @@ const actions = {
     await queue("DELETE");
   },
   async standby() {
-    const stopping = queueEntry?.standby?.orderRef;
+    const event = selectedEvent();
+    const onchainRevocation = (event?.version ?? 1) >= 6;
+    const stopping = queueEntry?.standby && (!onchainRevocation || queueEntry.standby.active) ? queueEntry.standby.orderRef : undefined;
     const consent = standbyConsent;
     const token = await signIn();
     const signer = account;
@@ -2625,12 +2743,17 @@ const actions = {
     const entryId = current.entryId;
     if (stopping) {
       if (current.standby?.orderRef !== stopping) throw new Error("Your standby order changed. Check your waitlist status.");
+      if (onchainRevocation) {
+        const { orderRef, nonce, validBefore } = current.standby;
+        const action = event.relay ? "revoke-standby-sponsored" : "revoke-standby";
+        return finishAction(action, await send(action, { tierId: tierChoice().value, orderRef, nonce, validBefore }));
+      }
       await request(path, "DELETE", { entryId, orderRef: stopping }, token);
       standbyConsent = undefined;
       await queue();
       return "Auto-buy is off. Your place in line is unchanged.";
     }
-    if (current.standby) return "This entry already has a standby authorization.";
+    if (current.standby && (!onchainRevocation || current.standby.active)) return "This entry already has a standby authorization.";
     const review = standbyReview();
     const issue = reviewIssue(current, review);
     if (issue) throw new Error(issue);
@@ -2674,7 +2797,7 @@ const actions = {
     if (path !== `${tierPath()}/queue/me/standby` || standbyReview()?.id !== agentRequest) {
       throw new Error("Return to the original review to authorize auto-buy.");
     }
-    await request(path, "PUT", { ...terms, orderRef, signature }, token);
+    await request(path, "PUT", { ...terms, orderRef, signature: paymentSignature(signature) }, token);
     await queue();
     return "Standby enabled. You can close the ticket desk.";
   },
@@ -2712,18 +2835,26 @@ const actions = {
       { name: "chainId", type: "uint256" }, { name: "verifyingContract", type: "address" },
     ];
     await verifyWallet(signer);
-    const signature = await wallet.request({
+    const signature = walletSignature(await wallet.request({
       method: "eth_signTypedData_v4", params: [signer, JSON.stringify(typed)],
-    });
+    }));
     const permit = JSON.stringify({ event: event.address, chain: catalog.chain.id, ...typed.message, signature });
-    const { drawQr } = await import("/qr.js");
-    await drawQr(field("qr-code"), permit);
+    const qr = field("qr-code");
+    const hasQr = permit.length <= maxPermitQrLength;
+    if (hasQr) {
+      const { drawQr } = await import("/qr.js");
+      await drawQr(qr, permit);
+    }
     if (!sameAddress(account, signer) || event !== selectedEvent() || walletChain !== chainId()) return;
     holderPermit = permit;
+    qr.hidden = !hasQr;
     field("permit-qr").hidden = false;
+    field("permit-qr").querySelector("h2").textContent = hasQr ? "Check-in QR" : "Signed check-in permit";
     field("permit-event").textContent = `Ticket #${typed.message.ticketId} · ${eventTitle(event)}`;
     field("permit-gate").textContent = gateName ?? `Gate wallet · ${shortAddress(typed.message.gate)}`;
-    field("permit-expiry").textContent = `Show this QR at that gate by ${deadline(typed.message.deadline)}.`;
+    const expires = deadline(typed.message.deadline);
+    field("permit-expiry").textContent = hasQr ? `Show this QR at that gate by ${expires}.`
+      : `This wallet signature is too large for a QR. Copy the signed permit for gate staff to paste by ${expires}.`;
     if (view === "gate") focusPanel("permit-qr");
     return "Permit signed.";
   },

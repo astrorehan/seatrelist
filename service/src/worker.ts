@@ -9,11 +9,11 @@ import {
   parseSignature,
   TransactionReceiptNotFoundError,
   TransactionNotFoundError,
+  type Address,
   type Hex,
   type LocalAccount,
 } from "viem";
-import { contract, hasOnchainWaitlist, legacyReservationAbi, sameAddress, type ChainClient, type Deployment } from "./chain.js";
-import type { Address } from "viem";
+import { contract, hasOnchainWaitlist, legacyReservationAbi, type ChainClient, type Deployment } from "./chain.js";
 import { syncEvent } from "./indexer.js";
 import { Projection } from "./projection.js";
 import type { DecisionBasis, Job, QueueEntry, StandbyOrder, Store } from "./store.js";
@@ -27,10 +27,10 @@ export interface WorkerOptions {
   gasPriceCap: bigint;
 }
 
-export function workerOptions(): WorkerOptions {
-  const confirmations = Number(setting("SEATRELIST_CONFIRMATIONS") ?? "2");
-  const offerSeconds = Number(setting("SEATRELIST_OFFER_SECONDS") ?? "90");
-  const gasPriceCap = BigInt(setting("SEATRELIST_GAS_PRICE_CAP") ?? "10000000000");
+export function workerOptions(read = setting): WorkerOptions {
+  const confirmations = Number(read("SEATRELIST_CONFIRMATIONS") ?? "2");
+  const offerSeconds = Number(read("SEATRELIST_OFFER_SECONDS") ?? "90");
+  const gasPriceCap = BigInt(read("SEATRELIST_GAS_PRICE_CAP") ?? "10000000000");
   if (!Number.isSafeInteger(confirmations) || confirmations < 1 || confirmations > 50) {
     throw new Error("Confirmation policy must be between 1 and 50 blocks");
   }
@@ -41,6 +41,10 @@ export function workerOptions(): WorkerOptions {
 }
 
 export class Worker {
+  private readonly operators = new Map<string, LocalAccount>();
+  private readonly authorized = new Map<Address, Address>();
+  private readonly ticking = new Set<Address>();
+  private readonly signing = new Set<string>();
   private readonly synced = new Map<Address, number>();
   private readonly indexedTime = new Map<Address, number>();
   private readonly failures = new Map<Address, string>();
@@ -50,90 +54,146 @@ export class Worker {
     private readonly store: Store,
     private readonly deployments: Deployment[],
     private readonly options: WorkerOptions,
-    private readonly operator?: LocalAccount,
-  ) {}
+    operators?: LocalAccount | LocalAccount[],
+  ) {
+    for (const operator of Array.isArray(operators) ? operators : operators ? [operators] : []) {
+      this.operators.set(operator.address.toLowerCase(), operator);
+    }
+  }
 
-  get signer() { return this.operator?.address; }
+  get signer() { return this.operators.values().next().value?.address; }
+  get signers() { return Array.from(this.operators.values(), (operator) => operator.address); }
 
-  availability(deployment: Deployment, authorized: Address) {
-    if (!this.operator) return "disabled";
-    if (!sameAddress(this.operator.address, authorized)) return "operator-mismatch";
+  private pendingFor(deployment: Deployment, signer?: Address) {
+    return this.store.nextJob(deployment.address) ?? (signer && this.store.nextJobForSigner(signer));
+  }
+
+  availability(deployment: Deployment, authorized = this.authorized.get(deployment.address)) {
+    if (!this.operators.size) return "disabled";
+    if (!authorized) return "degraded";
+    const operator = this.operators.get(authorized.toLowerCase());
+    if (!operator) return "operator-mismatch";
     const indexedTime = this.indexedTime.get(deployment.address) ?? this.store.cursor(deployment.address)?.time ?? 0;
     const syncedAt = this.synced.get(deployment.address) ?? indexedTime * 1000;
     if (this.failures.has(deployment.address) || Date.now() - syncedAt > 25_000 ||
         Date.now() - indexedTime * 1000 > 60_000) return "degraded";
-    const pending = this.store.nextJob();
+    const pending = this.pendingFor(deployment, operator.address);
     if (pending?.createdAt && Date.now() - pending.createdAt > 60_000) return "stalled";
     return "ready";
   }
 
-  diagnostics(deployment: Deployment) {
-    const pending = this.store.nextJob();
+  diagnostics(deployment: Deployment, authorized = this.authorized.get(deployment.address)) {
+    const signer = authorized && this.operators.get(authorized.toLowerCase())?.address;
+    const pending = this.pendingFor(deployment, signer);
     return {
+      queueOperator: authorized ?? null,
+      workerAddress: signer ?? null,
       lastSyncAt: this.synced.get(deployment.address) ?? null,
       issue: this.failures.get(deployment.address) ?? null,
       pending: pending ? {
-        hash: pending.hash, nonce: pending.nonce, event: pending.event,
+        hash: pending.hash, nonce: pending.nonce, event: pending.event, signer: pending.signer,
         createdAt: pending.createdAt || null,
       } : null,
     };
   }
 
   async tick(only?: Address, maxPages = Infinity): Promise<string> {
-    const selected = only ? this.deployments.filter(({ address }) => address === only) : this.deployments;
-    const synced: Deployment[] = [];
-    for (const deployment of selected) {
+    if (only) {
+      const deployment = this.deployments.find(({ address }) => address === only);
+      return deployment ? this.tickEvent(deployment, maxPages, true) : "waiting-for-index";
+    }
+    const states = await Promise.all(this.deployments.map((event) => this.tickEvent(event, maxPages, false)));
+    if (states.includes("submitted")) return "submitted";
+    return states.find((state) => !["idle", "waiting-for-index", "another-event-pending", "busy"].includes(state))
+      ?? (states.includes("idle") ? "idle" : states[0] ?? "waiting-for-index");
+  }
+
+  private async tickEvent(deployment: Deployment, maxPages: number, throwOnFailure: boolean) {
+    const event = deployment.address;
+    if (this.ticking.has(event)) return "busy";
+    this.ticking.add(event);
+    try {
       try {
         const current = await syncEvent(this.client, this.store, deployment, this.options.confirmations, maxPages);
-        if (!current) continue;
-        this.synced.set(deployment.address, Date.now());
-        this.indexedTime.set(deployment.address, this.store.cursor(deployment.address)?.time ?? 0);
-        if (this.failures.get(deployment.address) === "Chain sync failed") this.failures.delete(deployment.address);
-        synced.push(deployment);
+        if (!current) return "waiting-for-index";
+        this.synced.set(event, Date.now());
+        this.indexedTime.set(event, this.store.cursor(event)?.time ?? 0);
+        if (this.failures.get(event) === "Chain sync failed") this.failures.delete(event);
       } catch (error) {
-        this.failures.set(deployment.address, "Chain sync failed");
-        if (only) throw error;
+        this.failures.set(event, "Chain sync failed");
+        if (throwOnFailure) throw error;
+        return "waiting-for-index";
       }
-    }
 
-    if (!synced.length) return "waiting-for-index";
-    if (!this.operator) return "indexed";
-    const existing = this.store.nextJob();
-    if (existing) {
-      if (only && existing.event !== only) return "another-event-pending";
-      if (!synced.some(({ address }) => existing.event === address)) return "waiting-for-index";
-      try {
-        const state = await this.reconcile(existing);
-        this.failures.delete(existing.event);
-        return state;
-      } catch (error) {
-        this.failures.set(existing.event, "Reservation reconciliation failed");
-        if (only) throw error;
-        return "reconcile-failed";
+      if (!this.operators.size) return "indexed";
+      const existing = this.store.nextJob(event);
+      if (existing) {
+        if (this.store.nextJobForSigner(existing.signer)?.id !== existing.id) return "another-event-pending";
+        try {
+          const [state] = await Promise.all([
+            this.withSigner(existing.signer, () => this.reconcile(existing)),
+            this.operatorFor(deployment).catch(() => undefined),
+          ]);
+          if (state) this.failures.delete(event);
+          return state ?? "busy";
+        } catch (error) {
+          this.failures.set(event, "Reservation reconciliation failed");
+          if (throwOnFailure) throw error;
+          return "reconcile-failed";
+        }
       }
-    }
 
-    for (const deployment of synced) {
       try {
-        const submitted = await this.reserveOne(deployment, this.operator);
-        this.failures.delete(deployment.address);
-        if (submitted) return "submitted";
+        const operator = await this.operatorFor(deployment);
+        if (operator && this.store.nextJobForSigner(operator.address)) return "another-event-pending";
+        const submitted = operator && await this.reserveOne(deployment, operator);
+        this.failures.delete(event);
+        return submitted ? "submitted" : "idle";
       } catch (error) {
         const message = error instanceof Error ? error.message : "";
-        this.failures.set(deployment.address, message.includes("insufficient funds") ? "Queue operator is out of testnet gas"
+        this.failures.set(event, message.includes("insufficient funds") ? "Queue operator is out of testnet gas"
           : message.includes("configured gas price cap") ? "Reservation exceeds the configured gas price cap"
           : message.startsWith("Queue operator") ? message : "Reservation could not be submitted");
-        if (only) throw error;
+        if (throwOnFailure) throw error;
+        return "idle";
       }
+    } finally {
+      this.ticking.delete(event);
     }
-    return "idle";
+  }
+
+  private async operatorFor(deployment: Deployment) {
+    const authorized = await this.client.readContract({ ...contract(deployment), functionName: "queueOperator" });
+    this.authorized.set(deployment.address, authorized);
+    return this.operators.get(authorized.toLowerCase());
+  }
+
+  private async withSigner<T>(signer: Address, work: () => Promise<T>): Promise<T | undefined> {
+    const key = signer.toLowerCase();
+    if (this.signing.has(key)) return;
+    this.signing.add(key);
+    try {
+      return await work();
+    } finally {
+      this.signing.delete(key);
+    }
   }
 
   async releaseExpired(deployment: Deployment) {
     const job = this.store.nextJob(deployment.address);
-    if (!job || !this.operator || !sameAddress(this.operator.address, job.signer)) {
+    const operator = job && this.operators.get(job.signer.toLowerCase());
+    if (!job || !operator) {
       throw new Error("The original queue signer and a pending queue transaction are required");
     }
+    if (this.store.nextJobForSigner(job.signer)?.id !== job.id) {
+      throw new Error("Recover the signer's earlier pending transaction first");
+    }
+    const result = await this.withSigner(job.signer, () => this.replaceExpired(deployment, job, operator));
+    if (!result) throw new Error("The original queue signer is already processing a transaction");
+    return result;
+  }
+
+  private async replaceExpired(deployment: Deployment, job: Job, operator: LocalAccount) {
     const tx = parseTransaction(job.raw);
     if (!tx.data || tx.type !== "legacy") throw new Error("Unknown reservation transaction format");
     const call = decodeFunctionData({ abi: reservationAbi, data: tx.data });
@@ -150,7 +210,7 @@ export class Worker {
     const bump = (tx.gasPrice ?? 0n) * 125n / 100n + 1n;
     const gasPrice = suggested > bump ? suggested : bump;
     if (gasPrice > this.options.gasPriceCap) throw new Error("Queue operator recovery exceeds the configured gas price cap");
-    const raw = await this.operator.signTransaction({
+    const raw = await operator.signTransaction({
       type: "legacy", chainId: deployment.chainId, nonce: job.nonce, gas: 21_000n, gasPrice, to: job.signer, value: 0n,
     });
     const hash = keccak256(raw);
@@ -161,15 +221,16 @@ export class Worker {
   async relayWaitlistUpdate(
     deployment: Deployment, args: readonly [bigint, Address, boolean, bigint, bigint, Hex],
   ) {
-    const operator = this.operator;
-    if (!operator) return;
+    if (!this.operators.size) return;
     const functionName = "updateWaitlistWithAuthorization";
     const data = encodeFunctionData({ abi: seatRelistAbi, functionName, args });
-    const pending = this.store.nextJob();
+    const pending = this.store.nextJob(deployment.address);
     if (pending) {
-      if (pending.event === deployment.address && parseTransaction(pending.raw).data === data) return pending.hash;
+      if (parseTransaction(pending.raw).data === data) return pending.hash;
       return;
     }
+    const operator = await this.operatorFor(deployment);
+    if (!operator || this.store.nextJobForSigner(operator.address)) return;
     await this.client.simulateContract({ ...contract(deployment), account: operator.address, functionName, args });
     return this.submit(deployment, operator, 0, data);
   }
@@ -215,14 +276,13 @@ export class Worker {
     const proposals = onchain ? view.availableListings().map((listing) => ({ listing, candidates: [] })) : view.eligible();
     if (!proposals.length) return false;
     const target = contract(deployment);
-    const [authorized, block, resaleClose, maxDuration, cancelled] = await Promise.all([
-      this.client.readContract({ ...target, functionName: "queueOperator" }),
+    const [block, resaleClose, maxDuration, cancelled] = await Promise.all([
       this.client.getBlock({ blockTag: "latest" }),
       this.client.readContract({ ...target, functionName: "resaleClose" }),
       this.client.readContract({ ...target, functionName: "maxOfferDuration" }),
       (deployment.version ?? 1) >= 2 ? this.client.readContract({ ...target, functionName: "cancelled" }) : false,
     ]);
-    if (cancelled || !sameAddress(authorized, operator.address) || block.timestamp >= resaleClose) return false;
+    if (cancelled || block.timestamp >= resaleClose) return false;
     const duration = BigInt(this.options.offerSeconds);
     const desired = block.timestamp + (duration < maxDuration ? duration : maxDuration);
     const deadline = desired < resaleClose ? desired : resaleClose;
@@ -297,6 +357,15 @@ export class Worker {
   }
 
   private async submit(event: Deployment, operator: LocalAccount, entryId: number, data: Hex,
+    signature?: Hex | null, basis?: DecisionBasis,
+  ) {
+    return this.withSigner(operator.address, async () => {
+      if (this.store.nextJob(event.address) || this.store.nextJobForSigner(operator.address)) return;
+      return this.signAndBroadcast(event, operator, entryId, data, signature, basis);
+    });
+  }
+
+  private async signAndBroadcast(event: Deployment, operator: LocalAccount, entryId: number, data: Hex,
     signature?: Hex | null, basis?: DecisionBasis,
   ) {
     const [nonce, gasPrice, balance] = await Promise.all([

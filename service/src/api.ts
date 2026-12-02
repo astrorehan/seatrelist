@@ -8,10 +8,10 @@ import {
 import { generatePrivateKey } from "viem/accounts";
 import { agentOrderReference, agentOrderSalt, agentRequestId, type AgentOrderProof, type SignedAgentRequest } from "./agent-checkout.js";
 import { authenticateAgent, type AgentProofSource } from "./agent-verification.js";
-import { Auth } from "./auth.js";
+import { Auth, walletSignature } from "./auth.js";
 import { renderAppPage, renderDocsPage } from "./product-header.js";
 import { serveMcp } from "./mcp.js";
-import { AEVUM_CHAIN_ID, AEVUM_RPC, address, contract, eventDetails, eventSnapshot, eventState, hasOnchainWaitlist, json, sameAddress, uint, type ChainClient, type Deployment } from "./chain.js";
+import { AEVUM_CHAIN_ID, AEVUM_RPC, address, contract, escrowDeadline, eventDetails, eventSnapshot, eventState, hasOnchainWaitlist, json, sameAddress, uint, type ChainClient, type Deployment } from "./chain.js";
 import { seatRelistAbi } from "./generated/seatRelist.js";
 import { eventRoles, gatesFor, importRows, prepareWaitlistImport, ticketImportRows, verifiedEvent } from "./organizer.js";
 import { Projection, type QueueStatus } from "./projection.js";
@@ -44,8 +44,10 @@ const contractErrors: Record<string, string> = {
   ImportAlreadyIssued: "This batch of replacement tickets has already been issued",
   ResaleClosed: "Resale is closed",
   EventIsCancelled: "This event was cancelled",
-  CancellationClosed: "Cancellation closed when check-in opened",
+  CancellationClosed: "The cancellation deadline has passed",
+  AttendeesAlreadyAdmitted: "Cancellation closed after the first attendee checked in",
   RefundUnavailable: "There is no claimable refund for this ticket",
+  InvalidStandbyRevocation: "The revocation signature is invalid or the standby order is no longer active",
   InvitationRequired: "This waitlist requires an organizer invitation",
   StaleWaitlistEntry: "The waitlist entry changed. Check status and try again.",
   InvalidWaitlistAuthorization: "The waitlist signature is invalid or expired. Sign a new request.",
@@ -107,7 +109,7 @@ const staticFiles = new Map<string, [string, string]>([
 async function readBody(request: IncomingMessage, limit = 8_192): Promise<Record<string, unknown>> {
   const parts: Buffer[] = [];
   let size = 0;
-  for await (const chunk of request) {
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += bytes.length;
     if (size > limit) throw new HttpError(413, "Request body too large");
@@ -160,10 +162,20 @@ async function queueResponse(
   if (!order) return status;
   const { signature: _, ...terms } = order;
   const [nonce, amount, revoked] = await client.readContract({
-    ...contract(event), functionName: "standbyAuthorization", args: [tierId, buyer, order.orderRef],
+    ...contract(event), blockNumber: state.block, functionName: "standbyAuthorization", args: [tierId, buyer, order.orderRef],
   });
-  const active = !revoked && nonce === order.nonce && state.time < BigInt(order.validBefore) && !state.cancelled;
-  return { ...status, standby: { ...terms, amount, active, revoked } };
+  const stale = nonce !== order.nonce;
+  const active = !revoked && !stale && state.time < BigInt(order.validBefore) && !state.cancelled;
+  return { ...status, standby: { ...terms, amount, active, revoked: revoked && !stale, stale } };
+}
+
+async function cancellationState(client: ChainClient, event: Deployment, state: Awaited<ReturnType<typeof eventState>>) {
+  const deadline = escrowDeadline(event, state);
+  const hasAdmissions = (event.version ?? 1) >= 6 && await client.readContract({
+    ...contract(event), blockNumber: state.block, functionName: "hasAdmissions",
+  });
+  const open = (event.version ?? 1) >= 2 && !state.cancelled && state.time < deadline && !hasAdmissions;
+  return { deadline, hasAdmissions, open };
 }
 
 function requireVersion(event: Deployment, minimum: number) {
@@ -175,8 +187,10 @@ function getHash(input: unknown) {
   return input.toLowerCase() as `0x${string}`;
 }
 
-function getSignature(input: unknown) {
-  if (typeof input !== "string" || !isHex(input) || input.length !== 132) throw new HttpError(400, "Invalid wallet signature");
+function getPaymentSignature(input: unknown) {
+  if (typeof input !== "string" || input.length !== 132 || !isHex(input)) {
+    throw new HttpError(400, "tUSD8 payment authorization requires a 65-byte ECDSA signature");
+  }
   return input;
 }
 
@@ -265,10 +279,10 @@ async function prepare(client: ChainClient, event: Deployment, input: Record<str
       data: encodeFunctionData({ abi: seatRelistAbi, functionName: "acceptOffer", args: [ticketId, offerId] }),
     });
   } else if (input.action === "check-in") {
-    const signature = getSignature(input.signature);
+    const signature = validated(() => walletSignature(input.signature));
     const args = [
-      getUint(input.ticketId), getUint(input.ownershipVersion), getBuyer(input.holder),
-      getUint(input.gateEpoch), getUint(input.deadline), signature,
+      getUint(input.ticketId), getUint64(input.ownershipVersion), getBuyer(input.holder),
+      getUint64(input.gateEpoch), getUint64(input.deadline), signature,
     ] as const;
     await client.simulateContract({ ...target, account: buyer, functionName: "checkIn", args });
     requests.push({
@@ -277,6 +291,11 @@ async function prepare(client: ChainClient, event: Deployment, input: Record<str
   } else if (input.action === "revoke-standby") {
     requireVersion(event, 3);
     const args = [getTier(event, input.tierId), getHash(input.orderRef), getHash(input.nonce)] as const;
+    if ((event.version ?? 1) >= 6) {
+      const { result } = await client.simulateContract({ ...target, account: buyer, functionName: "revokeStandby", args });
+      if (result === 1) return { requests };
+      if (result === 2) throw new HttpError(409, "This standby order is no longer current. Check your waitlist status and tickets.");
+    }
     const data = encodeFunctionData({ abi: seatRelistAbi, functionName: "revokeStandby", args });
     requests.push({ to: event.address, label: "Revoke standby authorization", data });
   } else if (input.action === "refund") {
@@ -322,14 +341,18 @@ async function prepare(client: ChainClient, event: Deployment, input: Record<str
     requireVersion(event, 2);
     const escrow = (event.version ?? 1) >= 5;
     if (escrow && input.action === "fund-cancellation") throw new HttpError(409, "This event already holds refunds in escrow");
-    const [roles, state, amount] = await Promise.all([
-      eventRoles(client, event), eventState(client, event),
-      client.readContract({ ...target, functionName: "refundableAmount" }),
-    ]);
+    const [roles, state] = await Promise.all([eventRoles(client, event), eventState(client, event)]);
     const fundingOnly = input.action === "fund-cancellation";
     if (!sameAddress(buyer, fundingOnly ? roles.treasury : roles.organizer)) throw new HttpError(403, "Connect the authorized wallet");
-    if (state.cancelled || state.time >= state.checkInOpen) throw new HttpError(409, "Cancellation is closed");
-    if (!escrow && amount > 0n && sameAddress(buyer, roles.treasury)) await approveIfNeeded(amount);
+    const cancellation = await cancellationState(client, event, state);
+    if (!cancellation.open) {
+      const code = state.cancelled ? "EventIsCancelled" : state.time >= cancellation.deadline ? "CancellationClosed" : "AttendeesAlreadyAdmitted";
+      throw new HttpError(409, contractErrors[code], code);
+    }
+    if (!escrow && sameAddress(buyer, roles.treasury)) {
+      const amount = await client.readContract({ ...target, blockNumber: state.block, functionName: "refundableAmount" });
+      if (amount > 0n) await approveIfNeeded(amount);
+    }
     if (!fundingOnly) {
       const data = encodeFunctionData({ abi: seatRelistAbi, functionName: "cancelEvent" });
       if (!requests.length) await client.simulateContract({ ...target, account: buyer, functionName: "cancelEvent" });
@@ -341,7 +364,9 @@ async function prepare(client: ChainClient, event: Deployment, input: Record<str
       eventState(client, event), client.readContract({ ...target, functionName: "refundableAmount" }),
     ]);
     if (state.cancelled) throw new HttpError(409, "A cancelled event keeps its escrow for refunds");
-    if (state.time < state.checkInOpen) throw new HttpError(409, "Proceeds release when check-in opens");
+    if (state.time < escrowDeadline(event, state)) {
+      throw new HttpError(409, (event.version ?? 1) >= 6 ? "Proceeds release when check-in closes" : "Proceeds release when check-in opens");
+    }
     if (held === 0n) throw new HttpError(409, "There are no proceeds to release");
     await client.simulateContract({ ...target, account: buyer, functionName: "releaseProceeds" });
     requests.push({
@@ -355,6 +380,7 @@ async function prepare(client: ChainClient, event: Deployment, input: Record<str
 }
 
 interface Services {
+  showcaseReturns?: import("./showcase-returns.js").ShowcaseReturns;
   worker?: Worker;
   relay?: Relay;
   push?: Push;
@@ -375,12 +401,20 @@ const waitlistTypes = {
   ],
 } as const;
 const WAITLIST_SIGNATURE_SECONDS = 120n;
+const STANDBY_REVOCATION_SECONDS = 300n;
+const standbyRevocationTypes = {
+  EIP712Domain: waitlistTypes.EIP712Domain,
+  StandbyRevocation: [
+    { name: "tierId", type: "uint256" }, { name: "buyer", type: "address" },
+    { name: "orderRef", type: "bytes32" }, { name: "nonce", type: "bytes32" }, { name: "deadline", type: "uint64" },
+  ],
+} as const;
 
 export function api(client: ChainClient, store: Store, deployments: Deployment[], origin: URL, services: Services = {}) {
   const auditSigner = queueAuditSigner(store.queueAuditKey(generatePrivateKey));
-  const primaryAuth = new Auth(origin, deployments[0].chainId, store);
+  const primaryAuth = new Auth(origin, client, store);
   const legacyOrigin = services.legacyOrigin;
-  const legacy = legacyOrigin && { origin: legacyOrigin, auth: new Auth(legacyOrigin, deployments[0].chainId, store) };
+  const legacy = legacyOrigin && { origin: legacyOrigin, auth: new Auth(legacyOrigin, client, store) };
   const allowedOrganizers = (setting("SEATRELIST_ORGANIZERS") ?? "").split(",").filter(Boolean).map((wallet) => getBuyer(wallet.trim()));
   const cachedStates = new Map<Address, { until: number; value: ReturnType<typeof eventState> }>();
   const agentRegistry = services.agentRegistry;
@@ -483,7 +517,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
     if (deadline <= state.time || deadline > state.time + WAITLIST_SIGNATURE_SECONDS || (join && deadline > state.resaleClose)) {
       throw new HttpError(409, "Sign a waitlist request with a current deadline");
     }
-    const signature = getSignature(input.signature);
+    const signature = validated(() => walletSignature(input.signature));
     const hash = await services.worker?.relayWaitlistUpdate(event, [tierId, buyer, join, entryId, deadline, signature]);
     if (!hash) throw new HttpError(503, "The queue worker is confirming another transaction. Try again shortly.", "QueueTransactionPending");
     return { hash };
@@ -569,6 +603,23 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       }
       agentProof = { ...saved, buyer, entryId: scopeEntryId, orderSalt: agentOrderSalt(saved, buyer) };
     }
+    if (!existingRef && (event.version ?? 1) >= 6) {
+      const previous = store.standbyOrder(entry.entryId);
+      if (previous) {
+        const blockNumber = state.block - BigInt((services.confirmations ?? 2) - 1);
+        if (blockNumber < BigInt(event.deployBlock)) throw new HttpError(409, "Wait for the current standby order to settle");
+        const [confirmed, [nonce, , revoked]] = await Promise.all([
+          client.getBlock({ blockNumber }),
+          client.readContract({ ...target, blockNumber, functionName: "standbyAuthorization", args: [tierId, buyer, previous.orderRef] }),
+        ]);
+        if (!revoked && nonce === previous.nonce && confirmed.timestamp < BigInt(previous.validBefore)) {
+          throw new HttpError(409, "Wait for the current standby order to expire or for its revocation to be confirmed");
+        }
+        if (!store.stopStandby(entry.entryId, previous.orderRef)) {
+          throw new HttpError(409, "The worker submitted an offer. Check its receipt before changing standby.");
+        }
+      }
+    }
     const orderRef = agentProof ? agentOrderReference(agentProof) : existingRef ?? store.standbyReference(entry.entryId);
     if (existingRef && existingRef !== orderRef) throw new HttpError(409, "This standby order changed. Review the agent request again.");
     const [nonce, amount, revoked] = await client.readContract({ ...target, functionName: "standbyAuthorization", args: [tierId, buyer, orderRef] });
@@ -579,11 +630,30 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
     return { ...typed, entryId: entry.entryId, orderRef, ...(agentProof && { agentProof }) };
   }
 
+  async function standbyRevocationTerms(event: Deployment, tierId: bigint, buyer: Address, orderRef: Hash, nonce: Hash) {
+    const entry = new Projection(store, event).entry(String(tierId), buyer);
+    const order = entry && store.standbyOrder(entry.id);
+    if (!order || order.orderRef !== orderRef || order.nonce !== nonce) {
+      throw new HttpError(409, "This standby order changed. Refresh your waitlist entry.");
+    }
+    const state = await eventState(client, event);
+    const [currentNonce, , revoked] = await client.readContract({
+      ...contract(event), blockNumber: state.block, functionName: "standbyAuthorization", args: [tierId, buyer, orderRef],
+    });
+    if (nonce !== currentNonce) throw new HttpError(409, "This standby order is no longer current. Check your waitlist status and tickets.");
+    const validBefore = BigInt(order.validBefore);
+    const expires = state.time + STANDBY_REVOCATION_SECONDS;
+    const deadline = validBefore < expires ? validBefore : expires;
+    if (!revoked && (state.cancelled || deadline <= state.time)) throw new HttpError(409, "This standby order is no longer active");
+    return { revoked, time: state.time, deadline };
+  }
+
   async function standbyRequest(request: IncomingMessage, event: Deployment, tierId: bigint, buyer: Address) {
     requireVersion(event, 3);
     const input = await readBody(request);
     const current = () => new Projection(store, event).status(String(tierId), buyer);
     if (request.method === "DELETE") {
+      if ((event.version ?? 1) >= 6) throw new HttpError(409, "Use an on-chain revocation to turn off signed auto-buy");
       const entry = current();
       if (!entry.entryId || entry.entryId !== input.entryId) throw new HttpError(409, "Refresh your waitlist entry");
       if (!store.stopStandby(entry.entryId, getHash(input.orderRef))) {
@@ -597,7 +667,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       const draft = await prepareStandby(event, tierId, buyer, input.entryId, validBefore,
         prepareOnly ? undefined : getHash(input.orderRef), agentRequest);
       if (prepareOnly) return draft;
-      const signature = getSignature(input.signature);
+      const signature = getPaymentSignature(input.signature);
       if (!await verifyTypedData({ ...draft, domain: { ...draft.domain, chainId: BigInt(event.chainId) },
         address: buyer, signature }).catch(() => false)) {
         throw new HttpError(400, "The standby signature does not match these terms or this wallet");
@@ -699,6 +769,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
           })),
           confirmations: services.confirmations ?? 2, pushKey: services.push?.publicKey,
           workerAddress: services.worker?.signer,
+          workerAddresses: services.worker?.signers,
           agentRegistry,
         });
       }
@@ -711,13 +782,17 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       }
       if (request.method === "POST" && pathname === "/auth/verify") {
         const body = await readBody(request);
-        const session = await auth.verify(body.nonce, body.signature);
-        if (!session) throw new HttpError(401, "Challenge expired or signature does not match");
+        const signature = validated(() => walletSignature(body.signature));
+        const session = await auth.verify(body.nonce, signature).catch(() => {
+          throw new HttpError(503, "Wallet sign-in is temporarily unavailable. Try again shortly.");
+        });
+        if (!session) throw new HttpError(401, "Challenge expired or the signature did not match this wallet. Sign in again.");
         return send(response, session);
       }
       if (request.method === "GET" && pathname === "/health") {
         return send(response, { indexed: deployments.map((event) => ({
-          address: event.address, cursor: store.cursor(event.address), ...services.worker?.diagnostics(event),
+          address: event.address, cursor: store.cursor(event.address),
+          worker: services.worker?.availability(event) ?? "disabled", ...services.worker?.diagnostics(event),
         })), worker: services.worker?.signer ? "automatic" : "disabled" });
       }
       if (pathname.startsWith("/transactions/") && request.method === "GET") {
@@ -770,7 +845,9 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
           store.registerEvent(event);
           deployments.push(event);
         }
-        return send(response, { event: { ...event, relay: Boolean(services.relay) } });
+        return send(response, { event: {
+          ...event, waitlistMode: hasOnchainWaitlist(event) ? "onchain" : "service", relay: Boolean(services.relay),
+        } });
       }
 
       const [, prefix, eventName, section, id, ...extra] = pathname.split("/");
@@ -793,10 +870,11 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         const state = await eventState(client, event);
         if (request.method === "GET" && !id) {
           const projection = new Projection(store, event);
-          const [gas, refundableAmount, restricted] = await Promise.all([
+          const [gas, refundableAmount, restricted, cancellation] = await Promise.all([
             client.getBalance({ address: roles.operator }),
             (event.version ?? 1) >= 2 ? client.readContract({ ...target, blockNumber: state.block, functionName: "refundableAmount" }) : null,
             onchain ? client.readContract({ ...target, blockNumber: state.block, functionName: "waitlistRestricted" }) : projection.access.restricted,
+            cancellationState(client, event, state),
           ]);
           let refundFunding;
           let escrow;
@@ -810,10 +888,11 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
             escrow = {
               held: refundableAmount, primaryProceeds, importBacking: refundableAmount - primaryProceeds, serviceFeeBps, serviceFeeRecipient,
               fee: primaryProceeds * BigInt(serviceFeeBps) / 10_000n,
-              releasable: !state.cancelled && state.time >= state.checkInOpen && refundableAmount > 0n,
+              releaseAt: cancellation.deadline,
+              releasable: !state.cancelled && state.time >= cancellation.deadline && refundableAmount > 0n,
             };
-            if (!state.cancelled && state.time < state.checkInOpen) refundFunding = { authorized: true, hasFunds: true, escrow: true };
-          } else if (refundableAmount !== null && !state.cancelled && state.time < state.checkInOpen) {
+            if (cancellation.open) refundFunding = { authorized: true, hasFunds: true, escrow: true };
+          } else if (refundableAmount !== null && cancellation.open) {
             const token = { address: event.token, abi: erc20Abi, blockNumber: state.block };
             const [allowance, balance] = refundableAmount === 0n ? [0n, 0n] : await Promise.all([
               client.readContract({ ...token, functionName: "allowance", args: [roles.treasury, event.address] }),
@@ -822,11 +901,11 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
             refundFunding = { authorized: allowance >= refundableAmount, hasFunds: balance >= refundableAmount };
           }
           return send(response, {
-            ...roles, state, refundableAmount, refundFunding, escrow, canManage: organizer, canFund: treasury,
+            ...roles, state, cancellation, refundableAmount, refundFunding, escrow, canManage: organizer, canFund: treasury,
             gates: gatesFor(store, event), restricted, wallets: organizer ? [...projection.access.wallets] : [],
             operatorGas: formatEther(gas), cursor: store.cursor(event.address) ?? null,
             worker: services.worker?.availability(event, roles.operator) ?? "disabled",
-            ...services.worker?.diagnostics(event),
+            ...services.worker?.diagnostics(event, roles.operator),
             backlog: projection.backlog(state.cancelled || state.time >= state.resaleClose),
           });
         }
@@ -908,12 +987,48 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         if (balance < tier.price) throw new HttpError(409, "Insufficient tUSD8 balance");
         return send(response, await services.relay.authorizePrimary(event, buyer, tierId, purchaseId));
       }
-      if (section === "relay" && !id && request.method === "POST") {
-        requireVersion(event, 2);
-        if (!services.relay) throw new HttpError(503, "Gas-sponsored checkout is disabled");
+      if (section === "standby-revocation" && !id && request.method === "POST") {
+        requireVersion(event, 6);
+        if (!services.relay) throw new HttpError(503, "Sponsored standby revocation is disabled");
         const buyer = walletSession(request);
         const input = await readBody(request);
-        const signed = [getUint(input.validAfter), getUint(input.validBefore), getSignature(input.signature)] as const;
+        const tierId = getTier(event, input.tierId);
+        const orderRef = getHash(input.orderRef);
+        const nonce = getHash(input.nonce);
+        const { revoked, deadline } = await standbyRevocationTerms(event, tierId, buyer, orderRef, nonce);
+        if (revoked) return send(response, { completed: true });
+        return send(response, {
+          domain: { name: "SeatRelist", version: "1", chainId: event.chainId, verifyingContract: event.address },
+          primaryType: "StandbyRevocation", types: standbyRevocationTypes, message: { tierId, buyer, orderRef, nonce, deadline },
+        });
+      }
+      if (section === "relay" && !id && request.method === "POST") {
+        requireVersion(event, 2);
+        if (!services.relay) throw new HttpError(503, "Gas sponsorship is disabled");
+        const buyer = walletSession(request);
+        const input = await readBody(request);
+        if (input.action === "refund") {
+          requireVersion(event, 6);
+          const hash = await services.relay.submitRefund(event, buyer, getUint(input.ticketId));
+          return send(response, hash ? { hash } : { completed: true });
+        }
+        if (input.action === "revoke-standby") {
+          requireVersion(event, 6);
+          const tierId = getTier(event, input.tierId);
+          const orderRef = getHash(input.orderRef);
+          const nonce = getHash(input.nonce);
+          const deadline = getUint64(input.deadline);
+          const signature = validated(() => walletSignature(input.signature));
+          const hash = await services.relay.submitStandbyRevocation(event, [tierId, buyer, orderRef, nonce, deadline, signature], async () => {
+            const terms = await standbyRevocationTerms(event, tierId, buyer, orderRef, nonce);
+            if (terms.revoked) return true;
+            if (deadline <= terms.time || deadline > terms.deadline) throw new HttpError(409, "Sign a standby revocation with a current deadline");
+            return false;
+          });
+          return send(response, hash ? { hash } : { completed: true });
+        }
+        if (input.action !== undefined) throw new HttpError(400, "Unknown sponsored action");
+        const signed = [getUint(input.validAfter), getUint(input.validBefore), getPaymentSignature(input.signature)] as const;
         if (input.purchaseId === undefined) {
           const hash = await services.relay.submit(event, buyer, getUint(input.ticketId), getUint(input.offerId), ...signed);
           return send(response, { hash });
@@ -978,8 +1093,14 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
           url.searchParams.has("fresh") ? eventState(client, event) : lifecycle(event),
           client.readContract({ ...target, functionName: "queueOperator" }),
         ]);
+        const inventory = services.showcaseReturns;
+        const remaining = inventory?.event === event.address && inventory.tier === String(tierId)
+          ? await client.getTransactionCount({ address: inventory.seller, blockTag: "latest" })
+              .then(nonce => Math.max(0, inventory.listings.length - Math.max(0, nonce - inventory.firstNonce)))
+              .catch(() => undefined)
+          : undefined;
         return send(response, {
-          tierId, ...tier, ...state, chainTime: state.time,
+          tierId, ...tier, ...state, chainTime: state.time, prepaidReturnsToList: remaining,
           worker: services.worker?.availability(event, operator) ?? "disabled",
         });
       }
@@ -1024,8 +1145,9 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       return send(response, await queueResponse(client, store, event, tierId, buyer,
         await withQueueReceipt(event, tier, new Projection(store, event).status(tier, buyer, closed)), state));
     } catch (error) {
-      if (error instanceof HttpError && error.code) return send(response, { error: error.message, code: error.code }, error.status);
-      if (error instanceof HttpError || error instanceof RelayRefusal) return send(response, { error: error.message }, error.status);
+      if (error instanceof HttpError || error instanceof RelayRefusal) {
+        return send(response, { error: error.message, code: error.code }, error.status);
+      }
       if (error instanceof BaseError) {
         const revert = error.walk((cause) => cause instanceof ContractFunctionRevertedError);
         if (revert instanceof ContractFunctionRevertedError && revert.data?.errorName) {

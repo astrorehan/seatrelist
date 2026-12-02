@@ -12,7 +12,8 @@
     "contracts:export": "node scripts/export-contract.mjs",
     "build": "tsc && esbuild qr=scripts/qr-entry.mjs standby=scripts/standby-entry.mjs --bundle --format=esm --minify --outdir=dist/service/public",
     "test": "pnpm build && node --test dist/service/test/*.test.js",
-    "test:browser": "pnpm build && node --test service/test/browser.mjs",
+    "bench:gate": "pnpm build && node service/test/gate-throughput.mjs",
+    "test:browser": "pnpm build && node --test service/test/browser.mjs service/test/contract-wallet-browser.mjs",
     "service": "node dist/service/src/main.js",
     "cli": "node dist/service/src/cli.js"
   },

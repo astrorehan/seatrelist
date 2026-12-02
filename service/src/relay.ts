@@ -1,6 +1,6 @@
 import {
   TransactionReceiptNotFoundError, encodeFunctionData, hashDomain, keccak256, parseAbi, parseSignature,
-  type Address, type Hex, type LocalAccount,
+  type Address, type Hash, type Hex, type LocalAccount,
 } from "viem";
 import { contract, sameAddress, type ChainClient, type Deployment } from "./chain.js";
 import { setting } from "./config.js";
@@ -14,7 +14,7 @@ const PRIMARY_AUTHORIZATION_SECONDS = 600n;
 
 /** A request the relayer declines. The API returns the message and status to the buyer. */
 export class RelayRefusal extends Error {
-  constructor(readonly status: 409 | 429 | 503, message: string) { super(message); }
+  constructor(readonly status: 403 | 409 | 429 | 503, message: string, readonly code?: string) { super(message); }
 }
 
 export interface RelayLimits {
@@ -34,9 +34,9 @@ export function relayLimits(): RelayLimits {
   return { walletDaily, globalDaily };
 }
 
-// The relayer signs exactly two calls to registered event contracts: submit builds acceptOfferWithAuthorization
-// and submitPrimary builds buyPrimaryWithAuthorization. Nothing else reaches the signing path.
+// Each entry point constructs its own calldata. Callers supply the terms of an action on a registered event.
 type RelayedCall = { data: Hex; simulate: () => Promise<unknown> };
+type RelayKey = { ticketId: string; offerId: string };
 
 function paymentAuthorization(validAfter: bigint, validBefore: bigint, signature: Hex) {
   const { r, s, yParity } = parseSignature(signature);
@@ -91,7 +91,7 @@ export class Relay {
     return { ...await tokenAuthorization(this.client, event, buyer, value, nonce, block.timestamp - 1n, validBefore), seller };
   }
 
-  /** Typed data for a version 5 primary purchase that the buyer signs and the relayer submits. */
+  /** Typed data for a primary purchase that the buyer signs and the relayer submits. */
   async authorizePrimary(event: Deployment, buyer: Address, tierId: bigint, purchaseId: Hex) {
     const target = contract(event);
     const [block, [nonce, value], saleClose] = await Promise.all([
@@ -124,7 +124,39 @@ export class Relay {
     });
   }
 
-  private async relay(event: Deployment, buyer: Address, key: { ticketId: string; offerId: string }, call: RelayedCall) {
+  async submitRefund(event: Deployment, holder: Address, ticketId: bigint) {
+    if ((event.version ?? 1) < 6) throw new RelayRefusal(409, "Sponsored refunds require a version 6 event");
+    const target = contract(event);
+    const args = [ticketId] as const;
+    const { number: blockNumber } = await this.client.getBlock({ blockTag: "latest" });
+    const [ticket, cancelled] = await Promise.all([
+      this.client.readContract({ ...target, blockNumber, functionName: "getTicket", args }),
+      this.client.readContract({ ...target, blockNumber, functionName: "cancelled" }),
+    ]);
+    if (!sameAddress(ticket.holder, holder)) throw new RelayRefusal(403, "Sign in as the current holder to sponsor this refund");
+    if (!cancelled) throw new RelayRefusal(409, "There is no claimable refund for this ticket", "RefundUnavailable");
+    const functionName = "claimRefund";
+    return this.relay(event, holder, { ticketId: `refund:${ticketId}`, offerId: "" }, {
+      data: encodeFunctionData({ abi: seatRelistAbi, functionName, args }),
+      simulate: () => this.client.simulateContract({ ...target, account: this.account.address, functionName, args }),
+    }, () => this.client.readContract({ ...target, functionName: "refundClaimed", args }));
+  }
+
+  submitStandbyRevocation(
+    event: Deployment, args: readonly [bigint, Address, Hash, Hash, bigint, Hex], checkOrder: () => Promise<boolean>,
+  ) {
+    if ((event.version ?? 1) < 6) throw new RelayRefusal(409, "Sponsored standby revocation requires a version 6 event");
+    const [tierId, buyer, , nonce] = args;
+    const functionName = "revokeStandbyWithAuthorization";
+    return this.relay(event, buyer, { ticketId: `revoke-standby:${tierId}`, offerId: nonce }, {
+      data: encodeFunctionData({ abi: seatRelistAbi, functionName, args }),
+      simulate: () => this.client.simulateContract({ ...contract(event), account: this.account.address, functionName, args }),
+    }, checkOrder);
+  }
+
+  private relay(event: Deployment, buyer: Address, key: RelayKey, call: RelayedCall): Promise<Hash>;
+  private relay(event: Deployment, buyer: Address, key: RelayKey, call: RelayedCall, completed: () => Promise<boolean>): Promise<Hash | null>;
+  private async relay(event: Deployment, buyer: Address, key: RelayKey, call: RelayedCall, completed?: () => Promise<boolean>) {
     if (this.busy) throw new RelayRefusal(503, "Relayer is processing another request. Try again shortly.");
     this.busy = true;
     try {
@@ -134,6 +166,7 @@ export class Relay {
       if (pending) await this.reconcile(pending);
       const stored = this.store.relayJob(event.address, key.ticketId, key.offerId);
       if (stored && (stored.outcome === null || stored.outcome === "success")) return stored.hash;
+      if (await completed?.()) return null;
       if (this.store.pendingRelay(this.account.address)) throw new RelayRefusal(503, "Relayer is waiting for a previous transaction. Try again shortly.");
       const since = Date.now() - DAY;
       if (this.store.relayCount(since, buyer) >= this.limits.walletDaily) {

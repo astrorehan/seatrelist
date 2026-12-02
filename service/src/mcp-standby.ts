@@ -72,7 +72,7 @@ export function registerStandbyTools(server: McpServer, origin: URL, services: S
       waitlistMode: hasOnchainWaitlist(event) ? "onchain" : "service",
       agentRegistry: services.agentCheckout?.registry,
       asOfBlock: String(state.block), chainTime: Number(state.time), resaleClose: Number(state.resaleClose), deskUrl: url.href,
-      // Version 5 tickets are wallet-visible tokens, and the event contract holds every ticket's refund until check-in.
+      // V5 and V6 tickets use the event contract for token ownership and refund escrow.
       ...((event.version ?? 1) >= 5 ? { ticketToken: "ERC-721, locked under ERC-5192", refundsEscrowed: true } : {}) };
   }
 
@@ -123,7 +123,7 @@ export function registerStandbyTools(server: McpServer, origin: URL, services: S
     title: "Prepare one standby purchase for wallet review",
     description: "Prepare a one-ticket EIP-3009 request with an exact contract price and user-approved deadline. Give the buyer the review URL. A registered agent can sign the AgentStandbyRequest described in the SeatRelist API docs to bind its identity. The buyer signs the payment in their wallet.",
     inputSchema: selection.extend({
-      entryId: positiveId.optional().describe("Optional waiting entry ID. For a signed agent request on V5 use onchainEntryId."),
+      entryId: positiveId.optional().describe("Optional waiting entry ID. For a signed agent request on an on-chain queue, use onchainEntryId."),
       validBefore: z.int().positive().describe("Deadline chosen by the buyer in Unix seconds, no later than resaleClose"),
       agentId: positiveId.optional().describe("ERC-721 ID in the SeatRelist Agent Registry"),
       agentSalt: z.string().regex(/^0x[0-9a-fA-F]{64}$/).optional().describe("Fresh bytes32 salt signed by the agent operator"),

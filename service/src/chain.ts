@@ -21,6 +21,7 @@ import { seatRelistAbi } from "./generated/seatRelist.js";
 export const AEVUM_CHAIN_ID = 44005;
 export const AEVUM_RPC = "https://rpc-test.qday.info";
 export const AEVUM_EXPLORER = "https://explorer-test.qday.info";
+export const EVENT_CONTRACT_VERSION = 6;
 export const TUSD8 = getAddress("0x456569838f1d43009A91ebA4263147Afd7233483");
 // Multicall3 at its canonical address on Aevum Testnet. Read-only snapshots use it to read many views in one eth_call.
 export const AEVUM_MULTICALL3 = getAddress("0xcA11bde05977b3631167028862bE2a173976CA11");
@@ -82,7 +83,7 @@ export function eventDetails(value: unknown, categoryCount: number): EventDetail
 }
 
 /**
- * Platform service fee written into new version 5 events. It is off unless both settings are present.
+ * Platform service fee written into new events. It is off unless both settings are present.
  * The contract caps it at 100 basis points and takes it only from released primary proceeds.
  */
 export function serviceFee(): { serviceFeeRecipient: Address; serviceFeeBps: number } {
@@ -155,8 +156,8 @@ export function parseDeployment(value: unknown): Deployment {
     chainId <= 0 || typeof deployBlock !== "number" || !Number.isSafeInteger(deployBlock) || deployBlock < 0 ||
     typeof deployTx !== "string" || !isHash(deployTx) || !Array.isArray(categories) || categories.length === 0 ||
     !categories.every((category): category is string => typeof category === "string" && !!category.trim()) ||
-    (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5) ||
-    (onchainWaitlist !== undefined && (onchainWaitlist !== true || version !== 5))
+    typeof version !== "number" || !Number.isInteger(version) || version < 1 || version > EVENT_CONTRACT_VERSION ||
+    (onchainWaitlist !== undefined && (onchainWaitlist !== true || version < 5))
   ) throw new Error("Invalid deployment manifest fields");
   const token = address(entry.token);
   let demoListing: Deployment["demoListing"];
@@ -169,7 +170,7 @@ export function parseDeployment(value: unknown): Deployment {
   if (chainId === AEVUM_CHAIN_ID && !sameAddress(token, TUSD8)) throw new Error("Aevum requires official tUSD8");
   return {
     name, chainId, address: address(entry.address), token, deployBlock, deployTx, categories, version,
-    ...(onchainWaitlist === true ? { onchainWaitlist } : {}),
+    ...(onchainWaitlist === true || version >= 6 ? { onchainWaitlist: true } : {}),
     ...(entry.details === undefined ? {} : { details: eventDetails(entry.details, categories.length) }),
     ...(demoListing ? { demoListing } : {}),
   };
@@ -193,7 +194,11 @@ export function contract(deployment: Deployment) {
 }
 
 export function hasOnchainWaitlist(deployment: Deployment) {
-  return deployment.onchainWaitlist === true;
+  return deployment.onchainWaitlist === true || (deployment.version ?? 1) >= 6;
+}
+
+export function escrowDeadline(deployment: Deployment, state: { checkInOpen: bigint; checkInClose: bigint }) {
+  return (deployment.version ?? 1) >= 6 ? state.checkInClose : state.checkInOpen;
 }
 
 export async function verifyDeployment(client: ChainClient, deployment: Deployment) {

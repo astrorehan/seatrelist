@@ -686,7 +686,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await msg(page, `${name} is registered.`);
       const newEvent = events.at(-1);
       assert.equal(newEvent.name, name);
-      assert.equal(newEvent.version, 5);
+      assert.equal(newEvent.version, 6);
       assert.equal(store.registeredEvents().at(-1).address, newEvent.address);
       await until(async () => store.cursor(newEvent.address), "Event did not index");
       return newEvent;
@@ -963,6 +963,11 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await admin.page.goto(app(event, "organizer"));
       await admin.page.getByRole("button", { name: "Open organizer tools" }).click();
       await watchText(admin.page, "#escrow-status", "0.01 tUSD8 (1% of ticket sales)");
+      await watchText(admin.page, "#refund-status", "Cancellation closed after the first attendee checked in.");
+      assert.equal(await admin.page.getByRole("button", { name: "Release proceeds to the treasury" }).isVisible(), false);
+      await control.setNextBlockTimestamp({ timestamp: (await eventState(client, event)).checkInClose });
+      await control.mine({ blocks: 1 });
+      await admin.page.getByRole("button", { name: "Open organizer tools" }).click();
       await admin.page.getByRole("button", { name: "Release proceeds to the treasury" }).click();
       await msg(admin.page, "Proceeds released to the treasury.");
       await until(() => store.events(event.address).some(({ name }) => name === "EscrowReleased"), "Escrow release did not index");
@@ -988,22 +993,31 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await admin.page.locator("#role-change").selectOption("operator");
       await admin.page.locator("#role-wallet").fill(buyer.address);
       await admin.page.getByRole("button", { name: "Update role" }).click();
-      await watchText(admin.page, "#admin-health", "Queue paused. Worker uses a different wallet");
+      await watchText(admin.page, "#admin-health", /Queue paused.*operator/);
       await watchText(admin.page, "#refund-status", "The contract holds 1.00 tUSD8 in escrow");
       await watchText(admin.page, "#escrow-status", "From ticket sales");
       assert.equal(await admin.page.getByRole("button", { name: "Approve treasury funding" }).isVisible(), false);
+      await control.setNextBlockTimestamp({ timestamp: (await eventState(client, cancelled)).checkInOpen });
+      await control.mine({ blocks: 1 });
+      await admin.page.getByRole("button", { name: "Open organizer tools" }).click();
+      await watchText(admin.page, "#refund-status", "You can cancel until check-in closes, provided nobody has checked in.");
     }
     await admin.page.getByLabel("Close sales and check-in, and refund every current holder").check();
     await admin.page.getByRole("button", { name: "Cancel event", exact: true }).click();
     await msg(admin.page, "Event cancelled.");
     await watchText(admin.page, "#refund-status", "1.00 tUSD8 remains claimable");
+    const sellerGas = await client.getBalance({ address: seller.address });
+    if (control) await control.setBalance({ address: seller.address, value: 0n });
     await navigateProduct(sellerUI.page, "My tickets");
-    await sellerUI.page.getByRole("button", { name: "Claim refund" }).click();
+    await sellerUI.page.getByRole("button", { name: "Claim refund · no gas needed" }).click();
     await msg(sellerUI.page, "Refund for ticket #1 confirmed.");
+    assert.equal(await client.getBalance({ address: seller.address }), control ? 0n : sellerGas);
+    if (control) await control.setBalance({ address: seller.address, value: sellerGas });
     await until(() => store.events(cancelled.address).some(({ name }) => name === "TicketRefunded"), "Refund did not index");
     const refundReport = await buildReport(client, store, cancelled);
     assert.equal(refundReport.refundUSD8, "1");
     assert.equal(refundReport.fundedUSD8, "0");
+    assert.equal(refundReport.evidence.find(({ payments }) => payments.some(({ kind }) => kind === "refund")).feePayer, sponsor.address);
     const csv = await fromPage(origin, organizer, `/events/${cancelled.address}/admin/report?format=csv`, "GET");
     assert.match(await csv.text(), /refund,.*1,1/);
     if (control) {
@@ -1082,8 +1096,9 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
         await statusReady;
         await route.continue();
       });
+      await control.setBalance({ address: first.address, value: 0n });
       try {
-        await firstUI.page.getByRole("button", { name: "Revoke signed permission" }).click();
+        await firstUI.page.getByRole("button", { name: "Turn off auto-buy · no gas needed" }).click();
         await msg(firstUI.page, "Revocation confirmed. Updating status…");
         assert.doesNotMatch(await firstUI.page.locator("#queue-status").innerText(), /Auto-buy is on/);
       } finally {
@@ -1093,11 +1108,11 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await firstUI.page.unroute(reconcile);
       await watchText(firstUI.page, "#queue-status", "Signed permission revoked.");
       await watchText(firstUI.page, "#queue-status", "Position 1 on the waitlist");
-      await firstUI.page.getByRole("button", { name: "Turn off auto-buy and keep my place" }).click();
-      await msg(firstUI.page, "Auto-buy is off. Your place in line is unchanged.");
+      assert.equal(await client.getBalance({ address: first.address }), 0n);
+      const revokedLog = await until(() => store.events(standbyEvent.address).find(({ name }) => name === "StandbyRevoked"), "Revocation did not index");
+      assert.equal(address((await client.getTransaction({ hash: revokedLog.tx })).from), sponsor.address);
       const queuePath = `/events/${standbyEvent.address}/tiers/1/queue/me`;
       const beforeLeaving = await (await fromPage(origin, first, queuePath, "GET")).json();
-      await control.setBalance({ address: first.address, value: 0n });
       await firstUI.page.getByRole("button", { name: "Leave waitlist" }).click();
       await watchText(firstUI.page, "#queue-status", "Waitlist entry withdrawn");
       await msg(firstUI.page, "Left the waitlist");

@@ -1,4 +1,4 @@
-import { configuredAgentRegistry, databasePath, setting } from "./config.js";
+import { configuredAgentRegistry, configuredQueueOperators, databasePath, setting } from "./config.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { dirname } from "node:path";
@@ -16,7 +16,7 @@ import { auditCheckpointSchema, queueReceiptSchema, type AuditCheckpoint, type Q
 import { AuditFailure, fetchQueueAudit, verifyQueueAudit } from "./queue-verify.js";
 import { buildReport, inspectReceipt, reportCsv } from "./report.js";
 import { Store } from "./store.js";
-import { accountFrom, checkIn, deployEvent, parseEventSetup, signCheckIn, transferUSD8, write, type Permit } from "./transactions.js";
+import { accountFrom, assertWritableChain, checkIn, deployEvent, parseEventSetup, signCheckIn, transferUSD8, write, type Permit } from "./transactions.js";
 import { Worker, workerOptions } from "./worker.js";
 
 const [command, ...args] = process.argv.slice(2);
@@ -97,7 +97,7 @@ async function commandDeploy() {
   await recordDeploy(await deployEvent(client, accountFrom("SEATRELIST_DEPLOYER_KEY"), setup));
 }
 
-// Records version 5 escrow, gas-free checkout and refunds on Aevum, then adds the events to the manifest.
+// Records escrow, gas-free checkout and refunds on Aevum, then adds the events to the manifest.
 async function commandEscrowDemo() {
   const client = await connect(chainId);
   const token = chainId === AEVUM_CHAIN_ID ? TUSD8 : address(setting("SEATRELIST_TOKEN"));
@@ -276,22 +276,23 @@ async function main() {
     return out({ operator: change, hash: result.transactionHash });
   }
   if (command === "queue-once" || command === "queue-recover") {
+    assertWritableChain(event.chainId);
+    const operators = configuredQueueOperators();
+    if (!operators.length) throw new Error("Configure a queue operator in SEATRELIST_OPERATOR_KEY or SEATRELIST_OPERATOR_KEYS");
     const events = await knownEvents();
     const store = new Store(databasePath(event.chainId), event.chainId);
     try {
-      const worker = new Worker(client, store, [event, ...events.filter((entry) => entry.address !== event.address)],
-        workerOptions(), accountFrom("SEATRELIST_OPERATOR_KEY"));
+      const worker = new Worker(client, store, events, workerOptions(), operators);
       if (command === "queue-recover") return out(await worker.releaseExpired(event));
       const state = await worker.tick(event.address);
-      const pending = store.nextJob();
-      return out({ state, pending: pending ? { hash: pending.hash, event: pending.event, nonce: pending.nonce } : null });
+      return out({ state, ...worker.diagnostics(event) });
     } finally {
       store.close();
     }
   }
   if (command === "release-proceeds") {
-    // Version 5 escrow releases to the treasury once check-in opens. Any wallet can send it, so use the deployer key.
-    if ((event.version ?? 1) < 5) throw new Error("Escrow release needs a version 5 event");
+    // The contract enforces the release deadline and lets any wallet submit the call.
+    if ((event.version ?? 1) < 5) throw new Error("Escrow release needs a version 5 or later event");
     const caller = accountFrom("SEATRELIST_DEPLOYER_KEY");
     await client.simulateContract({ ...contract(event), account: caller.address, functionName: "releaseProceeds" });
     const result = await write(client, caller, {

@@ -1,5 +1,5 @@
 import { decodeAbiParameters, encodeFunctionData, encodePacked, keccak256, parseAbiParameters, size, slice, stringToHex, zeroAddress, zeroHash, type Address, type Hash, type Hex } from "viem";
-import { address, contract, sameAddress, serviceFee, type ChainClient, type Deployment } from "./chain.js";
+import { EVENT_CONTRACT_VERSION, address, contract, sameAddress, serviceFee, type ChainClient, type Deployment } from "./chain.js";
 import { seatRelistAbi, seatRelistBytecode } from "./generated/seatRelist.js";
 import type { Store } from "./store.js";
 
@@ -9,18 +9,22 @@ const previousBuilds = [
   { version: 3, length: 17_163, hash: "0xaf5fad6a02ddafdc36cf75ad923aa5349d15ef4c91ee34b58ad1e4ee53661a1c" },
   { version: 4, length: 18_141, hash: "0xd08d357c991607658ba212067954634475f3b08b453d59cdb0b6302b0f2aeb86" },
   { version: 5, length: 26_573, hash: "0x408658077869e21067c6447201c8c2d3d025717ba2db6221e34b8dac451c974a" },
+  { version: 5, length: 27_999, hash: "0xca0d4f9b08966f3cb28324f16a374dbf7e63723d6e3fcc3f5886440ab5e5911a", onchainWaitlist: true },
 ];
 
 const legacyConstructor = parseAbiParameters(
   "(address paymentToken, address organizer, address treasury, address queueOperator, uint64 saleClose, uint64 resaleClose, uint64 checkInOpen, uint64 checkInClose, uint64 maxOfferDuration) config, (uint256 price, uint32 capacity)[] categories, address[] initialGates",
 );
 
-function creationBuild(input: Hex) {
+function creationBuild(input: Hex): { length: number; version: number; onchainWaitlist?: true } | undefined {
   if (input.toLowerCase().startsWith(seatRelistBytecode.toLowerCase())) {
-    return { length: size(seatRelistBytecode), version: 5, onchainWaitlist: true as const };
+    return { length: size(seatRelistBytecode), version: EVENT_CONTRACT_VERSION, onchainWaitlist: true };
   }
-  for (const { length, hash, version } of previousBuilds) {
-    if (size(input) >= length && keccak256(slice(input, 0, length)) === hash) return { length, version };
+  const length = size(input);
+  for (const build of previousBuilds) {
+    if (length >= build.length && keccak256(slice(input, 0, build.length)) === build.hash) {
+      return { length: build.length, version: build.version, ...(build.onchainWaitlist && { onchainWaitlist: true }) };
+    }
   }
 }
 
@@ -49,7 +53,8 @@ export async function verifiedEvent(
   }
   const constructor = seatRelistAbi.find((entry) => entry.type === "constructor")!;
   const encoded = slice(tx.input, build.length);
-  const [config, tiers] = build.version === 5
+  // Both V5 escrow builds and V6 accept the same constructor arguments.
+  const [config, tiers] = build.version >= 5
     ? decodeAbiParameters(constructor.inputs, encoded)
     : decodeAbiParameters(legacyConstructor, encoded);
   if (!sameAddress(config.organizer, organizer) || !sameAddress(config.paymentToken, token) || tiers.length !== categories.length) {

@@ -38,7 +38,7 @@
         <svg class="icon moon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg>
         <svg class="icon sun" aria-hidden="true"><use href="/assets/icons.svg#sun"></use></svg>
       </button>
-      <a class="button button-small button-primary nav-cta" href="/app?demo=standby#receipts">Standby receipt</a>
+      <a class="button button-small button-primary nav-cta" href="/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&amp;tier=1#tickets">Try standby</a>
     </nav>
   </header>
 
@@ -57,10 +57,10 @@
           <h1 id="hero-heading">Ticketing with fair resale built in.</h1>
           <p class="hero-lead">Sell your event tickets through SeatRelist. After a category sells out, fans who can't attend can get their money back when the next buyer on your waitlist takes their seat. The contract enforces the original price and transfers the ticket and payout together.</p>
           <div class="hero-actions">
-            <a class="button button-large button-primary" href="/app?demo=standby#receipts" aria-describedby="hero-wallet-note">See the 2 tUSD8 receipt <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
-            <a class="button button-large button-outline" href="/app?event=0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9&amp;tier=1#tickets">Join the Lantern Sessions waitlist</a>
+            <a class="button button-large button-primary" href="/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&amp;tier=1#tickets" aria-describedby="hero-wallet-note">Try the live waitlist <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
+            <a class="button button-large button-outline" href="/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&amp;receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts">Verify an agent purchase</a>
           </div>
-          <p class="hero-wallet-note" id="hero-wallet-note">Recorded on QDay Aevum Testnet. <a class="text-link" href="/assets/standby-checkout.mp4">Watch the 2:39 walkthrough</a></p>
+          <p class="hero-wallet-note" id="hero-wallet-note">Live standby costs 0.01 test tUSD8 per ticket. You can inspect the settled receipt without a wallet.</p>
         </div>
 
         <div class="hero-stage" data-phone-stage="3">
@@ -437,7 +437,7 @@
         <h2 class="agent-title" id="agent-search-heading" tabindex="-1">Your AI agent buys. You authorize. Anyone can verify.</h2>
       </header>
 
-      <p class="agent-prompt-sample">“Find one General ticket for Lantern Sessions for up to 2 tUSD8, valid for the next hour.”</p>
+      <p class="agent-prompt-sample">“Find one Standby ticket for Aevum Open House for up to 0.01 tUSD8, valid for the next hour.”</p>
 
       <div class="agent-diagram">
         <svg class="agent-connections" aria-hidden="true">
@@ -549,7 +549,7 @@
         </details>
         <details>
           <summary>What happens if an event is cancelled? <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
-          <p>On version 2 and later events, the organizer can cancel before check-in opens after the treasury funds every outstanding ticket. Current holders can then claim the original tUSD8 price from the contract.</p>
+          <p>At Aevum Open House, the contract holds each ticket’s face value until check-in closes. The organizer can cancel before the first admission while that window is open. After cancellation, each refund goes to the current holder.</p>
         </details>
       </div>
     </section>
@@ -571,7 +571,7 @@
         </details>
         <details name="guarantees">
           <summary>Sponsored resale and refunds <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
-          <p>Version 2 and later events support sponsored resale through a funded relayer and face-value refunds funded by the treasury when the event is cancelled.</p>
+          <p>Aevum Open House supports sponsored resale, standby revocation, and refunds. On cancellation, the event pays the full ticket price from escrow to the current holder.</p>
         </details>
       </div>
     </section>

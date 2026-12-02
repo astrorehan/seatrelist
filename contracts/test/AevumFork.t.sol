@@ -47,7 +47,7 @@ contract AevumForkTest is Test {
         assertEq(TOKEN.balanceOf(address(relay)), PRICE);
 
         uint256 feesBefore = TOKEN.balanceOf(feeRecipient);
-        vm.warp(relay.checkInOpen());
+        vm.warp(relay.checkInClose());
         relay.releaseProceeds();
         assertEq(TOKEN.balanceOf(address(this)) - treasuryBefore, PRICE - PRICE / 100);
         assertEq(TOKEN.balanceOf(feeRecipient) - feesBefore, PRICE / 100);
@@ -80,9 +80,11 @@ contract AevumForkTest is Test {
         vm.expectRevert(abi.encodeWithSelector(SeatRelist.PurchaseAlreadySettled.selector, ticket));
         relay.buyPrimaryWithAuthorization(1, purchaseId, buyer, authorization);
 
+        vm.warp(relay.checkInOpen());
         relay.cancelEvent();
-        vm.prank(buyer);
+        vm.prank(relayer);
         relay.claimRefund(ticket);
+        assertEq(buyer.balance, 0);
         assertEq(TOKEN.balanceOf(buyer), PRICE);
         assertEq(TOKEN.balanceOf(address(relay)), 0);
         assertEq(relay.balanceOf(buyer), 0);

@@ -324,7 +324,7 @@ async function runAnvil(t: TestContext, onchain: boolean) {
     }
     assert.equal(report.evidence.flatMap((entry) => entry.checkIns).length, 1);
 
-    // Version 5 escrow holds ticket sales until check-in, then any wallet releases them net of the fixed service fee.
+    // V6 keeps escrow through check-in. Any wallet can release it net of the fixed fee at the deadline.
     process.env.SEATRELIST_SERVICE_FEE_BPS = "100";
     process.env.SEATRELIST_SERVICE_FEE_RECIPIENT = gate.address;
     const { deployment: escrowEvent } = await deployEvent(client, admin, {
@@ -369,13 +369,16 @@ async function runAnvil(t: TestContext, onchain: boolean) {
       });
       const early = await release();
       assert.equal(early.status, 409);
-      assert.match((await early.json()).error, /check-in opens/);
+      assert.match((await early.json()).error, /check-in closes/);
       const fund = await fetch(`http://127.0.0.1:${endpoint.port}/events/${escrowEvent.address}/prepare`, {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "fund-cancellation", wallet: admin.address }),
       });
       assert.equal(fund.status, 409);
       await control.setNextBlockTimestamp({ timestamp: await client.readContract({ ...contract(escrowEvent), functionName: "checkInOpen" }) });
+      await control.mine({ blocks: 1 });
+      assert.equal((await release()).status, 409);
+      await control.setNextBlockTimestamp({ timestamp: await client.readContract({ ...contract(escrowEvent), functionName: "checkInClose" }) });
       await control.mine({ blocks: 1 });
       const prepared = await release();
       assert.equal(prepared.status, 200);

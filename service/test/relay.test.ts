@@ -50,6 +50,21 @@ test("a retried purchase returns its first transaction without counting against 
     (error) => error instanceof RelayRefusal && error.status === 409);
 });
 
+test("a new attempt consumes its own quota slot even when it replaces a reverted job", () => {
+  const store = new Store(":memory:", 31337);
+  const now = Date.now();
+  const key = { event: event.address, ticketId: "refund:1", offerId: "", buyer, signer: sponsor.address };
+  const first = hashMessage("first attempt");
+  const retry = hashMessage("second attempt");
+  store.saveRelay({ ...key, nonce: 0, hash: keccak256(first), raw: first }, now);
+  store.resolveRelay(keccak256(first), "reverted");
+  store.saveRelay({ ...key, nonce: 1, hash: keccak256(retry), raw: retry }, now);
+  store.saveRelay({ ...key, nonce: 1, hash: keccak256(retry), raw: retry }, now);
+  assert.equal(store.relayCount(now, buyer), 2);
+  assert.equal(store.relayCount(now), 2);
+  store.close();
+});
+
 test("relayer limits reject invalid settings", () => {
   process.env.SEATRELIST_RELAY_WALLET_DAILY = "5";
   process.env.SEATRELIST_RELAY_DAILY = "4";

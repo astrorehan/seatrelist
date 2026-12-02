@@ -117,6 +117,10 @@ test("REST and MCP issue the same scope-bound receipt and expose a paginated pub
   };
   const client = {
     ...publicClient(event.chainId),
+    request: async ({ method }: { method: string }) => {
+      assert.equal(method, "eth_getCode");
+      return "0x";
+    },
     getBlock: async () => ({ hash: tip.hash, timestamp: BigInt(tip.time), number: BigInt(tip.block) }),
     readContract: async ({ functionName }: { functionName: string }) => views[functionName],
   } as unknown as ChainClient;

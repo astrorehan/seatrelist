@@ -1,5 +1,13 @@
 # SeatRelist demo on QDay Aevum Testnet
 
+## Try Aevum Open House
+
+On 2 December, SeatRelist Concierge filled entry #1 in block **4,655,398**. One transaction allocated the seat, paid the seller **0.01 tUSD8** and transferred ticket #1. The buyer signed the queued payment and closed the desk. Its native balance was zero before and after settlement. Select **Verify** on the receipt to inspect the signed agent request. [Public receipt](https://www.seatrelist.xyz/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts) · [Transaction](https://explorer-test.qday.info/tx/0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284) · [Machine-readable evidence](../deployments/judge-purchase.json)
+
+Open the Standby category with a wallet holding 0.01 test tUSD8. Join the on-chain waitlist, select **Allow auto-buy for one ticket**, and close the desk after it confirms. The demo seller supplies 12 prepaid return listings. The worker publishes the next signed seller listing when someone is waiting with an active order and no seat is available. The standard contract and queue worker then allocate the ticket in FIFO order. The attendee sees the seller payment and ticket in **My tickets**. The desk displays the number of prepaid listings remaining. Attendees can continue to return their own tickets after the initial inventory sells. [Standby desk](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=1#tickets)
+
+Choose **Returned seats** for a manual offer from six tickets listed at launch, or **General** for gas-sponsored primary checkout. Primary sales run through 21 December and resale through 22 December at 23:59 WIB. The event has its own funded queue operator. The hosted demonstration seller can broadcast only the twelve pre-signed listings for this event. Its key stays with the deployer. [Manual offers](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=2#tickets) · [General admission](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=3#tickets)
+
 ## Agent Checkout
 
 **Your AI agent buys. You authorize. Anyone can verify.** Agent #1, SeatRelist Concierge, is registered on Aevum Testnet. Its owner and operator are `0xf9e4E2561DDb689da07D897Fa1fed9b73f078E9c`. [Registry deployment](https://explorer-test.qday.info/tx/0xc70a7bddb03068b92b93c6f44e1a7d916cbd4049b2f9f8800587ecad2c9bce45) · [Registration receipt](https://explorer-test.qday.info/tx/0xf5cd65efbad3aa735f92ad6a2522e73973379d1c015a06f6829a2098f3cee4d3) · [Agent token](https://explorer-test.qday.info/token/0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37/instance/1) · [Deployment proof](../deployments/agent-registry.json)
@@ -100,7 +108,7 @@ For the two ticket payments, the total moves are A **−2 + 2**, B **0**, C **�
 
 ## Replay
 
-Use the Docker command in the README and choose **See the 2 tUSD8 receipt** on the landing page. Select **View ticket #1** to verify the standby ticket’s holder. To review the original rehearsal, choose **Original purchase**, **Resale to the next buyer**, or **Gate check-in** under **Receipts**. The CLI reads the same public chain through `report` and exports CSV. The Showcase fixture gives a live surface for a funded testnet wallet. To rerun the entire timed scenario on a clean Aevum deployment, inject dedicated testnet role keys and use `pnpm cli demo data/new-proof.json` with a separate manifest. [Run instructions](../README.md#try-the-demo) · [Integration API](API.md)
+Use the Docker command in the README and choose **View standby receipt** in the recorded demo section. Select **View ticket #1** to verify the standby ticket’s holder. To review the original rehearsal, choose **Original purchase**, **Resale to the next buyer**, or **Gate check-in** under **Receipts**. The CLI reads the same public chain through `report` and exports CSV. The Showcase fixture gives a live surface for a funded testnet wallet. To rerun the entire timed scenario on a clean Aevum deployment, inject dedicated testnet role keys and use `pnpm cli demo data/new-proof.json` with a separate manifest. [Run instructions](../README.md#try-the-demo) · [Integration API](API.md)
 
 ## Other discovery examples
 

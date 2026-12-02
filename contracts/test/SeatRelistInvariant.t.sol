@@ -129,7 +129,7 @@ contract TicketActions is Test {
     }
 
     function cancel() external {
-        if (relay.cancelled() || block.timestamp >= relay.checkInOpen() || relay.refundableAmount() == 0) return;
+        if (relay.cancelled() || block.timestamp >= relay.checkInClose() || relay.hasAdmissions() || relay.refundableAmount() == 0) return;
         vm.prank(relay.organizer());
         relay.cancelEvent();
     }
@@ -138,12 +138,11 @@ contract TicketActions is Test {
         if (!relay.cancelled()) return;
         uint256 ticketId = _ticketId(seed);
         if (ticketId == 0 || relay.refundClaimed(ticketId)) return;
-        vm.prank(relay.getTicket(ticketId).holder);
         relay.claimRefund(ticketId);
     }
 
     function release() external {
-        if (relay.cancelled() || block.timestamp < relay.checkInOpen() || relay.refundableAmount() == 0) return;
+        if (relay.cancelled() || block.timestamp < relay.checkInClose() || relay.refundableAmount() == 0) return;
         relay.releaseProceeds();
         released = true;
     }

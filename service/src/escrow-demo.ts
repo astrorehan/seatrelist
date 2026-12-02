@@ -52,7 +52,7 @@ async function until(client: ChainClient, timestamp: bigint) {
 }
 
 /**
- * Records version 5 on Aevum: gas-free primary checkout, the locked ticket token, an import deposit, a refused early
+ * Records gas-free primary checkout, the locked ticket token, an import deposit, a refused early
  * release, a refund from escrow on a cancelled event, and a release that pays the treasury net of the service fee.
  * It also deploys an open showcase event for the hosted desk.
  */
@@ -90,15 +90,15 @@ export async function runEscrowDemo(
   const deploy = async (setup: Omit<EventSetup, keyof typeof base> & { maxOfferSeconds?: number }, serviceFeeBps = 0) => {
     const serviceFeeRecipient = serviceFeeBps ? organizer.address : zeroAddress;
     const result = await deployEvent(client, organizer, { ...base, ...setup }, { serviceFeeBps, serviceFeeRecipient });
-    record(`Deploy ${setup.name}`, result.deployment.deployTx, `Version 5 event at ${result.deployment.address}`);
+    record(`Deploy ${setup.name}`, result.deployment.deployTx, `Version ${result.deployment.version} event at ${result.deployment.address}`);
     return result;
   };
   const escrowRun = await deploy({
     name: "SeatRelist Escrow Release", categories: [{ name: "General", price: ticketPrice, capacity: 3 }],
-    saleSeconds: 300, resaleSeconds: 360, checkInSeconds: 3 * 86_400,
+    saleSeconds: 300, resaleSeconds: 360, checkInSeconds: 180,
     details: {
       venue: "Aevum Testnet", program: "Escrow release rehearsal",
-      description: "Ticket #1 was bought with gas-free checkout. The contract held every payment until check-in opened, then paid the treasury net of a 1% service fee.",
+      description: "Ticket #1 was bought with gas-free checkout. The contract held every payment until check-in closed, then paid the treasury after a 1% service fee.",
       startsAt: null, sessionDate: "", admission: [],
     },
   }, SERVICE_FEE_BPS);
@@ -180,19 +180,22 @@ export async function runEscrowDemo(
     saleSeconds: 11 * 86_400, resaleSeconds: 12 * 86_400, checkInSeconds: 2 * 86_400, maxOfferSeconds: 600,
     details: {
       venue: "Builders Hall · Aevum Testnet", program: "Gas-free checkout with escrowed refunds",
-      description: "Buy with tUSD8 and no tQDAY. SeatRelist pays the network fee, your ticket appears in your wallet as a locked token, and the contract holds the payment until check-in opens.",
+      description: "Buy with tUSD8 and no tQDAY. SeatRelist pays the network fee, your ticket appears in your wallet as a locked token, and the contract holds the payment until check-in closes.",
       startsAt: null, sessionDate: "2026-12-14",
       admission: [{ seating: "General admission · standing", access: "One testnet gate check-in." },
         { seating: "Supporter area · open seating", access: "One testnet gate check-in in the Supporter area." }],
     },
   });
 
-  // Once check-in opens, the gas-free ticket checks in and any wallet can release escrow.
-  const checkInOpen = await client.readContract({ ...target, functionName: "checkInOpen" });
+  const [checkInOpen, checkInClose] = await Promise.all([
+    client.readContract({ ...target, functionName: "checkInOpen" }),
+    client.readContract({ ...target, functionName: "checkInClose" }),
+  ]);
   await until(client, checkInOpen);
   const permit = await signCheckIn(client, escrow, buyer, gate.address, 1n);
   const admitted = await checkIn(client, escrow, gate, permit);
   record("Check-in", admitted.transactionHash, "The gate submitted the gas-free buyer's signed permit.");
+  await until(client, checkInClose);
   const treasuryBefore = await balance(treasury);
   const feeBefore = await balance(organizer.address);
   const release = await write(client, seller, { to: escrow.address, data: encodeFunctionData({ abi: seatRelistAbi, functionName: "releaseProceeds" }) });

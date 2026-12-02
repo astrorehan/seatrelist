@@ -251,7 +251,10 @@ contract SeatRelistTest is Test {
         relay.acceptOffer(ticket, 1);
         vm.stopPrank();
 
-        vm.warp(GATE_OPEN - 1);
+        vm.warp(GATE_CLOSE - 1);
+        vm.expectRevert(SeatRelist.Unauthorized.selector);
+        vm.prank(queue);
+        relay.cancelEvent();
         vm.expectEmit(address(relay));
         emit SeatRelist.EventCancelled(treasury, PRICE);
         vm.expectEmit(address(relay));
@@ -262,17 +265,20 @@ contract SeatRelistTest is Test {
         assertEq(token.balanceOf(address(relay)), PRICE);
         assertEq(relay.primaryProceeds(), 0);
         assertEq(relay.tokenURI(ticket), _expectedGeneralURI("Cancelled"));
-        vm.warp(GATE_OPEN);
+        vm.warp(GATE_CLOSE);
         vm.expectRevert(SeatRelist.EventIsCancelled.selector);
         relay.releaseProceeds();
-        vm.prank(alice);
-        vm.expectRevert(SeatRelist.Unauthorized.selector);
-        relay.claimRefund(ticket);
+
+        vm.deal(carol, 0);
         vm.expectEmit(address(relay));
         emit IERC721.Transfer(carol, address(0), ticket);
-        vm.prank(carol);
+        vm.expectEmit(address(relay));
+        emit SeatRelist.TicketRefunded(ticket, 1, carol, PRICE);
+        vm.prank(alice);
         relay.claimRefund(ticket);
         assertEq(token.balanceOf(carol), 100e6);
+        assertEq(token.balanceOf(alice), 100e6);
+        assertEq(carol.balance, 0);
         assertEq(relay.refundableAmount(), 0);
         assertEq(token.balanceOf(address(relay)), 0);
         assertEq(token.balanceOf(feeRecipient), 0);
@@ -288,11 +294,50 @@ contract SeatRelistTest is Test {
         relay.listForResale(ticket);
     }
 
-    function testOrganizerCannotCancelWhenCheckInOpens() public {
-        vm.warp(GATE_OPEN);
+    function testOrganizerCannotCancelAtCheckInCloseEvenWithNoAdmissions() public {
+        vm.warp(GATE_CLOSE);
+        assertFalse(relay.hasAdmissions());
         vm.prank(organizer);
         vm.expectRevert(SeatRelist.CancellationClosed.selector);
         relay.cancelEvent();
+    }
+
+    function testAdmissionClosesCancellationWhileEscrowStillWaitsForCheckInClose() public {
+        uint256 ticket = _buy(alice, 1, keccak256("admitted"));
+        vm.warp(GATE_OPEN);
+        bytes memory signature = _permit(relay, ticket, 1, alice, gate, 1, GATE_CLOSE, aliceKey);
+        vm.prank(gate);
+        relay.checkIn(ticket, 1, alice, 1, GATE_CLOSE, signature);
+        assertTrue(relay.hasAdmissions());
+        vm.prank(organizer);
+        vm.expectRevert(SeatRelist.AttendeesAlreadyAdmitted.selector);
+        relay.cancelEvent();
+        vm.expectRevert(SeatRelist.ReleaseTooEarly.selector);
+        relay.releaseProceeds();
+        assertEq(relay.refundableAmount(), PRICE);
+    }
+
+    function testRefundCanBeRetriedAfterFailedPayment() public {
+        uint256 ticket = _listedGeneral();
+        vm.prank(organizer);
+        relay.cancelEvent();
+        vm.mockCallRevert(address(token), abi.encodeCall(IERC20.transfer, (alice, PRICE)), hex"");
+        vm.prank(bob);
+        vm.expectRevert();
+        relay.claimRefund(ticket);
+        assertFalse(relay.refundClaimed(ticket));
+        assertTrue(relay.getTicket(ticket).listed);
+        assertEq(relay.ownerOf(ticket), alice);
+        assertEq(relay.balanceOf(alice), 1);
+        assertEq(relay.refundableAmount(), PRICE);
+
+        vm.clearMockedCalls();
+        vm.prank(bob);
+        relay.claimRefund(ticket);
+        assertTrue(relay.refundClaimed(ticket));
+        assertFalse(relay.getTicket(ticket).listed);
+        assertEq(token.balanceOf(alice), 100e6);
+        assertEq(token.balanceOf(bob), 100e6);
     }
 
     function testReleasePaysOnlyFixedRecipientsAtCancellationCutoff() public {
@@ -305,14 +350,14 @@ contract SeatRelistTest is Test {
         relay.importTickets(rows);
         token.mint(address(relay), 345);
 
-        vm.warp(GATE_OPEN - 1);
+        vm.warp(GATE_CLOSE - 1);
         vm.prank(treasury);
         vm.expectRevert(SeatRelist.ReleaseTooEarly.selector);
         relay.releaseProceeds();
         assertEq(relay.refundableAmount(), PRICE + importBacking);
         assertEq(relay.primaryProceeds(), PRICE);
 
-        vm.warp(GATE_OPEN);
+        vm.warp(GATE_CLOSE);
         uint256 fee = PRICE / 100;
         vm.expectEmit(address(relay));
         emit SeatRelist.EscrowReleased(treasury, feeRecipient, PRICE, importBacking, fee);
@@ -336,7 +381,7 @@ contract SeatRelistTest is Test {
 
     function testReleaseRestoresEscrowIfTreasuryPayoutFails() public {
         _buy(alice, 1, keccak256("primary"));
-        vm.warp(GATE_OPEN);
+        vm.warp(GATE_CLOSE);
         uint256 fee = PRICE / 100;
         vm.mockCallRevert(address(token), abi.encodeCall(IERC20.transfer, (treasury, PRICE - fee)), hex"");
         vm.expectRevert();
@@ -386,7 +431,7 @@ contract SeatRelistTest is Test {
         vm.prank(organizer);
         relay.importTickets(rows);
 
-        vm.warp(GATE_OPEN);
+        vm.warp(GATE_CLOSE);
         relay.releaseProceeds();
         uint256 expectedFee = paid / 10_000 * bps + (paid % 10_000) * bps / 10_000;
         assertEq(token.balanceOf(feeRecipient), expectedFee);
@@ -410,7 +455,7 @@ contract SeatRelistTest is Test {
     }
 
     function testLockedERC721ViewsAndMetadata() public {
-        assertEq(relay.productVersion(), 5);
+        assertEq(relay.productVersion(), 6);
         assertTrue(relay.supportsInterface(0x01ffc9a7));
         assertTrue(relay.supportsInterface(0x80ac58cd));
         assertTrue(relay.supportsInterface(0x5b5e139f));
@@ -963,6 +1008,80 @@ contract SeatRelistTest is Test {
         relay.reserveNextOffer(ticket, 1, 0, entry, START + 30);
     }
 
+    function testSponsoredStandbyRevocationIsScopedAndPreservesWaitlistEntry() public {
+        uint256 ticket = _listedGeneral();
+        uint64 entry = _join(1, carol);
+        bytes32 orderRef = keccak256("sponsored revocation");
+        (bytes32 nonce,,) = relay.standbyAuthorization(1, carol, orderRef);
+        SeatRelist.PaymentAuthorization memory payment = _standby(1, orderRef, RESALE_CLOSE);
+        uint64 deadline = START + 30;
+        bytes memory signature = _revocation(relay, carol, orderRef, nonce, deadline, carolKey);
+        SeatRelist other = _deploy();
+        uint256 chainId = vm.getChainId();
+        vm.chainId(chainId + 1);
+        vm.expectRevert(SeatRelist.InvalidStandbyRevocation.selector);
+        relay.revokeStandbyWithAuthorization(1, carol, orderRef, nonce, deadline, signature);
+        vm.chainId(chainId);
+
+        vm.expectRevert(SeatRelist.InvalidStandbyRevocation.selector);
+        other.revokeStandbyWithAuthorization(1, carol, orderRef, nonce, deadline, signature);
+        vm.expectRevert(SeatRelist.InvalidStandbyRevocation.selector);
+        relay.revokeStandbyWithAuthorization(1, bob, orderRef, nonce, deadline, signature);
+        vm.expectRevert(SeatRelist.InvalidStandbyRevocation.selector);
+        relay.revokeStandbyWithAuthorization(2, carol, orderRef, nonce, deadline, signature);
+        vm.expectRevert(SeatRelist.InvalidStandbyRevocation.selector);
+        relay.revokeStandbyWithAuthorization(1, carol, bytes32(uint256(1)), nonce, deadline, signature);
+        vm.expectRevert(SeatRelist.InvalidStandbyRevocation.selector);
+        relay.revokeStandbyWithAuthorization(1, carol, orderRef, bytes32(uint256(1)), deadline, signature);
+        vm.expectRevert(SeatRelist.InvalidStandbyRevocation.selector);
+        relay.revokeStandbyWithAuthorization(1, carol, orderRef, nonce, deadline + 1, signature);
+
+        vm.warp(deadline - 1);
+        vm.deal(carol, 0);
+        vm.expectEmit(address(relay));
+        emit SeatRelist.StandbyRevoked(1, carol, nonce);
+        vm.prank(bob);
+        relay.revokeStandbyWithAuthorization(1, carol, orderRef, nonce, deadline, signature);
+        assertEq(carol.balance, 0);
+        (,, bool revoked) = relay.standbyAuthorization(1, carol, orderRef);
+        assertTrue(revoked);
+        vm.expectRevert(SeatRelist.InvalidStandbyRevocation.selector);
+        relay.revokeStandbyWithAuthorization(1, carol, orderRef, nonce, deadline, signature);
+
+        vm.prank(queue);
+        vm.expectRevert(SeatRelist.StandbyRevokedByBuyer.selector);
+        relay.reserveNextStandbyOffer(ticket, 1, 0, entry, deadline, orderRef, payment);
+        (uint64 stillFirst, address nextBuyer) = relay.nextWaitlistBuyer(ticket);
+        assertEq(stillFirst, entry);
+        assertEq(nextBuyer, carol);
+        assertEq(relay.ownerOf(ticket), alice);
+    }
+
+    function testSponsoredStandbyRevocationClosesAtDeadlineAndRejectsOldEnrollment() public {
+        uint64 entry = _join(1, carol);
+        bytes32 orderRef = keccak256("old enrollment");
+        (bytes32 nonce,,) = relay.standbyAuthorization(1, carol, orderRef);
+        uint64 deadline = START + 30;
+        bytes memory signature = _revocation(relay, carol, orderRef, nonce, deadline, carolKey);
+        vm.warp(deadline);
+        vm.expectRevert(SeatRelist.InvalidStandbyRevocation.selector);
+        relay.revokeStandbyWithAuthorization(1, carol, orderRef, nonce, deadline, signature);
+
+        bytes memory longerSignature = _revocation(relay, carol, orderRef, nonce, RESALE_CLOSE + 1, carolKey);
+        vm.expectRevert(SeatRelist.InvalidStandbyRevocation.selector);
+        relay.revokeStandbyWithAuthorization(1, carol, orderRef, nonce, RESALE_CLOSE + 1, longerSignature);
+
+        signature = _revocation(relay, carol, orderRef, nonce, RESALE_CLOSE, carolKey);
+        vm.prank(carol);
+        relay.updateWaitlist(1, false, entry);
+        assertGt(_join(1, carol), entry);
+        vm.expectRevert(SeatRelist.InvalidStandbyRevocation.selector);
+        relay.revokeStandbyWithAuthorization(1, carol, orderRef, nonce, RESALE_CLOSE, signature);
+        (bytes32 currentNonce,, bool revoked) = relay.standbyAuthorization(1, carol, orderRef);
+        assertNotEq(currentNonce, nonce);
+        assertFalse(revoked);
+    }
+
     function testStandbyIsolatedByCategoryAndInvalidatedByPrimaryPurchase() public {
         bytes32 order = keccak256("scope");
         uint64 entry = _join(2, carol);
@@ -1080,6 +1199,13 @@ contract SeatRelistTest is Test {
         token.approve(address(relay), relay.getTier(tier).price);
         ticket = relay.buyPrimary(tier, id);
         vm.stopPrank();
+    }
+
+    function _revocation(SeatRelist target, address buyer, bytes32 orderRef, bytes32 nonce, uint64 deadline, uint256 key)
+        private view returns (bytes memory)
+    {
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(key, target.standbyRevocationDigest(1, buyer, orderRef, nonce, deadline));
+        return abi.encodePacked(r, s, v);
     }
 
     function _listedGeneral() private returns (uint256 ticket) {

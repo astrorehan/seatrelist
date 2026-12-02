@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decodeFunctionData, hashMessage, keccak256, parseTransaction, type Hex } from "viem";
+import { createPublicClient, custom, decodeFunctionData, hashMessage, keccak256, parseTransaction, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { generateVAPIDKeys } from "web-push";
 import { Auth } from "../src/auth.js";
-import { eventDetails, legacyReservationAbi, parseDeployment, type ChainClient, type Deployment } from "../src/chain.js";
+import { eventDetails, legacyReservationAbi, network, parseDeployment, type ChainClient, type Deployment } from "../src/chain.js";
 import { Projection } from "../src/projection.js";
 import { Push, pushSubscription } from "../src/push.js";
 import { Store, type ChainEvent } from "../src/store.js";
@@ -170,7 +170,13 @@ test("version 4 selects the legacy FIFO buyer and broadcasts the deployed reserv
 test("a SIWE challenge accepts only its wallet and can issue only one session", async () => {
   const origin = new URL("https://seatrelist.example");
   const store = new Store(":memory:");
-  const auth = new Auth(origin, 44_005, store);
+  const client = createPublicClient({ chain: network(44_005), transport: custom({
+    async request({ method }) {
+      assert.equal(method, "eth_getCode");
+      return "0x";
+    },
+  }) });
+  const auth = new Auth(origin, client, store);
   const challenge = auth.issue(first);
   assert.match(challenge.message, /seatrelist\.example/);
   assert.match(challenge.message, /Chain ID: 44005/);
@@ -182,7 +188,7 @@ test("a SIWE challenge accepts only its wallet and can issue only one session", 
   assert.equal(sessions.length, 1);
   assert.equal(auth.bearer(`Bearer ${sessions[0].token}`), first);
   assert.equal(auth.bearer("Bearer wrong-token"), null);
-  assert.equal(new Auth(origin, 44_005, store).bearer(`Bearer ${sessions[0].token}`), first);
+  assert.equal(new Auth(origin, client, store).bearer(`Bearer ${sessions[0].token}`), first);
   store.close();
 });
 

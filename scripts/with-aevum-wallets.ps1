@@ -1,5 +1,5 @@
 param(
-    [ValidateSet('addresses', 'demo', 'showcase', 'service', 'admin', 'product-test', 'public-standby', 'public-push', 'cloud-secrets', 'escrow-demo', 'agent-registry')]
+    [ValidateSet('addresses', 'demo', 'showcase', 'service', 'admin', 'product-test', 'public-standby', 'public-push', 'cloud-secrets', 'escrow-demo', 'agent-registry', 'judge-showcase', 'judge-secrets', 'judge-proof', 'judge-fork-service')]
     [string] $Action = 'addresses',
     [string] $ProofPath = 'data/demo-proof.json',
     [string] $EventName,
@@ -34,6 +34,9 @@ $seatRoles = [ordered]@{
     'backup-gate' = 'SEATRELIST_BACKUP_GATE_KEY'
     'relayer' = 'SEATRELIST_RELAYER_KEY'
     'agent' = 'SEATRELIST_AGENT_KEY'
+    'judge-seller' = 'SEATRELIST_JUDGE_SELLER_KEY'
+    'judge-operator' = 'SEATRELIST_JUDGE_OPERATOR_KEY'
+    'judge-buyer' = 'SEATRELIST_JUDGE_BUYER_KEY'
 }
 
 function Invoke-SeatWalletCast([string] $command, [string] $password, [string] $passwordVariable) {
@@ -124,15 +127,22 @@ function Read-SeatWallet([string] $role, [bool] $requireKey) {
 
 if (-not (Test-Path -LiteralPath $seatWalletDir -PathType Container)) { throw 'Encrypted deployer directory is missing.' }
 if ($Action -eq 'addresses') {
-    foreach ($seatRole in $seatRoles.Keys) { "$seatRole $(Read-SeatWallet $seatRole $false)" }
+    foreach ($seatRole in $seatRoles.Keys) {
+        if ($seatRole -like 'judge-*' -and -not (Test-Path -LiteralPath (Join-Path $seatWalletDir "$seatRole.json"))) { continue }
+        "$seatRole $(Read-SeatWallet $seatRole $false)"
+    }
     exit 0
 }
 
 $seatSavedEnvironment = @{}
 try {
-    $seatExistingRoles = $seatRoles.Keys | Where-Object { $_ -ne 'agent' }
+    $seatExistingRoles = $seatRoles.Keys | Where-Object { $_ -ne 'agent' -and $_ -notlike 'judge-*' }
     $seatUseRoles = switch ($Action) {
         'agent-registry' { @('deployer', 'agent') }
+        'judge-showcase' { @('deployer', 'seller', 'judge-seller', 'judge-operator', 'judge-buyer') }
+        'judge-secrets' { @('judge-operator') }
+        'judge-proof' { @('judge-buyer', 'agent') }
+        'judge-fork-service' { @('judge-operator', 'relayer') }
         'cloud-secrets' { @('operator', 'relayer') }
         'public-standby' { @('deployer', 'seller', 'buyer') }
         'public-push' { @('buyer') }
@@ -151,6 +161,32 @@ try {
     }
     if ($Action -eq 'cloud-secrets') {
         $seatConfig = @{ SEATRELIST_OPERATOR_KEY = $env:SEATRELIST_OPERATOR_KEY; SEATRELIST_RELAYER_KEY = $env:SEATRELIST_RELAYER_KEY }
+        $seatConfig | ConvertTo-Json -Compress | pnpm exec wrangler secret bulk
+    } elseif ($Action -eq 'judge-showcase') {
+        & node scripts/judge-showcase.mjs
+    } elseif ($Action -eq 'judge-proof') {
+        & node service/test/showcase-checkout.mjs
+    } elseif ($Action -eq 'judge-fork-service') {
+        $seatRpc = [Uri]$env:SEATRELIST_RPC
+        if (-not $seatRpc.IsLoopback) { throw 'Use a loopback Aevum fork for judge-fork-service' }
+        $seatForkDir = "data/judge-showcase-fork-$($seatRpc.Port)"
+        foreach ($seatSetting in @('SEATRELIST_OPERATOR_KEY','SEATRELIST_SHOWCASE_RETURNS','SEATRELIST_DEPLOYMENTS','SEATRELIST_DB','SEATRELIST_AGENT_REGISTRY')) {
+            $seatSavedEnvironment[$seatSetting] = [Environment]::GetEnvironmentVariable($seatSetting, 'Process')
+        }
+        $env:SEATRELIST_OPERATOR_KEY = $env:SEATRELIST_JUDGE_OPERATOR_KEY
+        $env:SEATRELIST_SHOWCASE_RETURNS = Get-Content -Raw -Encoding UTF8 -LiteralPath "$seatForkDir/returns.json"
+        $env:SEATRELIST_DEPLOYMENTS = "$seatForkDir/manifest.json"
+        $env:SEATRELIST_DB = "$seatForkDir/desk.sqlite"
+        $env:SEATRELIST_AGENT_REGISTRY = (Get-Content -Raw -LiteralPath 'deployments/agent-registry.json' | ConvertFrom-Json).address
+        & node dist/service/src/main.js
+    } elseif ($Action -eq 'judge-secrets') {
+        $seatInventory = Get-Content -Raw -Encoding UTF8 -LiteralPath 'data/judge-showcase/returns.json'
+        $seatSecretList = & pnpm exec wrangler secret list
+        if ($LASTEXITCODE -ne 0) { throw 'Could not read the Worker secret names' }
+        $seatConfig = @{ SEATRELIST_SHOWCASE_RETURNS = $seatInventory.Trim() }
+        if ('SEATRELIST_OPERATOR_KEYS' -notin (($seatSecretList -join "`n" | ConvertFrom-Json).name)) {
+            $seatConfig['SEATRELIST_OPERATOR_KEYS'] = ConvertTo-Json -Compress -InputObject @($env:SEATRELIST_JUDGE_OPERATOR_KEY)
+        }
         $seatConfig | ConvertTo-Json -Compress | pnpm exec wrangler secret bulk
     } elseif ($Action -eq 'agent-registry') {
         & node scripts/deploy-agent-registry.mjs

@@ -6,7 +6,9 @@ Submit a reproducible tUSD8 flow in **Digital Ownership** with verified Aevum co
 
 ## Judge walkthrough
 
-Open the standby receipt first. In block **4,420,007**, one transaction paid the seller **2 tUSD8** and transferred ticket #1 to the buyer. The buyer had authorized one category, one ticket, its exact face value and an expiry. The queue operator paid gas. [Standby receipt](https://www.seatrelist.xyz/app?demo=standby#receipts) · [Explorer](https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63)
+Start with the live V6 **Aevum Open House** waitlist. Each Standby ticket costs **0.01 test tUSD8**. Sign the on-chain queue entry and the one-ticket authorization, close the desk, then inspect the seller payment and ticket in **My tickets**. The test seller supplies prepaid inventory, and the event contract enforces the queue. The same event has a manual-offer category and primary tickets. Resale stays open through 22 December. [Try the live event](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=1#tickets)
+
+For a wallet-free replay, open the earlier standby receipt. In block **4,420,007**, one transaction paid the seller **2 tUSD8** and transferred ticket #1 to the buyer. The buyer had authorized one category, one ticket, its exact face value and an expiry. The queue operator paid gas. [Standby receipt](https://www.seatrelist.xyz/app?demo=standby#receipts) · [Explorer](https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63)
 
 The captioned screencast shows the MCP request and wallet approval on Anvil, an offline purchase, the separate public Aevum receipt, an expired offer and an over-budget rejection. [Watch the 2:39 screencast](../../service/public/assets/standby-checkout.mp4) · [Rehearsal and voiceover cues](../../docs/DEMO.md#two-minute-screencast)
 

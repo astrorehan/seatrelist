@@ -3,7 +3,7 @@ import {
   type Address, type Hash, type Hex, type LocalAccount,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { AEVUM_CHAIN_ID, TUSD8, address, contract, eventDetails, sameAddress, serviceFee, walletClient, type ChainClient, type Deployment, type EventDetails } from "./chain.js";
+import { AEVUM_CHAIN_ID, EVENT_CONTRACT_VERSION, TUSD8, address, contract, eventDetails, sameAddress, serviceFee, walletClient, type ChainClient, type Deployment, type EventDetails } from "./chain.js";
 import { seatRelistAbi, seatRelistBytecode } from "./generated/seatRelist.js";
 import { setting } from "./config.js";
 
@@ -104,7 +104,7 @@ export async function deployEvent(client: ChainClient, organizer: LocalAccount, 
   const deployment: Deployment = {
     name: setup.name, address: address(receipt.contractAddress), chainId: client.chain.id, token: setup.token,
     deployBlock: Number(receipt.blockNumber), deployTx: receipt.transactionHash,
-    categories: setup.categories.map(({ name }) => name), version: 5, onchainWaitlist: true,
+    categories: setup.categories.map(({ name }) => name), version: EVENT_CONTRACT_VERSION, onchainWaitlist: true,
     ...(setup.details ? { details: setup.details } : {}),
   };
   return { deployment, constructorArgs, constructorData };

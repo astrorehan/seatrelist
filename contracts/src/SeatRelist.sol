@@ -141,8 +141,10 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
     error InvalidCheckInPermit();
     error EventIsCancelled();
     error CancellationClosed();
+    error AttendeesAlreadyAdmitted();
     error RefundUnavailable();
     error StandbyRevokedByBuyer();
+    error InvalidStandbyRevocation();
     error InvalidImportSize();
     error ImportAlreadyIssued();
     error TicketLocked();
@@ -203,6 +205,9 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
     bytes32 public constant WAITLIST_UPDATE_TYPEHASH = keccak256(
         "WaitlistUpdate(uint256 tierId,address buyer,bool join,uint64 entryId,uint64 deadline)"
     );
+    bytes32 private constant STANDBY_REVOCATION_TYPEHASH = keccak256(
+        "StandbyRevocation(uint256 tierId,address buyer,bytes32 orderRef,bytes32 nonce,uint64 deadline)"
+    );
     uint256 private constant LISTING_TICKET_MASK = type(uint192).max;
 
     IERC20 public immutable paymentToken;
@@ -216,7 +221,7 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
     uint256 public immutable tierCount;
     address public immutable serviceFeeRecipient;
     uint16 public immutable serviceFeeBps;
-    uint256 public constant productVersion = 5;
+    uint256 public constant productVersion = 6;
     uint16 public constant MAX_SERVICE_FEE_BPS = 100;
     uint256 public constant MAX_IMPORT_SIZE = 50;
     uint256 private constant MAX_EVENT_NAME_BYTES = 300;
@@ -228,6 +233,7 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
     address public queueOperator;
     uint256 public nextTicketId = 1;
     bool public cancelled;
+    bool public hasAdmissions;
     /// @notice Face value held for outstanding tickets until refunded or released.
     uint256 public refundableAmount;
     /// @notice The paid primary portion of escrow eligible for a fee on release.
@@ -750,14 +756,41 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
         external
         returns (StandbyRevocation outcome)
     {
-        (bytes32 nonce,, bool revoked) = standbyAuthorization(tierId, msg.sender, orderRef);
+        return _revokeStandby(tierId, msg.sender, orderRef, expectedNonce);
+    }
+
+    /// @notice Any sponsor can relay a buyer's signature for one specific standby order.
+    function revokeStandbyWithAuthorization(
+        uint256 tierId, address buyer, bytes32 orderRef, bytes32 nonce, uint64 deadline, bytes calldata signature
+    ) external {
+        if (block.timestamp >= deadline || deadline > resaleClose) revert InvalidStandbyRevocation();
+        bytes32 digest = standbyRevocationDigest(tierId, buyer, orderRef, nonce, deadline);
+        if (!_isValidHolderSignature(buyer, digest, signature)
+            || _revokeStandby(tierId, buyer, orderRef, nonce) != StandbyRevocation.Revoked) {
+            revert InvalidStandbyRevocation();
+        }
+    }
+
+    function standbyRevocationDigest(uint256 tierId, address buyer, bytes32 orderRef, bytes32 nonce, uint64 deadline)
+        public view returns (bytes32)
+    {
+        return _hashTypedDataV4(keccak256(abi.encode(
+            STANDBY_REVOCATION_TYPEHASH, tierId, buyer, orderRef, nonce, deadline
+        )));
+    }
+
+    function _revokeStandby(uint256 tierId, address buyer, bytes32 orderRef, bytes32 expectedNonce)
+        private
+        returns (StandbyRevocation outcome)
+    {
+        (bytes32 nonce,, bool revoked) = standbyAuthorization(tierId, buyer, orderRef);
         if (nonce != expectedNonce || revoked) {
             outcome = nonce != expectedNonce ? StandbyRevocation.StaleNonce : StandbyRevocation.AlreadyRevoked;
-            emit StandbyRevocationSkipped(tierId, msg.sender, expectedNonce, outcome);
+            emit StandbyRevocationSkipped(tierId, buyer, expectedNonce, outcome);
             return outcome;
         }
         revokedStandby[nonce] = true;
-        emit StandbyRevoked(tierId, msg.sender, expectedNonce);
+        emit StandbyRevoked(tierId, buyer, expectedNonce);
         return StandbyRevocation.Revoked;
     }
 
@@ -864,9 +897,9 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
         if (balanceAfter < balanceBefore || balanceAfter - balanceBefore != amount) revert IncorrectPayment();
     }
 
-    /// @notice Anyone can release the accounted escrow to its fixed recipients once cancellation closes.
+    /// @notice Anyone can release escrow to its fixed recipients at or after checkInClose.
     function releaseProceeds() external nonReentrant whenActive {
-        if (block.timestamp < checkInOpen) revert ReleaseTooEarly();
+        if (block.timestamp < checkInClose) revert ReleaseTooEarly();
         uint256 amount = refundableAmount;
         if (amount == 0) revert NoProceeds();
 
@@ -880,27 +913,30 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
         _pay(treasury, amount - fee);
     }
 
+    /// @notice Only the organizer can cancel, before checkInClose and before the first admission.
     function cancelEvent() external nonReentrant whenActive {
         if (msg.sender != organizer) revert Unauthorized();
-        if (block.timestamp >= checkInOpen) revert CancellationClosed();
+        if (block.timestamp >= checkInClose) revert CancellationClosed();
+        if (hasAdmissions) revert AttendeesAlreadyAdmitted();
         cancelled = true;
         primaryProceeds = 0;
         emit EventCancelled(treasury, refundableAmount);
         if (nextTicketId > 1) emit BatchMetadataUpdate(1, nextTicketId - 1);
     }
 
+    /// @notice Anyone can submit a claim. It always pays the ticket's current holder exactly once.
     function claimRefund(uint256 ticketId) external nonReentrant {
         Ticket storage ticket = _ticket(ticketId);
-        if (msg.sender != ticket.holder) revert Unauthorized();
         if (!cancelled || refundClaimed[ticketId]) revert RefundUnavailable();
+        address holder = ticket.holder;
         refundClaimed[ticketId] = true;
         uint256 amount = tiers[ticket.tierId].price;
         refundableAmount -= amount;
-        --ownedBalance[msg.sender];
+        --ownedBalance[holder];
         if (ticket.listed) _removeListing(ticketId, ticket);
-        emit Transfer(msg.sender, address(0), ticketId);
-        emit TicketRefunded(ticketId, ticket.tierId, msg.sender, amount);
-        _pay(msg.sender, amount);
+        emit Transfer(holder, address(0), ticketId);
+        emit TicketRefunded(ticketId, ticket.tierId, holder, amount);
+        _pay(holder, amount);
     }
 
     function _offerFor(uint256 ticketId, uint64 offerId, address buyer)
@@ -955,6 +991,7 @@ contract SeatRelist is EIP712, ReentrancyGuard, IERC721Metadata, IERC4906, IERC5
         if (!_isValidHolderSignature(holder, digest, signature)) revert InvalidCheckInPermit();
 
         ticket.checkedIn = true;
+        hasAdmissions = true;
         if (ticket.listed) _removeListing(ticketId, ticket);
         emit TicketCheckedIn(ticketId, holder, msg.sender, version);
         emit MetadataUpdate(ticketId);

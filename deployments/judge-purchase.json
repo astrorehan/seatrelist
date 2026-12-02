@@ -1,0 +1,92 @@
+{
+  "event": "0x22feee1148EBC4eC9727060649adF1711d04ECC3",
+  "chainId": 44005,
+  "nativeBalanceAfter": "0",
+  "receipt": {
+    "hash": "0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284",
+    "block": 4655398,
+    "feePayer": "0x2393F6b2eb0a1828618491Ff6960882E33a5bf69",
+    "payments": [
+      {
+        "kind": "resale",
+        "block": 4655398,
+        "hash": "0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284",
+        "ticketId": "1",
+        "tierId": "1",
+        "offerId": "1",
+        "from": "0x2968E020a23BCE77964D73D7ec9eDe6b1EE0ADd3",
+        "to": "0xf3332081EA9de9759f0d6e8fB42c4Db62231b09C",
+        "amount": "10000",
+        "tUSD8": "0.01",
+        "sponsored": true,
+        "standbyOrder": "0x3db946aec478e256238f238c6f889de80cf80ac4f2bb5763f0b0d97685960217",
+        "agent": {
+          "id": "1",
+          "name": "SeatRelist Concierge",
+          "endpoint": "https://www.seatrelist.xyz/mcp",
+          "operator": "0xf9e4E2561DDb689da07D897Fa1fed9b73f078E9c",
+          "registry": "0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37",
+          "explorerUrl": "https://explorer-test.qday.info/token/0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37/instance/1",
+          "buyer": "0x2968E020a23BCE77964D73D7ec9eDe6b1EE0ADd3",
+          "orderRef": "0x3db946aec478e256238f238c6f889de80cf80ac4f2bb5763f0b0d97685960217",
+          "preimage": {
+            "chainId": 44005,
+            "registry": "0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37",
+            "agentId": "1",
+            "event": "0x22feee1148EBC4eC9727060649adF1711d04ECC3",
+            "tierId": "1",
+            "entryId": "1",
+            "salt": "0x604aeffa521506951cdaaf8ae0f546f6d30e679beaa4a5e5cb5dcbd8272eff17"
+          },
+          "proof": {
+            "request": {
+              "chainId": 44005,
+              "registry": "0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37",
+              "agentId": "1",
+              "event": "0x22feee1148EBC4eC9727060649adF1711d04ECC3",
+              "tierId": "1",
+              "buyer": "0x2968E020a23BCE77964D73D7ec9eDe6b1EE0ADd3",
+              "entryId": "0",
+              "maxAmount": "10000",
+              "validBefore": 1796184805,
+              "salt": "0xa1d722ae1183be49a2000f073eaa3b8862486d03059755336f3921f04953ec84"
+            },
+            "signature": "0xa6eb38bdcbb9301b40c62c0388256608e3561b81958a7ea3d235896e5ef07f8a7222e7fe7e5cb2a7fe07b253416b18453f7bad5080f89eb59c9c4b68078b243c1c",
+            "registryBlock": {
+              "number": "4655365",
+              "hash": "0x51d3b5d170ec901c8edfb85f6fe31c9e19324a53dc8789bb454217c8c6cf10ed"
+            },
+            "buyer": "0x2968E020a23BCE77964D73D7ec9eDe6b1EE0ADd3",
+            "entryId": "1",
+            "orderSalt": "0x604aeffa521506951cdaaf8ae0f546f6d30e679beaa4a5e5cb5dcbd8272eff17"
+          }
+        }
+      }
+    ],
+    "imports": [],
+    "listings": [],
+    "offers": [
+      {
+        "ticketId": "1",
+        "listingId": "1",
+        "buyer": "0x2968E020a23BCE77964D73D7ec9eDe6b1EE0ADd3",
+        "offerId": "1",
+        "expiresAt": "1796184359"
+      }
+    ],
+    "waitlist": [
+      {
+        "kind": "allocated",
+        "tierId": "1",
+        "entryId": "1",
+        "ticketId": "1",
+        "offerId": "1",
+        "buyer": "0x2968E020a23BCE77964D73D7ec9eDe6b1EE0ADd3"
+      }
+    ],
+    "standbyRevocations": [],
+    "checkIns": [],
+    "cancellations": [],
+    "releases": []
+  }
+}

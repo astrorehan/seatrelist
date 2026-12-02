@@ -110,6 +110,7 @@ export async function inspectReceipt(client: ChainClient, deployment: Deployment
       }
       return [];
     }),
+    standbyRevocations: seatLogs.filter((log) => log.eventName === "StandbyRevoked").map((log) => log.args),
     checkIns: seatLogs.filter((log) => log.eventName === "TicketCheckedIn").map((log) => log.args),
     cancellations: seatLogs.filter((log) => log.eventName === "EventCancelled").map(({ args }) => {
       if (!usesEscrow && args.amount > 0n && tokenLogs.filter(({ args: transfer }) =>
@@ -117,7 +118,7 @@ export async function inspectReceipt(client: ChainClient, deployment: Deployment
         transfer.value === args.amount).length !== 1) throw new Error(`Expected exact cancellation funding in ${hash}`);
       return args;
     }),
-    // A version 5 release pays the fee recipient and the treasury from escrow in one transaction.
+    // Escrow release pays the treasury and any service fee in one transaction.
     releases: seatLogs.filter((log) => log.eventName === "EscrowReleased").map(({ args }) => {
       const total = args.primaryAmount + args.importBacking;
       const paid = (payee: Address, value: bigint) => value === 0n || tokenLogs.filter(({ args: transfer }) =>

@@ -68,6 +68,8 @@ export interface Job {
   createdAt?: number;
 }
 
+const queueJobFields = "id, event, entry_id AS entryId, signer, nonce, raw, tx_hash AS hash, created_at AS createdAt";
+
 export interface DecisionBasis {
   basis: Checkpoint;
   ticketId: string;
@@ -171,6 +173,8 @@ export class Store {
         resolved_block INTEGER,
         created_at INTEGER NOT NULL DEFAULT 0
       );
+      CREATE INDEX IF NOT EXISTS offer_jobs_signer_nonce ON offer_jobs(signer COLLATE NOCASE, nonce);
+      CREATE INDEX IF NOT EXISTS offer_jobs_pending_event ON offer_jobs(event, id) WHERE outcome IS NULL;
       CREATE TABLE IF NOT EXISTS event_registry (
         event TEXT PRIMARY KEY,
         manifest TEXT NOT NULL
@@ -216,6 +220,13 @@ export class Store {
     // Relayer limits count sponsored transactions by submission time. Rows from before this column count as old.
     if (!this.db.prepare("PRAGMA table_info(relay_jobs)").all().some(({ name }) => name === "created_at")) {
       this.db.exec("ALTER TABLE relay_jobs ADD COLUMN created_at INTEGER NOT NULL DEFAULT 0");
+    }
+    if (!this.db.prepare("PRAGMA table_info(relay_submissions)").all().length) {
+      this.transaction(() => this.db.exec(`
+        CREATE TABLE IF NOT EXISTS relay_submissions (tx_hash TEXT PRIMARY KEY, buyer TEXT NOT NULL, created_at INTEGER NOT NULL);
+        CREATE INDEX IF NOT EXISTS relay_submissions_time ON relay_submissions(created_at);
+        INSERT OR IGNORE INTO relay_submissions SELECT tx_hash, buyer, created_at FROM relay_jobs WHERE created_at > 0;
+      `));
     }
     const queueColumns = this.db.prepare("PRAGMA table_info(queue_entries)").all().map(({ name }) => name);
     if (!queueColumns.includes("onchain_id")) {
@@ -532,11 +543,16 @@ export class Store {
   }
 
   nextJob(event?: Address): Job | undefined {
-    const fields = "id, event, entry_id AS entryId, signer, nonce, raw, tx_hash AS hash, created_at AS createdAt";
     const statement = this.db.prepare(
-      `SELECT ${fields} FROM offer_jobs WHERE outcome IS NULL AND (? IS NULL OR event = ?) ORDER BY id LIMIT 1`,
+      `SELECT ${queueJobFields} FROM offer_jobs WHERE outcome IS NULL ${event ? "AND event = ?" : ""} ORDER BY id LIMIT 1`,
     );
-    return statement.get(event ?? null, event ?? null) as unknown as Job | undefined;
+    return statement.get(...(event ? [event] : [])) as unknown as Job | undefined;
+  }
+
+  nextJobForSigner(signer: Address): Job | undefined {
+    return this.db.prepare(
+      `SELECT ${queueJobFields} FROM offer_jobs WHERE signer = ? COLLATE NOCASE AND outcome IS NULL ORDER BY nonce, id LIMIT 1`,
+    ).get(signer) as unknown as Job | undefined;
   }
 
   confirmedQueueTransaction(event: Address, hash: Hash): number | undefined {
@@ -548,7 +564,10 @@ export class Store {
 
   storeJob(job: Omit<Job, "id">, expectedStandbySignature?: Hex | null, target?: DecisionBasis): boolean {
     return this.transaction(() => {
-      if (this.nextJob()) return false;
+      if (this.nextJobForSigner(job.signer) || this.nextJob(job.event)) return false;
+      // Another caller could have resolved a job since this transaction's nonce was read.
+      if (this.db.prepare("SELECT 1 FROM offer_jobs WHERE signer = ? COLLATE NOCASE AND nonce >= ? LIMIT 1")
+        .get(job.signer, job.nonce)) return false;
       if (expectedStandbySignature !== undefined &&
           (this.standbyOrder(job.entryId)?.signature ?? null) !== expectedStandbySignature) return false;
       // Wallet-signed queue updates can be submitted before an entry has an ID.
@@ -695,17 +714,20 @@ export class Store {
   }
 
   saveRelay(job: Omit<RelayJob, "outcome">, createdAt = Date.now()) {
-    this.db.prepare(`
-      INSERT OR REPLACE INTO relay_jobs(event, ticket_id, offer_id, buyer, signer, nonce, tx_hash, raw, outcome, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
-    `).run(job.event, job.ticketId, job.offerId, job.buyer, job.signer, job.nonce, job.hash, job.raw, createdAt);
+    this.transaction(() => {
+      this.db.prepare(`
+        INSERT OR REPLACE INTO relay_jobs(event, ticket_id, offer_id, buyer, signer, nonce, tx_hash, raw, outcome, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+      `).run(job.event, job.ticketId, job.offerId, job.buyer, job.signer, job.nonce, job.hash, job.raw, createdAt);
+      this.db.prepare("INSERT OR IGNORE INTO relay_submissions VALUES (?, ?, ?)").run(job.hash, job.buyer, createdAt);
+    });
   }
 
   /** Sponsored transactions submitted since the given time, for one buyer or for all buyers. */
   relayCount(since: number, buyer?: Address): number {
     const row = buyer
-      ? this.db.prepare("SELECT COUNT(*) AS count FROM relay_jobs WHERE created_at >= ? AND lower(buyer) = lower(?)").get(since, buyer)
-      : this.db.prepare("SELECT COUNT(*) AS count FROM relay_jobs WHERE created_at >= ?").get(since);
+      ? this.db.prepare("SELECT COUNT(*) AS count FROM relay_submissions WHERE created_at >= ? AND lower(buyer) = lower(?)").get(since, buyer)
+      : this.db.prepare("SELECT COUNT(*) AS count FROM relay_submissions WHERE created_at >= ?").get(since);
     return Number(row?.count ?? 0);
   }
 

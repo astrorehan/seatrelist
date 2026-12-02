@@ -1,7 +1,7 @@
 const workerLabels = {
   ready: "Active", disabled: "Disabled",
   "operator-mismatch": "Queue paused. Worker uses a different wallet from this event’s queue operator.",
-  degraded: "RPC or worker error", stalled: "Pending reservation is stalled",
+  degraded: "RPC or worker error", stalled: "A pending queue transaction is stalled",
 };
 
 function localTime(seconds) {
@@ -75,10 +75,13 @@ export function organizerActions(context) {
     ], { grouped: true });
     renderFields(field("admin-health"), [
       ["Organizer", admin.organizer], ["Treasury", admin.treasury], ["Queue operator", admin.operator],
+      ...(admin.workerAddress ? [["Worker signer", admin.workerAddress]] : []),
       ["Operator gas", admin.operatorGas], ["Worker", workerLabels[admin.worker] ?? admin.worker],
       ["Indexed block", admin.cursor?.block ?? "Waiting for chain"],
       ...(admin.issue ? [["Latest issue", admin.issue]] : []),
-      ...(admin.pending ? [["Pending reservation", admin.pending.hash],
+      ...(admin.pending ? [["Pending queue transaction", admin.pending.hash],
+        ["Pending event", admin.pending.event], ["Pending nonce", admin.pending.nonce],
+        ...(admin.pending.signer ? [["Pending signer", admin.pending.signer]] : []),
         ["Pending since", admin.pending.createdAt ? date(admin.pending.createdAt / 1000) : "Unknown"],
         ["Recovery command", `pnpm cli queue-recover ${admin.pending.event}`]] : []),
     ]);
@@ -108,6 +111,7 @@ export function organizerActions(context) {
     const total = `${formatPrice(admin.refundableAmount ?? 0)} tUSD8`;
     const funding = admin.refundFunding;
     const escrow = admin.escrow;
+    const cancellationDeadline = admin.cancellation?.deadline ?? admin.state.checkInOpen;
     const tUSD8 = (value) => `${formatPrice(value)} tUSD8`;
     field("refund-tickets").hidden = !admin.state.cancelled;
     field("escrow-status").hidden = !escrow;
@@ -115,18 +119,29 @@ export function organizerActions(context) {
       ["Held in escrow", tUSD8(escrow.held)], ["From ticket sales", tUSD8(escrow.primaryProceeds)],
       ["Backing imported tickets", tUSD8(escrow.importBacking)],
       ["Service fee on release", escrow.serviceFeeBps ? `${tUSD8(escrow.fee)} (${escrow.serviceFeeBps / 100}% of ticket sales)` : "None"],
+      ...(!admin.state.cancelled ? [["Release available from", date(escrow.releaseAt ?? cancellationDeadline)]] : []),
     ] : []);
-    const checkInOpen = Number(admin.state.time) >= Number(admin.state.checkInOpen);
-    field("refund-status").textContent = admin.state.cancelled ? `Event cancelled. ${total} remains claimable by current holders.`
-      : escrow && checkInOpen ? (escrow.releasable
-        ? `Check-in is open, so cancellation has closed. Anyone can release ${tUSD8(BigInt(escrow.held) - BigInt(escrow.fee))} to the treasury${BigInt(escrow.fee) ? ` and ${tUSD8(escrow.fee)} to the service fee recipient` : ""}.`
-        : "Proceeds have been released to the treasury.")
-      : escrow ? `The contract holds ${total} in escrow, enough to refund every current holder. Cancelling opens refunds at once. Proceeds release to the treasury when check-in opens.`
-      : checkInOpen ? "Cancellation closed when check-in opened."
+    const windowClosed = Number(admin.state.time) >= Number(cancellationDeadline);
+    const closes = (event.version ?? 1) >= 6;
+    let refundStatus;
+    if (admin.state.cancelled) {
+      refundStatus = `Event cancelled. ${total} remains claimable by current holders.`;
+    } else if (escrow && windowClosed) {
+      refundStatus = escrow.releasable
+        ? `Cancellation has closed. Anyone can release ${tUSD8(BigInt(escrow.held) - BigInt(escrow.fee))} to the treasury${BigInt(escrow.fee) ? ` and ${tUSD8(escrow.fee)} to the service fee recipient` : ""}.`
+        : "Cancellation has closed. There are no proceeds to release.";
+    } else if (escrow) {
+      const policy = admin.cancellation?.hasAdmissions ? "Cancellation closed after the first attendee checked in."
+        : closes ? "You can cancel until check-in closes, provided nobody has checked in." : "You can cancel until check-in opens.";
+      refundStatus = `The contract holds ${total} in escrow. ${policy} Proceeds release when check-in ${closes ? "closes" : "opens"}.`;
+    } else {
+      refundStatus = windowClosed ? "Cancellation closed when check-in opened."
         : funding?.hasFunds === false ? `The treasury needs ${total} in its wallet before the organizer can cancel.`
           : funding?.authorized ? `Refund funding authorized. The organizer can cancel and fund ${total} in refunds.`
             : admin.canFund && admin.canManage ? `Approve ${total} from your treasury wallet before confirming cancellation.`
               : `The treasury must authorize ${total}. After approval, the organizer can cancel the event and fund refunds.`;
+    }
+    field("refund-status").textContent = refundStatus;
     updateControls();
   }
 
@@ -147,7 +162,7 @@ export function organizerActions(context) {
       const roleWallet = field("role-wallet").value.trim();
       await send(action === "operator" ? "queue-operator" : "gate-role", { roleWallet, enabled: action === "enable" });
       await load();
-      return getAdmin()?.worker === "operator-mismatch" ? `${workerLabels["operator-mismatch"]} Use the operator wallet for the worker or restore its queue role.`
+      return getAdmin()?.worker === "operator-mismatch" ? `${workerLabels["operator-mismatch"]} Configure the wallet for the worker or set its queue role to a configured wallet.`
         : "Role updated on chain. The confirmed gate list may take a block to refresh.";
     },
     async access() {

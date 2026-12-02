@@ -4,8 +4,10 @@ import { privateKeyToAccount } from "viem/accounts";
 import manifest from "../../deployments/aevum.json";
 import { api } from "../../service/src/api.ts";
 import { address, assertChain, contract, parseDeployment, publicClient, verifyDeployment } from "../../service/src/chain.ts";
+import { configuredQueueOperators } from "../../service/src/config.ts";
 import { Projection } from "../../service/src/projection.ts";
 import { Push } from "../../service/src/push.ts";
+import { returnShowcaseSeat } from "../../service/src/showcase-returns.ts";
 import { Relay } from "../../service/src/relay.ts";
 import { Store } from "../../service/src/store.ts";
 import { Worker, workerOptions } from "../../service/src/worker.ts";
@@ -41,14 +43,17 @@ export class TicketDesk extends DurableObject {
       if (!this.events.some((item) => item.address === event.address)) this.events.push(event);
     }
     this.client = publicClient(this.chainId);
-    const operator = env.SEATRELIST_OPERATOR_KEY && privateKeyToAccount(env.SEATRELIST_OPERATOR_KEY);
+    const readSetting = (name) => env[name] ?? env[name.replace("SEATRELIST_", "SEATRELAY_")];
+    const operators = configuredQueueOperators(readSetting);
     const sponsor = env.SEATRELIST_RELAYER_KEY && privateKeyToAccount(env.SEATRELIST_RELAYER_KEY);
-    if (operator && operator.address === sponsor?.address) throw new Error("Configure separate operator and relayer wallets");
-    const options = workerOptions();
-    this.worker = new Worker(this.client, this.store, this.events, options, operator);
+    if (operators.some(({ address }) => address === sponsor?.address)) throw new Error("Configure separate operator and relayer wallets");
+    const options = workerOptions(readSetting);
+    this.worker = new Worker(this.client, this.store, this.events, options, operators);
     this.relay = sponsor && new Relay(this.client, this.store, sponsor, options.gasPriceCap, options.confirmations);
     this.push = new Push(this.store, origin);
+    this.showcaseReturns = env.SEATRELIST_SHOWCASE_RETURNS && JSON.parse(env.SEATRELIST_SHOWCASE_RETURNS);
     this.handler = httpServerHandler(api(this.client, this.store, this.events, origin, {
+      showcaseReturns: this.showcaseReturns,
       worker: this.worker, relay: this.relay, push: this.push, confirmations: options.confirmations, legacyOrigin,
       agentRegistry: env.SEATRELIST_AGENT_REGISTRY && address(env.SEATRELIST_AGENT_REGISTRY),
       wakeEvent: async (event) => { this.warmEvent(event); await this.schedule(); },
@@ -83,34 +88,48 @@ export class TicketDesk extends DurableObject {
 
   async alarm() {
     const now = Date.now();
-    const item = this.sql.exec("SELECT * FROM tick_schedule WHERE due <= ? ORDER BY due, event LIMIT 1", now).next().value;
-    if (!item) return this.schedule();
+    const items = this.sql.exec("SELECT * FROM tick_schedule WHERE due <= ? ORDER BY due, event LIMIT 2", now).toArray();
+    // Arm recovery first. A process that stops after journaling a signed transaction will revisit it.
+    for (const { event } of items) {
+      this.sql.exec("UPDATE tick_schedule SET due = ? WHERE event = ?", now + 30_000, event);
+    }
+    await this.schedule();
+    if (!items.length) return;
+    const outcomes = await Promise.allSettled(items.map((item) => this.tickEvent(item, now)));
+    await this.schedule();
+    const indexed = [];
+    for (const [index, outcome] of outcomes.entries()) {
+      if (outcome.status === "rejected") console.warn(`Queue poll failed for ${items[index].event}`);
+      else if (outcome.value) indexed.push(outcome.value);
+    }
+    await Promise.allSettled([this.relay?.tick(), this.push.tick(indexed)]);
+  }
+
+  async tickEvent(item, now) {
     const event = this.events.find((entry) => entry.address === item.event);
     if (!event) {
       this.sql.exec("DELETE FROM tick_schedule WHERE event = ?", item.event);
-      return this.schedule();
+      return;
     }
-    // Arm recovery first. A process that stops after journaling a signed transaction will revisit it.
-    this.sql.exec("UPDATE tick_schedule SET due = ? WHERE event = ?", now + 30_000, item.event);
-    await this.schedule();
-    try {
-      let close = item.resale_close;
-      if (close === null) {
-        await assertChain(this.client, this.chainId);
-        await verifyDeployment(this.client, event);
-        close = Number(await this.client.readContract({ ...contract(event), functionName: "resaleClose" }));
-        this.sql.exec("UPDATE tick_schedule SET resale_close = ? WHERE event = ?", close, event.address);
-      }
-      const result = await this.worker.tick(event.address, 4);
-      await this.relay?.tick();
-      await this.push.tick([event]);
-      const backlog = new Projection(this.store, event).backlog(close * 1000 <= now);
-      const active = item.warm_until > now || backlog.waiting + backlog.assigning + backlog.reserved > 0 || this.store.nextJob(event.address);
-      const interval = result === "waiting-for-index" ? 1000 : active ? 8000 : 600_000;
-      this.sql.exec("UPDATE tick_schedule SET due = ? WHERE event = ?", Date.now() + interval, event.address);
-    } finally {
-      await this.schedule();
+    let close = item.resale_close;
+    if (close === null) {
+      await assertChain(this.client, this.chainId);
+      await verifyDeployment(this.client, event);
+      close = Number(await this.client.readContract({ ...contract(event), functionName: "resaleClose" }));
+      this.sql.exec("UPDATE tick_schedule SET resale_close = ? WHERE event = ?", close, event.address);
     }
+    const result = await this.worker.tick(event.address, 4);
+    if (this.showcaseReturns && this.showcaseReturns.event === event.address && close * 1000 > now && result === "idle") {
+      await returnShowcaseSeat(this.client, this.store, event, this.showcaseReturns).catch(() => {
+        console.warn("Showcase seller listing will retry at the next event tick");
+      });
+    }
+    const backlog = new Projection(this.store, event).backlog(close * 1000 <= now);
+    const { warm_until: warmUntil } = this.sql.exec("SELECT warm_until FROM tick_schedule WHERE event = ?", event.address).one();
+    const active = warmUntil > now || backlog.waiting + backlog.assigning + backlog.reserved > 0 || this.store.nextJob(event.address);
+    const interval = result === "waiting-for-index" || result === "busy" ? 1000 : active ? 8000 : 600_000;
+    this.sql.exec("UPDATE tick_schedule SET due = ? WHERE event = ?", Date.now() + interval, event.address);
+    return event;
   }
 }
 
