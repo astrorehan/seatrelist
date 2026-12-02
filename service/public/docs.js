@@ -101,29 +101,30 @@ const FLOWS = {
     right: [
       { id: "accept", label: "Accepted in window", sub: "Direct seller payout" },
       { id: "expire", label: "Offer expires", sub: "Auto-reassigned FIFO" },
-      { id: "cancel", label: "Event cancelled", sub: "Treasury refund claim" },
+      { id: "cancel", label: "Event cancelled", sub: "Refund from escrow" },
     ],
     resolve(leftId, rightId) {
       if (rightId === "cancel") {
         return {
           startIcon: "/assets/seatrelist.svg?v=2",
           endIcon: "/assets/usd8.png",
-          from: "Treasury refund reserve",
-          to: "Current holder claims face value",
+          from: "V6 event escrow",
+          to: "Current holder receives face value",
           hops: [
             { pos: "pos-left", label: "cancelEvent()" },
             { pos: "pos-right", label: "claimRefund()" },
           ],
           tags: [
-            { text: "100% funded upfront", tone: "accent" },
+            { text: "Funded at sale or import", tone: "accent" },
             { text: "claimRefund(ticketId)", tone: "plain" },
-            { text: "Version 2+", tone: "plain" },
+            { text: "Version 6", tone: "plain" },
           ],
           steps: [
-            ["Treasury & Organizer", "fund every outstanding ticket before check-in opens via <code>cancelEvent</code>."],
-            ["Current holder", "calls <code>claimRefund</code> in My tickets to receive exact original face price once."],
+            ["Escrow", "holds the buyer’s face-value payment at primary sale or the organizer’s face-value deposit at import."],
+            ["Organizer", "can call <code>cancelEvent</code> before the first admission and before check-in closes."],
+            ["Anyone", "can submit <code>claimRefund</code> after cancellation. Escrow pays the current holder face value once."],
           ],
-          note: "Sellers already paid during an earlier resale have transferred the refund right to the new holder.",
+          note: "Resale pays the seller directly and passes the refund right to the new holder.",
           specHref: "#doc-cancellation",
           appHref: "/app#my-tickets",
         };

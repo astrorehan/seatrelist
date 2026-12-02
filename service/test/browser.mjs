@@ -1,5 +1,5 @@
 import { walletPage } from "./wallet-browser.mjs";
-import { navigateProduct } from "./product-nav.mjs";
+import { navigateProduct, verifyRefundDocs } from "./product-nav.mjs";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { setting } from "../../dist/service/src/config.js";
@@ -220,6 +220,7 @@ async function verifyPageLayout(browser, origin) {
     await page.getByRole("button", { name: "Create a holder QR" }).click();
     assert.equal(await page.locator("#gate-holder").evaluate((form) => document.activeElement === form), true);
     assert.equal(await page.getByRole("button", { name: "Complete check-in" }).isDisabled(), true);
+    await verifyRefundDocs(page);
     assert.deepEqual(errors, []);
   } finally {
     await page.close();
