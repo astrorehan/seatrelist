@@ -46,5 +46,6 @@ export async function verifyRefundDocs(page) {
   await pilot.getByRole("button", { name: "Copy Markdown" }).click();
   await pilot.getByRole("button", { name: "Copied", exact: true }).waitFor();
   const markdown = await page.evaluate(() => navigator.clipboard.readText());
-  assert.ok(markdown.includes(["## Replace tickets sold elsewhere", ...paragraphs].join("\n\n")));
+  const expectedMarkdown = ["## Replace tickets sold elsewhere", ...paragraphs].join("\n\n");
+  assert.ok(markdown.replaceAll("\r\n", "\n").includes(expectedMarkdown));
 }
