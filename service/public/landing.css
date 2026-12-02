@@ -609,47 +609,40 @@
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-rows: auto 1fr;
-  border: 1px solid rgb(255 255 255 / .1);
   border-radius: 1.75rem;
   background:
     radial-gradient(ellipse 85% 70% at 88% 8%, var(--stage-tint), transparent 64%),
-    radial-gradient(circle at 1px 1px, rgb(255 255 255 / .055) 1px, transparent 0) 0 0 / 22px 22px,
     linear-gradient(168deg, #161822 0%, #111218 55%, #0d0e13 100%);
   color: #fffaf5;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 28px 60px -26px rgb(0 0 0 / .68);
+  box-shadow: 0 28px 60px -26px rgb(0 0 0 / .68);
   overflow: hidden;
   transition: background .5s var(--ease);
 }
+/* Film-grain noise layer instead of a dot grid. */
+.how-stage::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  opacity: .11;
+  pointer-events: none;
+  content: "";
+}
 .how-split[data-active-step="1"] .how-stage { --stage-tint: rgb(118 150 255 / .24); }
 .how-split[data-active-step="2"] .how-stage { --stage-tint: rgb(74 196 124 / .2); }
-
-.how-stage-chrome {
-  display: flex;
-  align-items: center;
-  gap: .55rem;
-  padding: .95rem 1.25rem;
-  border-bottom: 1px solid rgb(255 255 255 / .08);
-  background: rgb(255 255 255 / .02);
+.how-stage-label {
+  position: absolute;
+  top: 1.15rem;
+  left: 50%;
+  translate: -50% 0;
+  color: rgb(255 250 245 / .5);
   font-size: .74rem;
-  color: rgb(255 250 245 / .64);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  white-space: nowrap;
 }
-.how-stage-dot {
-  width: .5rem;
-  height: .5rem;
-  border-radius: 50%;
-  background: #5d80ff;
-  box-shadow: 0 0 10px rgb(93 128 255 / .8);
-}
-.how-stage-pill {
-  margin-left: auto;
-  padding: .2rem .55rem;
-  border: 1px solid rgb(165 184 255 / .24);
-  border-radius: 99rem;
-  background: rgb(59 98 246 / .16);
-  color: #b7c8ff;
-  font-size: .68rem;
-}
+
 .how-stage-viewport {
   display: grid;
   padding: clamp(1.15rem, 2.8vw, 1.85rem);
@@ -961,19 +954,38 @@
   opacity: .72;
   content: "";
 }
-.proof-purchase { --proof-accent: #e89a2c; --proof-glow: rgb(232 154 44 / .16); }
-.proof-resale { --proof-accent: #3b62f6; --proof-glow: rgb(59 98 246 / .2); }
-.proof-check-in { --proof-accent: #39a857; --proof-glow: rgb(57 168 87 / .18); }
+.proof-purchase { --proof-accent: #e8b02c; --proof-fill: #f5c33b; --proof-fill-deep: #c98f0c; --proof-glow: rgb(255 236 160 / .55); }
+.proof-resale { --proof-accent: #3b62f6; --proof-fill: #2f55e4; --proof-fill-deep: #1c35a8; --proof-glow: rgb(130 160 255 / .4); }
+.proof-check-in { --proof-accent: #39a857; --proof-fill: #16803d; --proof-fill-deep: #0d5a2a; --proof-glow: rgb(120 220 150 / .36); }
+.proof-card,
 :root.landing-page[data-theme="dark"] .proof-card {
   background:
-    radial-gradient(ellipse 95% 85% at 96% 0%, var(--proof-glow), transparent 65%),
-    linear-gradient(180deg, #19191d 0%, #141417 100%);
-  border-color: rgb(255 255 255 / .09);
+    radial-gradient(ellipse 95% 85% at 96% 0%, var(--proof-glow), transparent 62%),
+    linear-gradient(160deg, var(--proof-fill) 0%, var(--proof-fill-deep) 100%);
+  border-color: rgb(255 255 255 / .16);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), var(--shadow-card);
 }
+.proof-card { color: #fff; }
+.proof-card::before { background: linear-gradient(90deg, transparent, rgb(255 255 255 / .7), transparent); opacity: .55; }
+.proof-card .proof-caption { color: rgb(255 255 255 / .84); }
+.proof-card .proof-card-link { border-top-color: rgb(255 255 255 / .22); color: rgb(255 255 255 / .8); }
+.proof-card .proof-card-link > .icon { color: #fff; }
+.proof-card .proof-icon {
+  border-color: rgb(255 255 255 / .35);
+  background: rgb(255 255 255 / .16);
+  color: #fff;
+}
+/* Gold is too bright for white text, so this card uses dark ink. */
+.proof-card.proof-purchase { color: #2a1c02; }
+.proof-purchase .proof-caption { color: rgb(42 28 2 / .82); }
+.proof-purchase .proof-card-link { border-top-color: rgb(42 28 2 / .2); color: rgb(42 28 2 / .78); }
+.proof-card.proof-purchase:hover .proof-card-link, .proof-purchase .proof-card-link > .icon { color: #2a1c02; }
+.proof-purchase .proof-icon { border-color: rgb(42 28 2 / .28); background: rgb(255 255 255 / .28); color: #2a1c02; }
+.proof-purchase::before { background: linear-gradient(90deg, transparent, rgb(255 255 255 / .9), transparent); }
 .proof-card:hover {
   translate: 0 -4px;
-  border-color: color-mix(in srgb, var(--proof-accent) 46%, var(--border));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / .16), var(--shadow-float);
+  border-color: rgb(255 255 255 / .34);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .28), var(--shadow-float);
 }
 .proof-card:focus-visible { outline: 3px solid var(--accent-foreground); outline-offset: 4px; }
 .proof-card-top {
@@ -1010,7 +1022,7 @@
   font-size: .83rem;
   font-weight: 600;
 }
-.proof-card:hover .proof-card-link { color: var(--foreground); }
+.proof-card:hover .proof-card-link { color: #fff; }
 .proof-card-link > .icon { margin-left: auto; color: var(--proof-accent); transition: transform .22s var(--ease); }
 .proof-card:hover .proof-card-link > .icon { transform: translateX(3px); }
 .proof-note { margin-top: 1.25rem; font-size: .925rem; }
@@ -1071,14 +1083,6 @@
   line-height: 1.45;
   text-align: center;
 }
-.agent-subcopy {
-  max-width: 52ch;
-  margin: .7rem auto 0;
-  color: var(--muted-foreground);
-  font-size: .95rem;
-  line-height: 1.55;
-  text-align: center;
-}
 
 .agent-diagram {
   --tile-size: clamp(2.125rem, 4.8vw, 3.35rem);
@@ -1121,6 +1125,9 @@
 .agent-tile { width: var(--tile-size); height: var(--tile-size); }
 .agent-clients .agent-tile { background: #fff; color: var(--ink); }
 .agent-logo { width: 54%; height: 54%; object-fit: contain; }
+/* The dots cloud is white, so its tile is dark to keep it visible. */
+.agent-clients .agent-tile-dots { background: #15161a; }
+.agent-tile-dots .agent-logo { width: 66%; height: 66%; }
 .agent-hub { position: relative; margin-bottom: 1.125rem; }
 .agent-hub-mark {
   position: relative;
