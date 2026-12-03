@@ -1,18 +1,64 @@
-# SeatRelist
+> **Judging SeatRelist?** Open [JUDGE.md](JUDGE.md) first. In about three minutes it shows the 60-second demo, the Aevum transactions behind each claim, what to do in the live app and what should happen, and how to run it on your own machine.
 
-SeatRelist is event ticketing with fair resale built in. Sell your tickets through SeatRelist and keep sold-out demand on your event's waitlist. When a fan can't attend, they can recover the original price if their ticket resells. The contract enforces the original ticket price on resale, pays the seller in tUSD8, and transfers the ticket to the buyer in the same transaction. At the gate, staff verify the current holder.
+<p align="center">
+  <img src="service/public/assets/seatrelist.png" alt="SeatRelist logo" width="96">
+</p>
+
+<h1 align="center">SeatRelist</h1>
+
+<p align="center"><strong>Face-value resale for sold-out events. Your agent buys, you authorize, anyone can verify.</strong></p>
+
+<p align="center">
+SeatRelist is event ticketing with fair resale built in. When a fan can't attend, their ticket goes to the next person on the waitlist at the original price. The buyer signs one narrow permission and can close the app: when a seat comes back, the queue buys it for them. <strong>One transaction pays the seller in tUSD8 and moves the ticket</strong>, the buyer needs no gas token, and the gate admits only the current holder.
+</p>
+
+<p align="center">
+  <a href="https://explorer-test.qday.info/address/0x22feee1148EBC4eC9727060649adF1711d04ECC3?tab=contract"><img alt="QDay Aevum Testnet, chain 44005" src="https://img.shields.io/badge/Aevum_Testnet-chain_44005-1f6feb"></a>
+  <a href="https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483"><img alt="Payments in tUSD8" src="https://img.shields.io/badge/payments-tUSD8-2ea043"></a>
+  <a href="#deployed-contracts"><img alt="Contracts source verified" src="https://img.shields.io/badge/contracts-source_verified-2ea043"></a>
+  <a href="docs/API.md#standby-checkout"><img alt="EIP-3009 standby checkout" src="https://img.shields.io/badge/checkout-EIP--3009-6e40c9"></a>
+  <a href="docs/API.md#agent-checkout"><img alt="MCP agent checkout" src="https://img.shields.io/badge/agents-MCP-8957e5"></a>
+  <a href="contracts/src"><img alt="Solidity 0.8.28" src="https://img.shields.io/badge/Solidity-0.8.28-363636"></a>
+  <a href="#reproduce-and-test-locally"><img alt="Tests: Foundry, fork, Playwright" src="https://img.shields.io/badge/tests-Foundry_%C2%B7_fork_%C2%B7_Playwright-orange"></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
+</p>
+
+## Live now
+
+| | |
+| --- | --- |
+| **Guide for judges** | [JUDGE.md](JUDGE.md) |
+| **Demo video** (60 s, on X) | [x.com/astrorehan_/status/2128424740704723297](https://x.com/astrorehan_/status/2128424740704723297) |
+| **Ticket desk** (a wallet with 0.01 test tUSD8; no tQDAY needed) | [seatrelist.xyz/app](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=1#tickets) |
+| **Wallet-free replay** | [seatrelist.xyz/app#replay](https://www.seatrelist.xyz/app#replay) |
+| **Landing page** | [seatrelist.xyz](https://www.seatrelist.xyz/) |
+| **Docs** (flows, contract architecture, REST and MCP API, testnet evidence) | [docs.seatrelist.xyz](https://docs.seatrelist.xyz/) |
+| **Worker health** (queue operator and sync per event) | [seatrelist.xyz/health](https://www.seatrelist.xyz/health) |
+| **MCP server** for agents (Streamable HTTP) | `https://www.seatrelist.xyz/mcp` · [tools and signing](docs/API.md#agent-checkout) |
+| **Live event contract** | [Aevum Open House V6 `0x22fe…ECC3`](https://explorer-test.qday.info/address/0x22feee1148EBC4eC9727060649adF1711d04ECC3?tab=contract) (source verified, resale open until 22 December 2026) |
+| **Agent registry** | [`0xAc46…CD37`](https://explorer-test.qday.info/address/0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37?tab=contract) (source verified) · [Agent #1, SeatRelist Concierge](https://explorer-test.qday.info/token/0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37/instance/1) |
+| **Payment token** | Official tUSD8 [`0x4565…3483`](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483) (6 decimals) |
+| **Live purchase receipt** | [Block 4,692,384](https://www.seatrelist.xyz/app?receipt=0xff4e233fde495fd0aa5ab77af8f7d14166953ea4d4e8c57b0a8fa192d9af34f7&receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts): seller paid 0.01 tUSD8 and ticket #2 moved to a buyer that never sent a transaction · [Explorer](https://explorer-test.qday.info/tx/0xff4e233fde495fd0aa5ab77af8f7d14166953ea4d4e8c57b0a8fa192d9af34f7) |
+| **X** | [@astrorehan_](https://x.com/astrorehan_) |
+| **Repository** | [github.com/astrorehan/seatrelist](https://github.com/astrorehan/seatrelist) |
+
+Built for the Digital Ownership track of **Aevum Builder Challenge #1** by QDay.
+
+## What it does
 
 **Agent Checkout — Your AI agent buys. You authorize. Anyone can verify.** An agent with an on-chain identity requests one ticket within your price and deadline. You sign the exact face-value payment. When a holder lists a seat and your turn arrives, the queue worker can buy it while you're offline. The receipt names the agent and includes proof that your authorization bound its identity. [Agent Checkout demo](docs/DEMO.md#agent-checkout)
 
 **Try the live waitlist.** A Standby ticket at Aevum Open House (V6) costs **0.01 test tUSD8**. Select **Join waitlist**, enable auto-buy for one Standby ticket, and close the desk. The demo seller releases a prepaid ticket when a buyer authorizes standby. Open **My tickets** to see the purchase. The desk shows how many prepaid returns remain. [Open live standby](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=1#tickets)
 
-The screencast shows a local rehearsal and the recorded **Lantern Sessions (V3)** purchase for **2 tUSD8**. [Watch the 2:39 captioned screencast](service/public/assets/standby-checkout.mp4) · [View the Lantern Sessions receipt](https://www.seatrelist.xyz/app?demo=standby#receipts)
+**Watch the run.** The 60-second demo was recorded live on Aevum Testnet. A fresh wallet with 0 tQDAY joins the queue, signs one permission, and receives ticket #2 eight seconds after a seller lists it. [Demo video on X](https://x.com/astrorehan_/status/2128424740704723297) · The earlier 2:39 screencast shows a local MCP rehearsal and the recorded **Lantern Sessions (V3)** purchase for **2 tUSD8**. [Screencast](service/public/assets/standby-checkout.mp4) · [Lantern Sessions receipt](https://www.seatrelist.xyz/app?demo=standby#receipts)
 
 **Connect your agent.** Register an identity and sign a standby request over MCP. The desk shows the agent's name, price limit and deadline before the buyer authorizes payment. [Register and sign a request](docs/API.md#agent-checkout)
 
 The testnet demo targets Web3 event organizers who already accept wallet payments. Organizers control event configuration and waitlist admission. The contract enforces one buyer per active offer, the original ticket price, and the holder who can authorize check-in.
 
 ## For judges
+
+The step-by-step guide, with the expected result of each step, is [JUDGE.md](JUDGE.md). This section is the full evidence list.
 
 **Start at Aevum Open House.** The public V6 event runs throughout judging and Demo Day. Standby has prepaid seller returns, Returned seats has manual waitlist offers, and General has gas-sponsored primary checkout. Each ticket costs 0.01 test tUSD8. [Standby](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=1#tickets) · [Manual offer](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=2#tickets) · [Primary checkout](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=3#tickets)
 
