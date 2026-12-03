@@ -4,6 +4,11 @@
   "buildCommand": "node scripts/build-site.mjs",
   "outputDirectory": "dist/site",
   "cleanUrls": true,
+  "redirects": [
+    { "source": "/docs", "has": [{ "type": "host", "value": "www.seatrelist.xyz" }], "destination": "https://docs.seatrelist.xyz/", "permanent": false },
+    { "source": "/docs", "has": [{ "type": "host", "value": "docs.seatrelist.xyz" }], "destination": "/", "permanent": false },
+    { "source": "/app", "has": [{ "type": "host", "value": "docs.seatrelist.xyz" }], "destination": "https://www.seatrelist.xyz/app", "permanent": false }
+  ],
   "rewrites": [
     { "source": "/events", "destination": "https://seatrelist-queue.seatrelist-aevum.workers.dev/events" },
     { "source": "/health", "destination": "https://seatrelist-queue.seatrelist-aevum.workers.dev/health" },

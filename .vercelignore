@@ -18,3 +18,4 @@
 !/service/public
 !/service/public/**
 !/vercel.json
+!/middleware.js
