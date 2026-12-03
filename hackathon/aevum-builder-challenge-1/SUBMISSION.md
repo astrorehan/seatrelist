@@ -53,6 +53,16 @@ An AI agent can find the ticket and prepare the request through SeatRelist's MCP
 - **No wallet:** watch an offer expire and the next buyer get the seat. [Ticket return replay](https://www.seatrelist.xyz/app#replay)
 - **Demo film (2:17):** [YouTube](https://youtu.be/TejEPo9zRxM) · **60-second version:** [on X](https://x.com/astrorehan_/status/2128424740704723297) · **Docs:** [docs.seatrelist.xyz](https://docs.seatrelist.xyz/)
 
+**Against the judging criteria**
+
+- **Innovation:** one signature lets a queue buy a returned ticket for a fan who is offline, and the receipt can name the AI agent that placed the order. Anyone can check it with **Verify**.
+- **Usefulness:** built for Web3 event organizers who already take stablecoins. Organizers can move tickets sold elsewhere into SeatRelist, and refunds stay in escrow. It has not been piloted with a real organizer yet; the pilot plan is in the docs.
+- **Technical quality:** one source-verified contract per event on the official tUSD8. Foundry and tUSD8 fork tests, an Anvil run with lost responses and restarts, and a browser suite that drives the real desk.
+- **Security and control:** the contract fixes price and payee. The permission covers one ticket, one amount, one payee and one hour, and can be revoked. Roles are separate, and gate permits are short-lived and single-use. [Roles and trust model](https://github.com/astrorehan/seatrelist#roles-and-permissions)
+- **UX:** before anything is signed, the desk shows the price, who gets paid, when the ticket moves and when the permission expires. Buyers need no gas token.
+- **Demo:** live on Aevum with public receipts, a wallet-free replay, and a 2:17 film.
+- **Documentation:** a 3-minute judge guide, a docs site, the API and MCP reference, architecture notes and a pilot runbook.
+
 ## Judge walkthrough
 
 Start with the live V6 **Aevum Open House** waitlist. Each Standby ticket costs **0.01 test tUSD8**. Sign the on-chain queue entry and the one-ticket authorization, close the desk, then inspect the seller payment and ticket in **My tickets**. The test seller supplies prepaid inventory, and the event contract enforces the queue. The same event has a manual-offer category and primary tickets. Resale stays open through 22 December. [Try the live event](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=1#tickets)
