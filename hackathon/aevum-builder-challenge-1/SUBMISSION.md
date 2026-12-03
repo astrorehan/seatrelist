@@ -4,64 +4,9 @@ SeatRelist lets a sold-out Web3 event offer a ticket to its waitlist at the orig
 
 Submit a reproducible tUSD8 flow in **Digital Ownership** with verified Aevum contracts, an automatic waitlist, signed check-in, settlement reconciliation, runnable Docker or a hosted demo, and a short video. The original working target was **10 December 2026 WIB**, before the official **11 December at 15:00 WIB** deadline. The plan assumed one builder. [Challenge schedule](RESEARCH.md#schedule-and-contacts) · [DoraHacks](https://dorahacks.io/hackathon/qday/detail)
 
-## DoraHacks build form
+## Links for the submission
 
-| Field | Value |
-| --- | --- |
-| Build name | SeatRelist |
-| Short description | Face-value ticket resale for sold-out events, with waitlist auto-buy and tUSD8 settlement on Aevum. |
-| Track | Digital Ownership |
-| Tags | Crypto / Web3, Stablecoins |
-| GitHub Repo | [astrorehan/seatrelist](https://github.com/astrorehan/seatrelist) |
-| Website | [seatrelist.xyz](https://www.seatrelist.xyz/) |
-| Video | [Demo film (2:17) on YouTube](https://youtu.be/TejEPo9zRxM) · [60-second version on X](https://x.com/astrorehan_/status/2128424740704723297) |
-| Other | [Aevum payment transaction](https://explorer-test.qday.info/tx/0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284) |
-| Logo | [SeatRelist PNG](../../service/public/assets/seatrelist.png) |
-| Team Info | Use the names registered for the challenge. For a solo entry, use **Solo builder** if the form asks for a role. |
-
-If **Video** rejects a direct MP4 URL, add the video link to the build description or attach it through **Other**.
-
-### Build description
-
-Copy it from the rendered page on GitHub, not from the raw Markdown, so bold text and links paste into the DoraHacks editor intact.
-
-**SeatRelist is face-value resale for sold-out events.** When a fan can't make it, their ticket should go to the next person on the waitlist at the price they paid. Today that usually happens over DMs, screenshots and trust, and the next fan misses it if they're offline. SeatRelist does it on chain, in tUSD8, on Aevum.
-
-**How it works**
-
-1. **Join and authorize once.** A fan joins the waitlist with a free signature and allows auto-buy for one ticket: exactly the face value, payable only to the event contract, with an expiry. They can revoke it and keep their place in line.
-2. **A seat comes back.** A holder lists an unused ticket. The event contract enforces the waitlist order on chain.
-3. **Pay and transfer together.** The queue worker uses the fan's permission. One transaction pays the seller and moves the ticket, and the queue operator pays the gas. If the payment fails, nothing moves.
-4. **Check in.** The holder shows a short-lived QR permit they signed. Resale invalidates the old holder's permit, and the contract admits each ticket once.
-
-The fan can close the app after step 1 and find the ticket later in **My tickets**.
-
-**Agent Checkout**
-
-An AI agent can find the ticket and prepare the request through SeatRelist's MCP server, but it can't spend more than the buyer signed for. Agents have an on-chain identity, so the receipt names the agent that placed the order, and anyone can check it with **Verify** without a wallet.
-
-**Proof on Aevum Testnet**
-
-- **Live run, 2 December.** A fresh wallet with 0 tQDAY got ticket #2 eight seconds after it was listed. The seller received 0.01 tUSD8 in the same transaction, and the buyer has still never sent a transaction of its own. [Receipt](https://www.seatrelist.xyz/app?receipt=0xff4e233fde495fd0aa5ab77af8f7d14166953ea4d4e8c57b0a8fa192d9af34f7&receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts) · [Explorer](https://explorer-test.qday.info/tx/0xff4e233fde495fd0aa5ab77af8f7d14166953ea4d4e8c57b0a8fa192d9af34f7)
-- **Agent purchase.** SeatRelist Concierge, agent #1 in the on-chain registry, bought ticket #1 for a buyer in block 4,655,398. [Receipt](https://www.seatrelist.xyz/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts) · [Explorer](https://explorer-test.qday.info/tx/0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284)
-- Every event is its own source-verified contract and pays in the official tUSD8. [Deployed contracts](https://github.com/astrorehan/seatrelist#deployed-contracts)
-
-**Try it**
-
-- **Judge guide, about 3 minutes:** what to open, what should happen, and the transaction behind each claim. [JUDGE.md](https://github.com/astrorehan/seatrelist/blob/main/JUDGE.md)
-- **Live waitlist:** a wallet with 0.01 test tUSD8, no tQDAY needed. [Aevum Open House](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=1#tickets)
-- **No wallet:** watch an offer expire and the next buyer get the seat. [Ticket return replay](https://www.seatrelist.xyz/app#replay)
-- **Demo film (2:17):** [YouTube](https://youtu.be/TejEPo9zRxM) · **60-second version:** [on X](https://x.com/astrorehan_/status/2128424740704723297) · **Docs:** [docs.seatrelist.xyz](https://docs.seatrelist.xyz/)
-
-**Against the judging criteria**
-
-- **Innovation:** one signature lets a queue buy a returned ticket for a fan who is offline, and the receipt can name the AI agent that placed the order. Anyone can check it with **Verify**.
-- **Usefulness:** built for Web3 event organizers who already take stablecoins. Organizers can move tickets sold elsewhere into SeatRelist, and refunds stay in escrow. It has not been piloted with a real organizer yet; the pilot plan is in the docs.
-- **Technical quality:** one source-verified contract per event on the official tUSD8. Foundry and tUSD8 fork tests, an Anvil run with lost responses and restarts, and a browser suite that drives the real desk.
-- **Security and control:** the contract fixes price and payee. The permission covers one ticket, one amount, one payee and one hour, and can be revoked. Roles are separate, and gate permits are short-lived and single-use. [Roles and trust model](https://github.com/astrorehan/seatrelist#roles-and-permissions)
-- **UX:** before anything is signed, the desk shows the price, who gets paid, when the ticket moves and when the permission expires. Buyers need no gas token.
-- **Demo:** live on Aevum with public receipts, a wallet-free replay, and a 2:17 film.
-- **Documentation:** a 3-minute judge guide, a docs site, the API and MCP reference, architecture notes and a pilot runbook.
+[Demo film (2:17)](https://youtu.be/TejEPo9zRxM) · [60-second version on X](https://x.com/astrorehan_/status/2128424740704723297) · [Judge guide](../../JUDGE.md) · [Live app](https://www.seatrelist.xyz/app) · [Docs](https://docs.seatrelist.xyz/)
 
 ## Judge walkthrough
 
