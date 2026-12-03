@@ -28,6 +28,7 @@ SeatRelist is event ticketing with fair resale built in. When a fan can't attend
 | | |
 | --- | --- |
 | **Guide for judges** | [JUDGE.md](JUDGE.md) |
+| **Demo film** (2:17, YouTube, with chapters) | [youtu.be/TejEPo9zRxM](https://youtu.be/TejEPo9zRxM) |
 | **Demo video** (60 s, on X) | [x.com/astrorehan_/status/2128424740704723297](https://x.com/astrorehan_/status/2128424740704723297) |
 | **Ticket desk** (a wallet with 0.01 test tUSD8; no tQDAY needed) | [seatrelist.xyz/app](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=1#tickets) |
 | **Wallet-free replay** | [seatrelist.xyz/app#replay](https://www.seatrelist.xyz/app#replay) |
@@ -50,7 +51,7 @@ Built for the Digital Ownership track of **Aevum Builder Challenge #1** by QDay.
 
 **Try the live waitlist.** A Standby ticket at Aevum Open House (V6) costs **0.01 test tUSD8**. Select **Join waitlist**, enable auto-buy for one Standby ticket, and close the desk. The demo seller releases a prepaid ticket when a buyer authorizes standby. Open **My tickets** to see the purchase. The desk shows how many prepaid returns remain. [Open live standby](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=1#tickets)
 
-**Watch the run.** The 60-second demo was recorded live on Aevum Testnet. A fresh wallet with 0 tQDAY joins the queue, signs one permission, and receives ticket #2 eight seconds after a seller lists it. [Demo video on X](https://x.com/astrorehan_/status/2128424740704723297) · The earlier 2:39 screencast shows a local MCP rehearsal and the recorded **Lantern Sessions (V3)** purchase for **2 tUSD8**. [Screencast](service/public/assets/standby-checkout.mp4) · [Lantern Sessions receipt](https://www.seatrelist.xyz/app?demo=standby#receipts)
+**Watch the run.** The 60-second demo was recorded live on Aevum Testnet. A fresh wallet with 0 tQDAY joins the queue, signs one permission, and receives ticket #2 eight seconds after a seller lists it. [Demo video on X](https://x.com/astrorehan_/status/2128424740704723297) · [Full 2:17 film on YouTube](https://youtu.be/TejEPo9zRxM), which adds the wallet before and after, Verify and the explorer. The earlier 2:39 screencast shows a local MCP rehearsal and the recorded **Lantern Sessions (V3)** purchase for **2 tUSD8**. [Screencast](service/public/assets/standby-checkout.mp4) · [Lantern Sessions receipt](https://www.seatrelist.xyz/app?demo=standby#receipts)
 
 **Connect your agent.** Register an identity and sign a standby request over MCP. The desk shows the agent's name, price limit and deadline before the buyer authorizes payment. [Register and sign a request](docs/API.md#agent-checkout)
 

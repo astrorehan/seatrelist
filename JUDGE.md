@@ -8,6 +8,8 @@ SeatRelist is face-value resale for sold-out events. A fan joins the waitlist an
 
 [Demo video on X](https://x.com/astrorehan_/status/2128424740704723297). It was recorded live on QDay Aevum Testnet (chain 44005) on 2 December 2026. A fresh wallet with 0.1 tUSD8 and 0 tQDAY joins the queue and signs one permission. Eight seconds after a demo seller lists a returned seat, the queue operator buys it for the wallet. The film ends on an agent purchase checked with **Verify**.
 
+For more detail, the [2:17 film on YouTube](https://youtu.be/TejEPo9zRxM) shows the same run with chapters: the permission prompt field by field, the wallet before and after, the agent receipt with **Verify**, and the explorer view of one transaction with three transfers.
+
 ## 2. Check the claims, no wallet needed
 
 Everything below is on Aevum Testnet. The event contract is [Aevum Open House (V6)](https://explorer-test.qday.info/address/0x22feee1148EBC4eC9727060649adF1711d04ECC3?tab=contract), source-verified. It pays in the official six-decimal [tUSD8](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483).

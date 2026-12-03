@@ -14,7 +14,7 @@ Submit a reproducible tUSD8 flow in **Digital Ownership** with verified Aevum co
 | Tags | Crypto / Web3, Stablecoins |
 | GitHub Repo | [astrorehan/seatrelist](https://github.com/astrorehan/seatrelist) |
 | Website | [seatrelist.xyz](https://www.seatrelist.xyz/) |
-| Video | [60-second demo on X](https://x.com/astrorehan_/status/2128424740704723297) |
+| Video | [Demo film (2:17) on YouTube](https://youtu.be/TejEPo9zRxM) · [60-second version on X](https://x.com/astrorehan_/status/2128424740704723297) |
 | Other | [Aevum payment transaction](https://explorer-test.qday.info/tx/0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284) |
 | Logo | [SeatRelist PNG](../../service/public/assets/seatrelist.png) |
 | Team Info | Use the names registered for the challenge. For a solo entry, use **Solo builder** if the form asks for a role. |
@@ -51,7 +51,7 @@ An AI agent can find the ticket and prepare the request through SeatRelist's MCP
 - **Judge guide, about 3 minutes:** what to open, what should happen, and the transaction behind each claim. [JUDGE.md](https://github.com/astrorehan/seatrelist/blob/main/JUDGE.md)
 - **Live waitlist:** a wallet with 0.01 test tUSD8, no tQDAY needed. [Aevum Open House](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=1#tickets)
 - **No wallet:** watch an offer expire and the next buyer get the seat. [Ticket return replay](https://www.seatrelist.xyz/app#replay)
-- **Demo video (60 s):** [on X](https://x.com/astrorehan_/status/2128424740704723297) · **Docs:** [docs.seatrelist.xyz](https://docs.seatrelist.xyz/)
+- **Demo film (2:17):** [YouTube](https://youtu.be/TejEPo9zRxM) · **60-second version:** [on X](https://x.com/astrorehan_/status/2128424740704723297) · **Docs:** [docs.seatrelist.xyz](https://docs.seatrelist.xyz/)
 
 ## Judge walkthrough
 
