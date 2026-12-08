@@ -119,19 +119,19 @@ Organizer deploys version 6 for new events. V6 extends escrow to the end of the 
 
 | Criterion | Points | Where to look |
 | --- | ---: | --- |
-| Innovation and originality | 20 | Agent Checkout binds a registered agent's identity to a buyer's one-ticket standby authorization. The worker fills in FIFO order on V5 while the buyer is offline, and anyone can verify the agent from the receipt. [Agent Checkout](docs/DEMO.md#agent-checkout) · [Recorded Lantern Sessions receipt](https://www.seatrelist.xyz/app?demo=standby#receipts) |
+| Innovation and originality | 20 | Agent Checkout binds a registered agent's identity to a buyer's one-ticket standby authorization. The worker fills in FIFO order on V5 FIFO and V6 while the buyer is offline, and anyone can verify the agent from the receipt. [Agent Checkout](docs/DEMO.md#agent-checkout) · [V6 agent receipt](https://www.seatrelist.xyz/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts) · [Recorded Lantern Sessions receipt](https://www.seatrelist.xyz/app?demo=standby#receipts) |
 | Usefulness and market potential | 15 | Organizers can move tickets sold elsewhere into SeatRelist, keep refunds escrowed, and charge a capped fee on primary sales. [Migration](#move-an-existing-event-to-seatrelist) · [Pilot guide](docs/PILOT.md) |
 | Technical quality and integration | 15 | One verified contract per event on the official tUSD8. Foundry and tUSD8 fork tests, an Anvil integration test with lost responses and restarts, and a browser suite that drives the real ticket desk. [Architecture](docs/ARCHITECTURE.md) |
 | Security, trust and control | 15 | [Roles and permissions](#roles-and-permissions) · [Trust model](#trust-model) |
-| UX and presentation | 15 | Event cards show price, availability and category. Checkout states who gets paid, the fee and when the ticket changes hands. On version 5, a buyer needs only tUSD8. [Find events](https://www.seatrelist.xyz/app#discover) |
-| Demo | 10 | Aevum receipts for primary sale, offer expiry, resale, sponsored resale, standby checkout, check-in and refund. Version 5 adds gas-free checkout, a refund from escrow and an escrow release with the fee. An open event lets judges buy without tQDAY. [Demo and receipts](docs/DEMO.md) |
+| UX and presentation | 15 | Event cards show price, availability and category. Checkout states who gets paid, the fee and when the ticket changes hands. On versions 5 and 6, a buyer needs only tUSD8. [Find events](https://www.seatrelist.xyz/app#discover) |
+| Demo | 10 | Aevum receipts for primary sale, offer expiry, resale, sponsored resale, standby checkout, check-in and refund. Versions 5 and 6 add gas-free checkout, refunds from escrow and escrow release with the fee; V6 extends escrow through check-in close and adds gas-sponsored refunds and standby revocations. Live events let judges try standby and primary checkout without tQDAY. [Demo and receipts](docs/DEMO.md) |
 | Documentation | 10 | This section, then the integration API, architecture and pilot runbook. [Project documentation](#project-documentation) |
 
 ## Try the demo
 
-Open the [hosted SeatRelist demo](https://www.seatrelist.xyz/) or run it locally with Docker. The [Vercel URL](https://aevum-ticketing.vercel.app/) also works while DNS activates.
+Open the [hosted SeatRelist demo](https://www.seatrelist.xyz/) (or the [Vercel mirror](https://aevum-ticketing.vercel.app/)) or run it locally with Docker.
 
-The original Aevum demo has two reservations, an expired first offer, one resale for **2 tUSD8**, and one check-in. The version 2 browser rehearsal covers sponsored resale, door recovery, and a separate cancellation and refund. **SeatRelist Product Showcase** is an open version 2 event for primary sales and resale. [Demo and receipts](docs/DEMO.md) · [Deployment manifest](deployments/aevum.json)
+The original Aevum demo has two reservations, an expired first offer, one resale for **2 tUSD8**, and one check-in. The version 2 browser rehearsal covers sponsored resale, door recovery, and a separate cancellation and refund. **Night Garden Sessions** (`SeatRelist Product Showcase`) is an open version 2 event for primary sales and resale. [Demo and receipts](docs/DEMO.md) · [Deployment manifest](deployments/aevum.json)
 
 ```sh
 docker build -t seatrelist:demo .
@@ -145,7 +145,7 @@ The public ticket desk serves static files from Vercel. API requests go to a Clo
 ### Run the ticket desk
 
 - **Find events** lists events with SeatRelist checkout and waitlists. Search by event name, date, artist, team, or venue. The hosted demo uses sample inventory and test tokens.
-- **Tickets** shows availability, wallet balances, waitlist progress, and reservation expiry. On version 5 events with a relayer, **Buy ticket · no gas needed** asks for one tUSD8 signature. Enable offer notifications on the device that should receive them.
+- **Tickets** shows availability, wallet balances, waitlist progress, and reservation expiry. On version 5 and 6 events with a relayer, **Buy ticket · no gas needed** asks for one tUSD8 signature. Enable offer notifications on the device that should receive them.
 - On a sold-out version 3 or later category with a running worker, join the waitlist and select **Allow auto-buy for one ticket**. The desk shows the amount and deadline before signing. If the authorization expires or the balance falls short, the worker offers the seat to that buyer for manual checkout.
 - **My tickets** shows confirmed ownership and activity for the connected wallet. Checkout stores its ID and transaction hashes on the device. Use **Resume** after a reload or connection loss.
 - **Gate** lets a holder select an authorized gate and sign a QR permit. The gate can scan, read a QR image, or paste the permit and wait for the configured confirmations.
@@ -185,7 +185,7 @@ The TypeScript integration test starts Anvil with Shanghai rules, creates its ow
 
 Run `pnpm bench:gate 24` after `forge build` to time 24 check-ins across two gates on local Anvil and verify a competing two-gate admission. [Timing definitions and measured results](docs/PILOT.md#local-two-gate-throughput)
 
-The browser suite signs through an EIP-1193 test connector, reloads during checkout, waits for a second offer, settles a sponsored resale, recovers a QR permit after a connectivity loss, and claims a refund from escrow after cancellation. It also buys a version 5 ticket with gas-free checkout. On Anvil it also takes a standby buyer offline with zero native gas, lists a seat, and verifies the buyer's ticket and seller's payment in the same receipt. The Windows keystore wrapper can run the live rehearsal with dedicated funded Aevum testnet wallets. [Standby rehearsal](docs/DEMO.md#standby-checkout-on-anvil)
+The browser suite signs through an EIP-1193 test connector, reloads during checkout, waits for a second offer, settles a sponsored resale, recovers a QR permit after a connectivity loss, and claims a refund from escrow after cancellation. It also buys a version 6 ticket with gas-free checkout. On Anvil it also takes a standby buyer offline with zero native gas, lists a seat, and verifies the buyer's ticket and seller's payment in the same receipt. The Windows keystore wrapper can run the live rehearsal with dedicated funded Aevum testnet wallets. [Standby rehearsal](docs/DEMO.md#standby-checkout-on-anvil)
 
 ```powershell
 powershell -NoProfile -File scripts/with-aevum-wallets.ps1 -Action product-test -ProofPath data/product-proof.json
@@ -214,9 +214,9 @@ flowchart LR
     Event -->|Confirmed event logs| Worker
 ```
 
-- One Solidity deployment per event. Ticket inventory, treasury, sale and gate windows, prices, current holder, and one-use admission live on chain. The app uses an internal ticket ID ledger.
-- Version 5 enforces FIFO for eligible buyers on chain. The worker uses the contract’s next eligible entry and journals each signed transaction before broadcast. Earlier deployments use service-managed queues in SQLite. From version 3, a reservation can include the selected buyer’s scoped standby payment authorization. [Allocation and evidence](docs/ARCHITECTURE.md#queue-allocation-and-recovery)
-- At checkout, the buyer signs an exact ERC-20 allowance and accepts their offer, or signs an EIP-3009 authorization for the relayer. Both paths update the holder and settle the original price in one transaction. A failed transfer rolls back both. Version 5 primary checkout accepts the same kind of authorization, so a buyer with tUSD8 and no tQDAY can buy.
+- One Solidity deployment per event. Ticket inventory, treasury, sale and gate windows, prices, current holder, and one-use admission live on chain. Versions 5 and 6 mint each ticket as a locked ERC-721 token (ERC-5192) with on-chain metadata; earlier deployments use an internal ticket ID ledger.
+- Version 6 and the version 5 FIFO build enforce FIFO for eligible buyers on chain. The worker uses the contract’s next eligible entry and journals each signed transaction before broadcast. Earlier deployments use service-managed queues in SQLite. From version 3, a reservation can include the selected buyer’s scoped standby payment authorization. [Allocation and evidence](docs/ARCHITECTURE.md#queue-allocation-and-recovery)
+- At checkout, the buyer signs an exact ERC-20 allowance and accepts their offer, or signs an EIP-3009 authorization for the relayer. Both paths update the holder and settle the original price in one transaction. A failed transfer rolls back both. Version 5 and 6 primary checkout accepts the same kind of authorization, so a buyer with tUSD8 and no tQDAY can buy.
 - The gate receives an EIP-712 permit scoped to the event, ticket, holder version, gate address, epoch, and deadline. The organizer can revoke and re-enable a gate. The new epoch invalidates prior permits.
 - On V6, the organizer can cancel until check-in closes while nobody has checked in. Any wallet can trigger a full refund to the recorded holder. At check-in close, any wallet can release the proceeds of an uncancelled event.
 - The receipt reader verifies tUSD8 transfers in the same receipt. It reports primary sales, resale payouts, refunds, cancellation funding, escrow releases and the service fee separately.
@@ -245,7 +245,7 @@ The ticket desk at `/app` exercises the ABI and API with a regular injected wall
 | Service-managed deployments use signed receipts and a public allocation log. | Deploy V6 for events that require on-chain allocation. [Waitlist audit](docs/API.md#waitlist-receipts-and-allocation-audit) |
 | One active operator signs reservations. An outage delays new offers. | Rehearse restoring the journal and rotating the operator with one signer active at a time. Measure recovery time at a pilot event. |
 | A public waitlist allows one person to enroll multiple wallets. | Pilot the existing invitation list with organizer-issued attendee IDs and measure duplicate enrollment. |
-| Buyers use an EIP-3009–capable token and a signing wallet. The demo uses the official six-decimal tUSD8 on chain 44005. Version 5 gate permits also accept ERC-1271 contract wallets. | Keep the one-ticket authorization for the pilot. Test payment signatures from smart accounts only if organizer onboarding requires it. |
+| Buyers use an EIP-3009–capable token and a signing wallet. The demo uses the official six-decimal tUSD8 on chain 44005. Version 5 and 6 gate permits also accept ERC-1271 contract wallets. | Keep the one-ticket authorization for the pilot. Test payment signatures from smart accounts only if organizer onboarding requires it. |
 | Recorded settlements establish technical feasibility. Organizer demand, integration cost and willingness to pay are still unmeasured. | Interview two or three local Web3 event organizers, price a small pilot, and rehearse refunds and door operations before accepting real funds. [Pilot guide](docs/PILOT.md) |
 
 ## Project documentation
@@ -259,4 +259,12 @@ SeatRelist was built for the Digital Ownership track of **Aevum Builder Challeng
 
 ## License and dependencies
 
-SeatRelist is released under MIT. OpenZeppelin Contracts, viem, web-push, qrcode, and esbuild are MIT. forge-std is MIT or Apache 2.0. TypeScript, jsQR, and Playwright are Apache 2.0. The repository links the MIT-licensed QDay starter kit for its network setup and toolchain. [License](LICENSE) · [QDay starter kit](https://github.com/qday-io/aevum-starter-kit)
+SeatRelist is released under **MIT**. Third-party dependencies and bundled assets:
+
+- **MIT:** `@modelcontextprotocol/sdk`, `viem`, `zod`, `@openzeppelin/contracts`, `qrcode`, `esbuild`, `@types/node`, and `@types/web-push`.
+- **MPL-2.0:** `web-push` (`4.0.0`).
+- **MIT or Apache 2.0:** `forge-std` and `wrangler`.
+- **Apache 2.0:** `typescript`, `jsqr`, and `playwright`.
+- **SIL Open Font License 1.1:** bundled [Figtree](service/public/fonts/figtree-OFL.txt) and [Geist Mono](service/public/fonts/geist-mono-OFL.txt) web fonts.
+
+Third-party wallet and AI client marks in `service/public/assets/` belong to their respective owners. The repository links the MIT-licensed QDay starter kit (PQA Labs) for its network setup and toolchain. [License](LICENSE) · [QDay starter kit](https://github.com/qday-io/aevum-starter-kit)

@@ -15,7 +15,8 @@ function icon(name: string, extraClass = "") {
   return `<svg class="${classes}" aria-hidden="true"><use href="/assets/icons.svg?v=3#${name}"></use></svg>`;
 }
 
-export function productHeader(surface: "app" | "docs", view: string) {
+export function productHeader(surface: "app" | "docs", view: string, options?: { homeHref?: string }) {
+  const homeHref = options?.homeHref ?? "/";
   function links(items: readonly (readonly [string, string, string, string])[]) {
     return items.map(([id, label, path, symbol]) => {
       const deskLink = path.startsWith("#");
@@ -28,7 +29,7 @@ export function productHeader(surface: "app" | "docs", view: string) {
   const primary = links(primaryLinks);
   return `<header class="app-header">
     <div class="app-bar container">
-      <a class="brand" href="/" aria-label="SeatRelist home">
+      <a class="brand" href="${homeHref}" aria-label="SeatRelist home">
         <img class="brand-icon" src="/assets/seatrelist.svg?v=2" alt="" width="30" height="30">
         <span>SeatRelist</span>
       </a>
@@ -61,6 +62,9 @@ export function renderAppPage(template: string) {
   return template.replace("<!-- product-header -->", productHeader("app", ""));
 }
 
-export function renderDocsPage(template: string) {
-  return template.replace("<!-- product-header -->", productHeader("docs", "docs"));
+export function renderDocsPage(template: string, options?: { homeHref?: string }) {
+  const homeHref = options?.homeHref ?? "/";
+  return template
+    .replace("<!-- product-header -->", productHeader("docs", "docs", { homeHref }))
+    .replaceAll('<a href="/" data-home-link>', `<a href="${homeHref}" data-home-link>`);
 }

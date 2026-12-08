@@ -1,6 +1,6 @@
 # Pre-submission rubric review
 
-Reviewed on **1 December 2026 WIB** against the 100-point rubric in [RESEARCH.md](RESEARCH.md#tracks-prizes-and-judging), the hosted app at `www.seatrelist.xyz`, the contract at commit `8351bfb`, and the closest public entry in the same track. Organizer interviews and the screencast are out of scope here. Each finding lists the evidence, the fix and its workstream. Update **Status** when a fix lands.
+Reviewed on **1 December 2026 WIB** against the 100-point rubric in [RESEARCH.md](RESEARCH.md#tracks-prizes-and-judging), the hosted app at `www.seatrelist.xyz`, the contract at commit `8351bfb`, and ERC-721 escrow ticketing expectations in the Digital Ownership track. Organizer interviews and the screencast are out of scope here. Each finding lists the evidence, the fix and its workstream. Update **Status** when a fix lands.
 
 Baseline at review time: 17 Foundry tests and 8 TypeScript tests pass. All seven Aevum event contracts are source-verified on the explorer.
 
@@ -16,9 +16,9 @@ Baseline at review time: 17 Foundry tests and 8 TypeScript tests pass. All seven
 | Documentation | 10 | The README opens with dense prose. Contract addresses, the permission model and rubric evidence are spread across several files. | DOC1 |
 | Demo | 10 | New contract capabilities need recorded Aevum receipts before they count. | D1 |
 
-### Closest entry in the track
+### Digital Ownership baseline
 
-TIMO (`timoshenry/timo`) sells tUSD8 tickets on Aevum. It holds each event's sales in escrow until after the event, mints ERC-721 tickets with on-chain metadata, relays gas-free purchases through EIP-3009, takes a 1% fee at settlement and verifies an owner signature at check-in. SeatRelist leads on fair resale to the waitlist, atomic seller payout, standby checkout for agents, operator recovery and documentation. It trails on refund custody, visible ownership and gas-free primary checkout. [TIMO README](https://github.com/timoshenry/timo#readme)
+For the Digital Ownership track, judges expect tickets to appear as standard ERC-721 assets with on-chain metadata, primary proceeds held in escrow until admission rather than sent straight to a treasury, gas-free primary checkout via EIP-3009, and an explicit on-chain revenue mechanism. SeatRelist already led on fair resale to the waitlist, atomic seller payout, standby checkout for agents, operator recovery and documentation, while trailing on refund custody, visible ERC-721 ownership and gas-free primary checkout — gaps addressed in V5 and V6 below.
 
 ## Contract
 

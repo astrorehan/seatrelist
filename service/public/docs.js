@@ -641,6 +641,12 @@ function initReader() {
   }
 }
 
+if (location.hostname === "docs.seatrelist.xyz") {
+  for (const link of document.querySelectorAll('a.app-tab[href="/docs"]')) {
+    link.setAttribute("href", "/");
+  }
+}
+
 initFlowExplorer();
 initAnatomy();
 initReader();

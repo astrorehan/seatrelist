@@ -713,10 +713,10 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
                   </thead>
                   <tbody>
                     <tr><td><code>buyPrimary(tierId, purchaseId)</code></td><td>The buyer pays the exact category price from ERC-20 allowance. Enforces capacity and prevents duplicate tickets per wallet + purchase ID. V5 and V6 hold the payment in escrow.</td></tr>
-                    <tr><td><code>buyPrimaryWithAuthorization</code></td><td>Version 5 gas-free primary checkout. Any relayer submits the buyer’s EIP-3009 authorization. The nonce binds chain, event, category, buyer, purchase ID, and price, and the ticket always goes to the signer.</td></tr>
+                    <tr><td><code>buyPrimaryWithAuthorization</code></td><td>Version 5 and 6 gas-free primary checkout. Any relayer submits the buyer’s EIP-3009 authorization. The nonce binds chain, event, category, buyer, purchase ID, and price, and the ticket always goes to the signer.</td></tr>
                     <tr><td><code>listForResale(ticketId)</code></td><td>Current holder of an unused ticket lists once its category sells out and before <code>resaleClose</code>. Holder keeps admission until sold.</td></tr>
                     <tr><td><code>reserveOffer(...)</code></td><td>Service-managed queues accept the buyer selected by the queue operator. Listing and last offer IDs prevent stale transactions.</td></tr>
-                    <tr><td><code>reserveNextOffer</code> and <code>reserveNextStandbyOffer</code></td><td>Version 5 checks the expected entry ID against <code>nextWaitlistBuyer(ticketId)</code> and rejects attempts to skip an eligible buyer. <code>WaitlistOfferAllocated</code> links entry, buyer, ticket and offer.</td></tr>
+                    <tr><td><code>reserveNextOffer</code> and <code>reserveNextStandbyOffer</code></td><td>Version 5 FIFO and V6 check the expected entry ID against <code>nextWaitlistBuyer(ticketId)</code> and reject attempts to skip an eligible buyer. <code>WaitlistOfferAllocated</code> links entry, buyer, ticket and offer.</td></tr>
                     <tr><td><code>acceptOffer(ticketId, offerId)</code></td><td>Reserved buyer pays exact face price directly to seller, increments ownership version, emits <code>TicketResold</code>. Failed transfer reverts both.</td></tr>
                     <tr><td><code>acceptOfferWithAuthorization</code></td><td>Version 2 gas-sponsored resale using an EIP-3009 nonce bound to chain, event, ticket, listing, offer, buyer, seller, and amount.</td></tr>
                     <tr><td><code>reserveStandbyOffer</code></td><td>Version 3 atomic standby fill. Worker attaches the buyer’s scoped EIP-3009 authorization, pays seller, and transfers the ticket in one tx.</td></tr>
@@ -857,8 +857,10 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
             </header>
 
             <section class="doc-sub" id="doc-standby-replay">
-              <h3>Standby checkout on Aevum (Block 4,420,007)</h3>
-              <p>The public version 3 showcase settled ticket <strong>#1</strong> for <strong>2 tUSD8</strong> while the buyer’s ticket desk was closed. The Cloudflare Durable Object worker paid tQDAY gas, the seller received <code>2,000,000</code> base units directly, and ownership moved in the same transaction.</p>
+              <h3>Standby &amp; Agent Checkout on Aevum</h3>
+              <p>On the live V6 <strong>Aevum Open House</strong> waitlist, SeatRelist Concierge (Agent #1) settled ticket <strong>#1</strong> in block <strong>4,655,398</strong> and a fresh zero-gas buyer settled ticket <strong>#2</strong> in block <strong>4,692,384</strong> — each paying the seller <strong>0.01 tUSD8</strong> in the same transaction that moved the locked ERC-721 ticket.</p>
+              <p><a href="/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&amp;receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts">Verify V6 agent receipt</a> · <a href="/app?receipt=0xff4e233fde495fd0aa5ab77af8f7d14166953ea4d4e8c57b0a8fa192d9af34f7&amp;receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts">Inspect V6 standby receipt</a></p>
+              <p>The earlier version 3 showcase (<strong>Lantern Sessions</strong>, block <strong>4,420,007</strong>) settled ticket <strong>#1</strong> for <strong>2 tUSD8</strong> while the buyer’s ticket desk was closed. The Cloudflare Durable Object worker paid tQDAY gas, the seller received <code>2,000,000</code> base units directly, and ownership moved in the same transaction.</p>
               <p><a href="/app?demo=standby#receipts">Inspect the 2 tUSD8 receipt in-app</a> · <a href="https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63" target="_blank" rel="noopener noreferrer">Verify tx on Aevum Explorer ↗</a></p>
             </section>
 
@@ -871,8 +873,9 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
                   </thead>
                   <tbody>
                     <tr><td>Aevum Open House (V6 live waitlist)</td><td><a href="https://explorer-test.qday.info/address/0x22feee1148EBC4eC9727060649adF1711d04ECC3?tab=contract" target="_blank" rel="noopener noreferrer"><code>0x22feee1148EBC4eC9727060649adF1711d04ECC3</code> ↗</a></td></tr>
-                    <tr><td>Lantern Sessions (v3 Standby)</td><td><a href="https://explorer-test.qday.info/address/0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9" target="_blank" rel="noopener noreferrer"><code>0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9</code> ↗</a></td></tr>
-                    <tr><td>Product Showcase (v2)</td><td><a href="https://explorer-test.qday.info/address/0x807827A9e6F9fFd52184862397c18B1190d35873?tab=contract" target="_blank" rel="noopener noreferrer"><code>0x807827A9e6F9fFd52184862397c18B1190d35873</code> ↗</a></td></tr>
+                    <tr><td>SeatRelist Agent Registry (ERC-721)</td><td><a href="https://explorer-test.qday.info/address/0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37?tab=contract" target="_blank" rel="noopener noreferrer"><code>0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37</code> ↗</a></td></tr>
+                    <tr><td>Lantern Sessions (v3 Standby)</td><td><a href="https://explorer-test.qday.info/address/0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9?tab=contract" target="_blank" rel="noopener noreferrer"><code>0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9</code> ↗</a></td></tr>
+                    <tr><td>Night Garden Sessions (v2)</td><td><a href="https://explorer-test.qday.info/address/0x807827A9e6F9fFd52184862397c18B1190d35873?tab=contract" target="_blank" rel="noopener noreferrer"><code>0x807827A9e6F9fFd52184862397c18B1190d35873</code> ↗</a></td></tr>
                     <tr><td>Aevum Demo (Original)</td><td><a href="https://explorer-test.qday.info/address/0x8f21B4E677Ed0d48d086750117e21930964bca04?tab=contract" target="_blank" rel="noopener noreferrer"><code>0x8f21B4E677Ed0d48d086750117e21930964bca04</code> ↗</a></td></tr>
                     <tr><td>Official tUSD8 Token</td><td><a href="https://explorer-test.qday.info/token/0x456569838f1d43009A91ebA4263147Afd7233483" target="_blank" rel="noopener noreferrer"><code>0x456569838f1d43009A91ebA4263147Afd7233483</code> ↗</a></td></tr>
                   </tbody>
@@ -897,11 +900,13 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
                   <span>Shell · full local test suite</span>
                   <button class="doc-code-copy" type="button" data-copy-code>Copy</button>
                 </div>
-                <pre><code>pnpm install --frozen-lockfile
+                <pre><code>git submodule update --init --recursive
+pnpm install --frozen-lockfile
 forge build
 pnpm contracts:export
 forge test
 pnpm test
+pnpm exec playwright install chromium
 pnpm test:browser
 pnpm service</code></pre>
               </div>
@@ -994,9 +999,10 @@ pnpm cli gate-role &lt;event-address&gt; &lt;gate-wallet&gt; disable</code></pre
 
   <footer class="app-footer container">
     <nav class="footer-nav" aria-label="More">
-      <a href="/">SeatRelist home</a>
+      <a href="/" data-home-link>SeatRelist home</a>
       <a href="/app#discover">Ticket desk</a>
       <a href="https://explorer-test.qday.info/">Aevum Explorer <span aria-hidden="true">↗</span></a>
+      <a href="https://github.com/astrorehan/seatrelist">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
     <a class="text-label" href="https://qday.io/builder-challenge">Built for Aevum Builder Challenge #1</a>
   </footer>
