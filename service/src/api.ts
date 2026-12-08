@@ -94,6 +94,9 @@ const staticFiles = new Map<string, [string, string]>([
   ["/assets/agent-field.webp", ["assets/agent-field.webp", "image/webp"]],
   ["/assets/agent-icons.svg", ["assets/agent-icons.svg", svg]],
   ["/assets/hermes-agent.png", ["assets/hermes-agent.png", "image/png"]],
+  ["/assets/dots-agent.png", ["assets/dots-agent.png", "image/png"]],
+  ["/assets/og-site.png", ["assets/og-site.png", "image/png"]],
+  ["/assets/og-docs.png", ["assets/og-docs.png", "image/png"]],
   ["/assets/flow-field.webp", ["assets/flow-field.webp", "image/webp"]],
   ["/assets/gate-rays.webp", ["assets/gate-rays.webp", "image/webp"]],
   ["/assets/qday.svg", ["assets/qday.svg", svg]],
@@ -789,11 +792,14 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         if (!session) throw new HttpError(401, "Challenge expired or the signature did not match this wallet. Sign in again.");
         return send(response, session);
       }
-      if (request.method === "GET" && pathname === "/health") {
-        return send(response, { indexed: deployments.map((event) => ({
+      if ((request.method === "GET" || request.method === "HEAD") && pathname === "/health") {
+        const body = json({ indexed: deployments.map((event) => ({
           address: event.address, cursor: store.cursor(event.address),
           worker: services.worker?.availability(event) ?? "disabled", ...services.worker?.diagnostics(event),
         })), worker: services.worker?.signer ? "automatic" : "disabled" });
+        response.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Content-Length": Buffer.byteLength(body) });
+        response.end(request.method === "HEAD" ? undefined : body);
+        return;
       }
       if (pathname.startsWith("/transactions/") && request.method === "GET") {
         const hash = pathname.slice("/transactions/".length);

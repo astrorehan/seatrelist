@@ -48,9 +48,9 @@ These were planned milestones as of **28 November 2026**, with payment authoriza
 ## Submission checklist
 
 - [ ] Confirm registration and member details in DoraHacks and associate the build with **Aevum Builder Challenge #1**.
-- [ ] Review the repository contents and history for publication. Check that the public repository opens while signed out and link the exact deployed source where available.
-- [ ] Include the license, attribution, README, architecture, demo instructions, and contract and API references.
-- [ ] Provide a working public demo or runnable Docker image and prepare a short video that judges can access. Confirm the actual video field or requirements in DoraHacks.
-- [ ] Include chain ID, contract addresses, source verification links, and hashes for primary purchase, both reservations, resale, and check-in. Include the simulated rejection and block-time expiry evidence.
-- [ ] Run unit, invariant, fork, and end-to-end tests on the release candidate. Reconcile the tUSD8 report with explorer receipts and identify each wallet's role.
+- [x] Review the repository contents and history for publication. Check that the public repository opens while signed out and link the exact deployed source where available.
+- [x] Include the license, attribution, README, architecture, demo instructions, and contract and API references.
+- [x] Provide a working public demo or runnable Docker image and prepare a short video that judges can access. Confirm the actual video field or requirements in DoraHacks.
+- [x] Include chain ID, contract addresses, source verification links, and hashes for primary purchase, both reservations, resale, and check-in. Include the simulated rejection and block-time expiry evidence.
+- [x] Run unit, invariant, fork, and end-to-end tests on the release candidate. Reconcile the tUSD8 report with explorer receipts and identify each wallet's role.
 - [ ] Save the submission confirmation before the deadline. [Submission research](RESEARCH.md#registration-and-submission) · [DoraHacks](https://dorahacks.io/hackathon/qday/detail)
