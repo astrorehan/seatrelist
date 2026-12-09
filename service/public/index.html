@@ -578,23 +578,23 @@
     </section>
 
     <section class="disclosure-section container" id="guarantees" aria-labelledby="guarantees-heading">
-      <h2 class="text-title" id="guarantees-heading" tabindex="-1">Testnet contract guarantees</h2>
+      <h2 class="text-title" id="guarantees-heading" tabindex="-1">What the contract guarantees</h2>
       <div class="disclosure-list">
         <details name="guarantees" open>
           <summary>Price locked at face value <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
-          <p>The event contract uses the category’s original tUSD8 price for each resale. Sellers receive that full amount without a SeatRelist resale fee.</p>
+          <p>A resale always costs the category’s original price. The seller gets that full amount back, and SeatRelist takes no resale fee. The <button type="button" class="term" data-term="event-contract">event contract</button> sets the price, so nobody can type in a higher one.</p>
         </details>
         <details name="guarantees">
           <summary>Expired offers cost nothing <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
-          <p>Payment happens when a buyer accepts. After an offer expires, the queue can reserve the same ticket for the next eligible buyer.</p>
+          <p>You only pay when you accept an <button type="button" class="term" data-term="offer">offer</button>. If you let it expire, nothing is charged and the seat moves to the next person in line.</p>
         </details>
         <details name="guarantees">
           <summary>One admission, current holder only <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
-          <p>The EIP-712 permit is tied to a ticket, holder version, gate address, permit epoch, and deadline. A resale invalidates earlier permits. A completed check-in prevents any later use.</p>
+          <p>Only the person holding the ticket right now gets in, and only once. A <button type="button" class="term" data-term="check-in-pass">check-in pass</button> made before a resale stops working, and a used ticket can’t be scanned again.</p>
         </details>
         <details name="guarantees">
-          <summary>Sponsored resale and refunds <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
-          <p>Aevum Open House supports sponsored resale, standby revocation, and refunds. On cancellation, the event pays the full ticket price from escrow to the current holder.</p>
+          <summary>No gas token for resale or refunds <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
+          <p>On Aevum Open House, SeatRelist pays the <button type="button" class="term" data-term="gas">network fee</button> when you buy a returned seat, cancel auto-buy or claim a refund. If the event is cancelled, every current holder gets the full ticket price back from <button type="button" class="term" data-term="escrow">escrow</button>.</p>
         </details>
       </div>
     </section>
