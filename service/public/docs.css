@@ -58,6 +58,8 @@
   color: var(--accent-foreground);
   white-space: nowrap;
 }
+.docs-quicklinks { display: grid; justify-items: start; gap: .45rem; }
+.docs-quicklink-button { padding: 0; border: 0; background: none; font-family: inherit; cursor: pointer; }
 .docs-quicklink:hover {
   text-decoration: underline;
   text-underline-offset: .22em;

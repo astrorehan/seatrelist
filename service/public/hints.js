@@ -267,7 +267,8 @@
       target.dataset.current = "";
       target.scrollIntoView({ block: "center" });
       dialog.querySelector(".glossary-close").focus();
-    } else dialog.querySelector("input").focus();
+    } else if (matchMedia("(pointer: coarse)").matches) dialog.querySelector(".glossary-close").focus();
+    else dialog.querySelector("input").focus();
   }
   document.addEventListener("click", (event) => {
     const opener = event.target instanceof Element && event.target.closest("[data-glossary-open]");

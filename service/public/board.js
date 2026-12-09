@@ -114,7 +114,11 @@ function render(board) {
 
   const totals = [["Tickets issued", board.totals.issued], ["Resold at face value", board.totals.resales], ["Bought by auto-buy", board.totals.standby]];
   if (board.demoWallets) totals.push(["Demo wallets today", board.demoWallets.grantsToday]);
-  field("board-totals").replaceChildren(...totals.flatMap(([label, value]) => [element("dt", "", label), element("dd", "", String(value))]));
+  field("board-totals").replaceChildren(...totals.map(([label, value]) => {
+    const pair = element("div", "");
+    pair.append(element("dt", "", label), element("dd", "", String(value)));
+    return pair;
+  }));
 }
 
 async function refresh() {
