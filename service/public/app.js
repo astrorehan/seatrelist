@@ -2132,7 +2132,7 @@ function showReceipt(receipt, event, { recorded = false, operator, explorerBase 
           receiptEntry("Purchase completed", amount, [
             ["Buyer paid", `${amount} from ${payment.from}`], ["Seller received", `${amount} at ${payment.to}`],
             ["Ticket now held by", `#${payment.ticketId} transferred to ${payment.from} in this transaction.`],
-            ["Network fee paid by", `Queue operator${receipt.feePayer || operator ? ` · ${receipt.feePayer ?? operator}` : ""}`],
+            ["Network fee paid by", `SeatRelist’s queue worker${receipt.feePayer || operator ? ` · ${receipt.feePayer ?? operator}` : ""}`],
           ], "green", "coins", payment.agent && agentEvidence(payment.agent)),
         ];
       }
@@ -2146,7 +2146,7 @@ function showReceipt(receipt, event, { recorded = false, operator, explorerBase 
         amount,
         [["Ticket", `#${payment.ticketId}`], [payer, payment.from], [escrowed ? "Held in escrow by" : recipient, payment.to],
           ...(payment.offerId ? [["Offer", `#${payment.offerId}`]] : []),
-          ...(gasFree ? [["Network fee paid by", `SeatRelist relayer · ${receipt.feePayer}`]] : []),
+          ...(gasFree ? [["Network fee paid by", `SeatRelist’s fee wallet, not the buyer · ${receipt.feePayer}`]] : []),
           ...(sponsoredRefund ? [["Network fee paid by", receipt.feePayer]] : [])],
         "green", "coins",
       )];
