@@ -460,6 +460,8 @@
   box-shadow: var(--frame-shadow);
 }
 :is(.directory-status, .owned-feedback):is([data-state="empty"], [data-state="error"]) .icon-tile { display: grid; }
+.owned-feedback > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.1rem; min-width: 0; }
+.owned-feedback > div > p { flex-basis: 100%; margin: 0; }
 :is(.directory-status, .owned-feedback)[data-state="loading"] {
   position: absolute;
   width: 1px;
@@ -863,7 +865,7 @@
   border-radius: 99rem;
   background: var(--frame-well);
 }
-.gate-tasks .button {
+.product .gate-tasks .button {
   min-height: 2.35rem;
   padding-inline: 1rem;
   border: 0;
@@ -873,7 +875,7 @@
   color: var(--muted-foreground);
   text-align: left;
 }
-.gate-tasks .button:hover {
+.product .gate-tasks .button:hover {
   background: var(--frame-bg);
   color: var(--foreground);
   box-shadow: var(--frame-shadow);
@@ -1475,7 +1477,7 @@ textarea.control { resize: vertical; min-height: 6rem; }
   .directory-search { width: 100%; max-width: none; }
   .event-visual { aspect-ratio: 2 / 1; }
   .gate-tasks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; border-radius: 1.25rem; }
-  .gate-tasks .button { justify-content: center; padding-inline: .5rem; border-radius: 1rem; font-size: .82rem; line-height: 1.2; text-align: center; }
+  .product .gate-tasks .button { justify-content: center; padding-inline: .5rem; border-radius: 1rem; font-size: .82rem; line-height: 1.2; text-align: center; }
   .event-cover { min-height: 12rem; border-radius: 1.6rem; }
   .event-cover-art { top: 4.85rem; width: min(32%, 7.5rem); opacity: .48; }
   .event-cover-copy { width: 100%; }
