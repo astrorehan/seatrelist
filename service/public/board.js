@@ -56,6 +56,17 @@ function describe(item) {
   }
 }
 
+// An empty line is the moment to recruit, so it fills the panel instead of leaving a blank gap.
+function emptyQueue(tier) {
+  const onSale = tier && tier.sold < tier.capacity;
+  const item = element("li", "board-empty board-empty-hero");
+  item.append(element("span", "board-empty-mark", onSale ? "✓" : "1"),
+    element("strong", "", onSale ? `Still on sale at ${tUSD8(tier.price)}` : "Nobody in line yet"),
+    element("span", "", onSale ? "Scan the code to buy one with a demo wallet. No app, no gas."
+      : "Scan the code to join. First in line gets the next returned seat."));
+  return item;
+}
+
 function render(board) {
   blockTimes = { block: Number(board.block), time: Number(board.chainTime) };
   field("board-block").textContent = `#${Number(board.block).toLocaleString()}`;
@@ -80,9 +91,8 @@ function render(board) {
     item.append(element("span", "board-position", `${index + 1}`), element("span", "", short(entry.buyer)),
       element("span", "board-tag", index === 0 ? "Next offer" : `Entry #${entry.entryId}`));
     return item;
-  }) : [element("li", "board-empty", "Nobody is waiting right now. Scan the code to join.")]));
+  }) : [emptyQueue(tier)]));
   if (queue.waiting.length > 9) field("board-entries").append(element("li", "board-empty", `+ ${queue.waiting.length - 9} more in line`));
-  if (!queue.waiting.length && tier && tier.sold < tier.capacity) field("board-entries").replaceChildren();
 
   field("board-tiers").replaceChildren(...board.tiers.map((current) => {
     const box = element("div");
