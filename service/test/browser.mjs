@@ -167,9 +167,9 @@ async function verifyPageLayout(browser, origin) {
 
     const guarantees = page.getByRole("region", { name: "Guarantees" });
     await guarantees.getByText("One admission, current holder only", { exact: true }).press("Enter");
-    assert.match(await guarantees.locator("details[open]").innerText(), /EIP-712 permit/);
+    assert.match(await guarantees.locator("details[open]").innerText(), /check-in pass made before a resale stops working/);
     await guarantees.getByText("Expired offers cost nothing", { exact: true }).press("Space");
-    assert.match(await guarantees.locator("details[open]").innerText(), /next eligible buyer/);
+    assert.match(await guarantees.locator("details[open]").innerText(), /next person in line/);
 
     const walletQuestion = page.getByText("Do I need a wallet to see the demo?", { exact: true });
     const walletAnswer = page.locator("#faq").getByRole("link", { name: "check a recorded resale" });

@@ -1560,7 +1560,7 @@ function pickEvent(tierId) {
 
 function ticketId(input = ticketInput) {
   const id = input.value.trim();
-  if (!/^\d{1,78}$/.test(id)) throw new Error("Enter a numeric ticket ID.");
+  if (!/^\d{1,78}$/.test(id)) throw new Error("Enter a ticket number, such as 1.");
   return id;
 }
 
@@ -2415,7 +2415,7 @@ function readPermit(value) {
   if (!permit || ![permit.holder, permit.gate].every((value) => typeof value === "string" && ethAddress.test(value)) ||
       ![permit.ticketId, permit.deadline, permit.ownershipVersion, permit.gateEpoch].every((value) =>
         typeof value === "string" ? /^\d{1,78}$/.test(value) : Number.isSafeInteger(value) && value >= 0)) {
-    throw new Error("Invalid signed check-in permit.");
+    throw new Error("This is not a valid check-in pass. Ask the holder for a fresh QR.");
   }
   walletSignature(permit.signature);
   if (permit.chain && Number(permit.chain) !== catalog.chain.id) throw new Error(`This QR is for another network. Use a permit for ${catalog.chain.name}.`);
@@ -2704,7 +2704,7 @@ function showReceiptPending() {
 async function inspectReceipt(saveRoute = false) {
   const event = eventByAddress(field("receipt-event").value);
   const hash = receiptInput.value.trim();
-  if (!txHash.test(hash)) throw new Error("Enter a 32-byte transaction hash.");
+  if (!txHash.test(hash)) throw new Error("Paste the full transaction code: 0x followed by 64 letters and numbers.");
   if (!event) throw new Error("Select the event for this receipt.");
   const revision = ++receiptRevision;
   showReceiptPending();
@@ -3010,7 +3010,7 @@ const actions = {
     const current = await queue();
     const entryId = current.entryId;
     if (stopping) {
-      if (current.standby?.orderRef !== stopping) throw new Error("Your standby order changed. Check your waitlist status.");
+      if (current.standby?.orderRef !== stopping) throw new Error("Your auto-buy changed. Check your waitlist status.");
       if (onchainRevocation) {
         const { orderRef, nonce, validBefore } = current.standby;
         const action = event.relay ? "revoke-standby-sponsored" : "revoke-standby";
