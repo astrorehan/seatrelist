@@ -4,6 +4,7 @@ import {
 } from "/checkout.js";
 import { organizerActions } from "/organizer.js";
 import { mountReplay } from "/replay.js";
+import { mountLab } from "/scalper-lab.js";
 
 const field = (id) => document.getElementById(id);
 const eventSelect = field("event");
@@ -16,7 +17,7 @@ const message = field("message");
 const panels = [...document.querySelectorAll("[data-panel]")];
 const viewLinks = [...document.querySelectorAll("[data-view]")];
 const views = { discover: "Find events", tickets: "Event tickets", gate: "Ticket & check-in", "my-tickets": "My tickets",
-  receipts: "Transaction receipts", replay: "Ticket return replay", organizer: "Organizer" };
+  receipts: "Transaction receipts", replay: "Ticket return replay", lab: "Try to scalp", organizer: "Organizer" };
 const eventSearch = field("event-search");
 const actionElements = [...document.querySelectorAll("[data-action]")];
 const controls = Object.fromEntries(actionElements.map((element) => [
@@ -76,6 +77,14 @@ let receiptRevision = 0;
 let shareReset;
 let pagePositioned = false;
 let replayLoaded = false;
+let labLoaded = false;
+// Demo wallet: a key kept in this browser that only signs. The faucet sends it one ticket's worth of tUSD8.
+const DEMO_SESSION_KEY = "seatrelist.demo-wallet.active";
+let demoFaucet;
+let demoGrant;
+let demoRevision = 0;
+let demoTrial;
+let demoTimer;
 
 async function request(url, method = "GET", body, token, timeout = 12_000) {
   const response = await fetch(url, {
@@ -290,7 +299,173 @@ function updateControls() {
     : canImport ? "Issue SeatRelist tickets to holders who paid through another issuer."
       : "Ticket imports close when primary sales end or the event is cancelled.";
   field("offline-status").hidden = navigator.onLine || view === "gate" || view === "replay";
+  const demoReady = demoAvailable();
+  controls["demo-wallet"].hidden = Boolean(account) || !demoReady || !tier || Boolean(tier.cancelled) || !(saleOpen() || resaleOpen());
+  controls["demo-wallet-help"].hidden = !demoReady;
+  field("demo-trial").hidden = !(wallet?.isSeatRelistDemo && account) || !["tickets", "my-tickets"].includes(view);
   showActionContext();
+}
+
+function demoAvailable() {
+  return Boolean(catalog && demoFaucet?.funded && (demoFaucet.grantsLeftToday > 0 || storedDemoWallet()));
+}
+
+function storedDemoWallet() {
+  try { return Boolean(localStorage.getItem("seatrelist.demo-wallet.v1")); } catch { return false; }
+}
+
+async function loadDemoFaucet() {
+  try {
+    demoFaucet = await request("/events/demo-wallet");
+  } catch {
+    demoFaucet = null;
+  }
+  updateControls();
+}
+
+function approveDemoSignature(details) {
+  const dialog = field("demo-approval");
+  field("demo-approval-title").textContent = details.title;
+  field("demo-approval-summary").textContent = details.summary;
+  field("demo-approval-fields").replaceChildren(...details.rows.flatMap(([label, value]) => {
+    const term = document.createElement("dt");
+    term.textContent = label;
+    const detail = document.createElement("dd");
+    detail.textContent = value;
+    return [term, detail];
+  }));
+  return new Promise((resolve) => {
+    dialog.returnValue = "";
+    dialog.addEventListener("close", () => resolve(dialog.returnValue === "approve"), { once: true });
+    dialog.showModal();
+    field("demo-approval-approve").focus();
+  });
+}
+
+async function useDemoWallet() {
+  if (!catalog) throw new Error("Events are still loading. Try again in a moment.");
+  if (demoFaucet === undefined) await loadDemoFaucet();
+  if (!demoAvailable()) throw new Error("Demo wallets are unavailable right now. Connect your own testnet wallet instead.");
+  const { createDemoWallet } = await import("/demo-wallet.js");
+  const provider = createDemoWallet({
+    chainId: catalog.chain.id,
+    rpc: async (method, params) => (await request("/events/demo-wallet/rpc", "POST", { method, params })).result,
+    approve: approveDemoSignature,
+  });
+  provider.labels = Object.fromEntries(catalog.events.map((event) => [event.address.toLowerCase(), `${eventTitle(event)} (event contract)`]));
+  try { sessionStorage.setItem(DEMO_SESSION_KEY, "1"); } catch {}
+  setProvider(provider);
+  await connect();
+  field("wallet-help").hidden = field("wallet-providers").hidden = true;
+  await fundDemoWallet();
+  return saleOpen()
+    ? "Demo wallet funded with 0.01 test tUSD8. Select Buy ticket · no gas needed."
+    : "Demo wallet funded with 0.01 test tUSD8. Join the waitlist, then allow auto-buy.";
+}
+
+async function fundDemoWallet() {
+  const revision = ++demoRevision;
+  const signer = account;
+  showDemoTrial("Requesting 0.01 test tUSD8 from the SeatRelist faucet…");
+  let grant;
+  try {
+    grant = await request("/events/demo-wallet", "POST", { wallet: signer }, undefined, 45_000);
+  } catch (error) {
+    // A wallet that already holds a ticket's worth of tUSD8 needs no grant.
+    await refreshDemoTrial();
+    if (error.status === 409 && demoTrial?.tokens >= 10_000n) return;
+    throw error;
+  }
+  demoGrant = { hash: grant.hash, state: "pending" };
+  showDemoTrial("Faucet transfer sent. Waiting for Aevum to confirm it…");
+  for (let attempt = 0; attempt < 40 && revision === demoRevision; attempt++) {
+    const { state } = await request(`/transactions/${grant.hash}`).catch(() => ({ state: "pending" }));
+    if (state !== "pending") {
+      demoGrant.state = state;
+      break;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+  }
+  if (demoGrant.state === "reverted") throw new Error("The faucet transfer failed. Try again shortly.");
+  await refreshDemoTrial();
+  void refreshBalance();
+}
+
+async function refreshDemoTrial() {
+  const provider = wallet;
+  if (!provider?.isSeatRelistDemo || !account || !catalog || !selectedEvent()) return;
+  const signer = account;
+  const [{ gas, tokens }, nonce, owned] = await Promise.all([
+    request(`${eventPath()}/wallets/${signer}/balance`),
+    provider.request({ method: "eth_getTransactionCount", params: [signer, "latest"] }),
+    request(`${eventPath()}/wallets/${signer}/tickets`).catch(() => ({ tickets: [] })),
+  ]);
+  if (provider !== wallet || !sameAddress(signer, account)) return;
+  demoTrial = { gas: BigInt(gas), tokens: BigInt(tokens), nonce: Number(nonce), tickets: owned.tickets ?? [] };
+  showDemoTrial();
+}
+
+function showDemoTrial(status) {
+  const panel = field("demo-trial");
+  const active = Boolean(wallet?.isSeatRelistDemo && account);
+  panel.hidden = !active || !["tickets", "my-tickets"].includes(view);
+  clearTimeout(demoTimer);
+  if (!active) return;
+  const link = field("demo-trial-address");
+  link.textContent = shortAddress(account);
+  link.href = explorerUrl("address", account) ?? "#";
+  field("demo-trial-tokens").textContent = demoTrial ? `${formatPrice(demoTrial.tokens)} tUSD8` : "—";
+  field("demo-trial-gas").textContent = demoTrial ? `${formatGas(demoTrial.gas)} ${catalog.chain.nativeCurrency.symbol}` : "—";
+  field("demo-trial-nonce").textContent = demoTrial
+    ? demoTrial.nonce === 0 ? "0 · this wallet has never sent a transaction" : String(demoTrial.nonce) : "—";
+  const primary = saleOpen();
+  const owned = demoTrial?.tickets.length > 0;
+  const funded = demoGrant?.state === "success" || (demoTrial?.tokens ?? 0n) > 0n || owned;
+  const steps = primary
+    ? [["Receive 0.01 test tUSD8 from the SeatRelist faucet", funded],
+      ["Buy a ticket with one signature · SeatRelist pays the gas", owned],
+      ["Open My tickets: the ticket is a locked ERC-721 token in this wallet", owned]]
+    : [["Receive 0.01 test tUSD8 from the SeatRelist faucet", funded],
+      ["Join the waitlist with a signature", Boolean(queueEntry?.entryId) || owned],
+      ["Allow auto-buy for one ticket, then close this tab if you like", Boolean(queueEntry?.standby?.active) || owned],
+      ["The queue buys the next returned seat for you and pays the seller in the same transaction", owned]];
+  const current = steps.findIndex(([, done]) => !done);
+  field("demo-trial-steps").replaceChildren(...steps.map(([copy, done], index) => {
+    const item = document.createElement("li");
+    item.textContent = copy;
+    item.dataset.state = done ? "done" : index === current ? "current" : "next";
+    return item;
+  }));
+  const element = field("demo-trial-status");
+  const grantLink = demoGrant?.hash && explorerUrl("tx", demoGrant.hash);
+  element.replaceChildren(status ?? (owned
+    ? `Done. This wallet owns ticket #${demoTrial.tickets[0].ticketId} and has still sent ${demoTrial.nonce} transactions of its own.`
+    : funded ? "Funded. Continue with the highlighted step." : ""));
+  if (grantLink && !owned) {
+    const anchor = document.createElement("a");
+    anchor.className = "text-link";
+    anchor.href = grantLink;
+    anchor.target = "_blank";
+    anchor.rel = "noopener";
+    anchor.textContent = " Faucet transaction";
+    element.append(anchor);
+  }
+  if (!owned && !status) demoTimer = setTimeout(() => void refreshDemoTrial().catch(() => {}), 5_000);
+}
+
+async function forgetDemo() {
+  if (!wallet?.isSeatRelistDemo) return;
+  if (demoTrial?.tickets.length && !confirm("This demo wallet holds a test ticket. Forget it anyway? The ticket stays on chain, but this browser loses access.")) return;
+  const { forgetDemoWallet } = await import("/demo-wallet.js");
+  forgetDemoWallet();
+  try { sessionStorage.removeItem(DEMO_SESSION_KEY); } catch {}
+  demoRevision++;
+  demoGrant = demoTrial = undefined;
+  setAccount(undefined);
+  setWalletChain(undefined);
+  wallet = undefined;
+  showDemoTrial();
+  return "Demo wallet removed from this browser.";
 }
 
 function gasFreeCheckout() {
@@ -787,16 +962,17 @@ function showView(name) {
   document.title = `${name === "tickets" && selectedEvent() ? eventTitle(selectedEvent()) : views[name]} · SeatRelist`;
   field("desk-heading").textContent = views[name];
   field("desk-intro").hidden = name === "tickets";
-  const noWallet = ["discover", "receipts", "replay"].includes(name);
+  const noWallet = ["discover", "receipts", "replay", "lab"].includes(name);
   field("event-switcher").hidden = noWallet;
   field("wallet").hidden = noWallet;
   if (name === "replay" && !replayLoaded) {
     replayLoaded = true;
     void mountReplay(field("replay"), () => request("/demo-proof.json"));
   }
+  if (name === "lab") openLab();
   field("offline-status").textContent = "Offline. Reconnect to load current event details or send a transaction.";
   if (name === "gate" && !navigator.onLine && !gatePermit) showGateProgress("Hold entry. Offline. Reconnect to verify check-in.", "pending");
-  if (name === "discover" || name === "replay") {
+  if (name === "discover" || name === "replay" || name === "lab") {
     field("wallet-help").hidden = field("wallet-providers").hidden = true;
     field("pending-operations").hidden = true;
   } else showPendingOperations();
@@ -807,6 +983,17 @@ function showView(name) {
     else if (link.classList.contains("app-tab") && link.dataset.view === "discover" && name === "tickets") link.setAttribute("aria-current", "location");
     else link.removeAttribute("aria-current");
   }
+}
+
+function openLab() {
+  if (labLoaded || !catalog) return;
+  const target = (selectedEvent()?.version ?? 0) >= 6 ? selectedEvent() : catalog.events.filter(({ version }) => version >= 6).at(-1);
+  if (!target) return;
+  labLoaded = true;
+  const names = Object.fromEntries(catalog.events.map((event) => [event.address.toLowerCase(), `${eventTitle(event)} contract`]));
+  names[target.token.toLowerCase()] = "tUSD8 token";
+  const explorer = (catalog.chain.explorer ?? "https://explorer-test.qday.info").replace(/\/$/, "");
+  void mountLab(field("lab"), { request, event: { ...target, name: eventTitle(target) }, explorer, names });
 }
 
 function setProvider(provider) {
@@ -856,7 +1043,7 @@ function setAccount(next) {
     if (next) void refreshPushStatus();
   }
   const button = field("wallet");
-  const label = account ? shortAddress(account) : "Connect wallet";
+  const label = account ? `${wallet?.isSeatRelistDemo ? "Demo " : ""}${shortAddress(account)}` : "Connect wallet";
   field("wallet-label").textContent = label;
   button.toggleAttribute("data-connected", Boolean(account));
   button.setAttribute("aria-label", account ? `Connected wallet ${account}` : label);
@@ -1339,7 +1526,7 @@ function newPurchaseId() {
 }
 
 function operationSurface(action) {
-  if (["buy", "buy-sponsored", "connect-checkout", "switch-network", "check-funds"].includes(action)) return "checkout";
+  if (["buy", "buy-sponsored", "connect-checkout", "switch-network", "check-funds", "demo-wallet"].includes(action)) return "checkout";
   if (["join", "checkout-join", "queue", "leave", "standby", "revoke-standby", "revoke-standby-sponsored", "accept", "accept-sponsored", "notify", "mute", "retry-waitlist", "save-receipt"].includes(action)) return "waitlist";
   return "message";
 }
@@ -2582,6 +2769,7 @@ async function initialize() {
     await Promise.all([showTier().catch(() => {}), loadAgentReview()]);
   }
   if (view === "gate" && navigator.onLine && initial) void loadGates().catch(() => {});
+  if (view === "lab") openLab();
   if (params.toString() === new URLSearchParams(location.search).toString()) await openRouteEvidence(params);
   if (standbyReview() && view === "tickets") focusPanel("waitlist-heading");
 }
@@ -2666,6 +2854,9 @@ const actions = {
   "retry-tier": showTier,
   "retry-waitlist": async () => { await showTier(); await queue("GET", false); },
   "connect-tickets": () => actions.connect(),
+  "demo-wallet": useDemoWallet,
+  "demo-wallet-help": useDemoWallet,
+  "forget-demo-wallet": forgetDemo,
   "connect-checkout": () => actions.connect("checkout"),
   async connect(surface = "message") {
     if (walletProviders.size > 1) {
@@ -2683,6 +2874,16 @@ const actions = {
         }, surface));
         return button;
       }));
+      if (demoAvailable()) {
+        const demo = document.createElement("button");
+        demo.className = "button button-outline button-small";
+        demo.textContent = "Demo wallet (no install)";
+        demo.addEventListener("click", () => void run(async () => {
+          choices.hidden = true;
+          return useDemoWallet();
+        }, surface));
+        choices.append(demo);
+      }
       return;
     }
     await connect();
@@ -3133,6 +3334,19 @@ void run(initialize).then(async () => {
   document.dispatchEvent(new Event("seatrelist:app-ready"));
   if ("serviceWorker" in navigator && navigator.onLine) {
     void navigator.serviceWorker.register("/sw.js").catch(() => {});
+  }
+  if (!catalog) return;
+  await loadDemoFaucet();
+  let resumeDemo = false;
+  try { resumeDemo = sessionStorage.getItem(DEMO_SESSION_KEY) === "1"; } catch {}
+  if ((resumeDemo || new URLSearchParams(location.search).has("trial")) && demoAvailable() && !account && !busy) {
+    const url = new URL(location.href);
+    if (url.searchParams.has("trial")) {
+      url.searchParams.delete("trial");
+      history.replaceState(null, "", url);
+    }
+    await run(useDemoWallet, operationSurface("demo-wallet"));
+    return;
   }
   const provider = getWallet();
   if (!catalog || !provider || account) return;

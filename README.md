@@ -28,9 +28,12 @@ SeatRelist is event ticketing with fair resale built in. When a fan can't attend
 | | |
 | --- | --- |
 | **Guide for judges** | [JUDGE.md](JUDGE.md) |
+| **▶ Try it live with no wallet** (about 30 seconds) | [Buy a ticket with a demo wallet](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=3&trial=1#tickets): the page makes a wallet in your browser, the SeatRelist faucet sends it 0.01 test tUSD8, and you buy a real ticket on Aevum. The wallet never sends a transaction or holds gas. |
+| **Try to scalp** (six attacks, no wallet) | [seatrelist.xyz/app#lab](https://www.seatrelist.xyz/app#lab): resell above face value, jump the queue, enter with a sold ticket, or let a prompt-injected agent ask for 5 tUSD8. Each attack runs as `eth_call` against the live contract and shows the check that refuses it. |
 | **Demo film** (2:17, YouTube, with chapters) | [youtu.be/TejEPo9zRxM](https://youtu.be/TejEPo9zRxM) |
 | **Demo video** (60 s, on X) | [x.com/astrorehan_/status/2128424740704723297](https://x.com/astrorehan_/status/2128424740704723297) |
 | **Ticket desk** (a wallet with 0.01 test tUSD8; no tQDAY needed) | [seatrelist.xyz/app](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=1#tickets) |
+| **Live queue board** (for a projector) | [seatrelist.xyz/board](https://www.seatrelist.xyz/board): the live waitlist, settlements as they land, and a QR code for the no-wallet trial |
 | **Wallet-free replay** | [seatrelist.xyz/app#replay](https://www.seatrelist.xyz/app#replay) |
 | **Landing page** | [seatrelist.xyz](https://www.seatrelist.xyz/) |
 | **Docs** (flows, contract architecture, REST and MCP API, testnet evidence) | [docs.seatrelist.xyz](https://docs.seatrelist.xyz/) |
@@ -39,7 +42,7 @@ SeatRelist is event ticketing with fair resale built in. When a fan can't attend
 | **Live event contract** | [Aevum Open House V6 `0x22fe…ECC3`](https://explorer-test.qday.info/address/0x22feee1148EBC4eC9727060649adF1711d04ECC3?tab=contract) (source verified, resale open until 22 December 2026) |
 | **Agent registry** | [`0xAc46…CD37`](https://explorer-test.qday.info/address/0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37?tab=contract) (source verified) · [Agent #1, SeatRelist Concierge](https://explorer-test.qday.info/token/0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37/instance/1) |
 | **Payment token** | Official tUSD8 [`0x4565…3483`](https://explorer-test.qday.info/address/0x456569838f1d43009A91ebA4263147Afd7233483) (6 decimals) |
-| **Live purchase receipt** | [Block 4,692,384](https://www.seatrelist.xyz/app?receipt=0xff4e233fde495fd0aa5ab77af8f7d14166953ea4d4e8c57b0a8fa192d9af34f7&receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts): seller paid 0.01 tUSD8 and ticket #2 moved to a buyer that never sent a transaction · [Explorer](https://explorer-test.qday.info/tx/0xff4e233fde495fd0aa5ab77af8f7d14166953ea4d4e8c57b0a8fa192d9af34f7) |
+| **Live purchase receipt** | [Block 4,692,384](https://www.seatrelist.xyz/app?receipt=0xff4e233fde495fd0aa5ab77af8f7d14166953ea4d4e8c57b0a8fa192d9af34f7&receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts): seller paid 0.01 tUSD8 and ticket #2 moved to a buyer that had never sent a transaction · [Explorer](https://explorer-test.qday.info/tx/0xff4e233fde495fd0aa5ab77af8f7d14166953ea4d4e8c57b0a8fa192d9af34f7) |
 | **X** | [@astrorehan_](https://x.com/astrorehan_) |
 | **Repository** | [github.com/astrorehan/seatrelist](https://github.com/astrorehan/seatrelist) |
 
@@ -48,6 +51,10 @@ Built for the Digital Ownership track of **Aevum Builder Challenge #1** by QDay.
 ## What it does
 
 **Agent Checkout — Your AI agent buys. You authorize. Anyone can verify.** An agent with an on-chain identity requests one ticket within your price and deadline. You sign the exact face-value payment. When a holder lists a seat and your turn arrives, the queue worker can buy it while you're offline. The receipt names the agent and includes proof that your authorization bound its identity. [Agent Checkout demo](docs/DEMO.md#agent-checkout)
+
+**Try it with no wallet.** [Open the 30-second trial](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=3&trial=1#tickets). The page creates a demo wallet in your browser and the SeatRelist faucet sends it 0.01 test tUSD8. Select **Buy ticket · no gas needed** and approve two signatures in the page. The ticket lands in a wallet whose transaction count is still 0. The faucet funds only fresh wallets, a few per visitor per day.
+
+**Try to scalp.** [Six attacks against the live contract](https://www.seatrelist.xyz/app#lab), each refused with the contract's own error: `TicketLocked`, no markup input, `Unauthorized`, `FiatTokenV2: invalid signature`, `InvalidCheckInPermit` and `ReleaseTooEarly`. [What a hijacked agent can and cannot do](https://docs.seatrelist.xyz/#doc-agent-safety)
 
 **Try the live waitlist.** A Standby ticket at Aevum Open House (V6) costs **0.01 test tUSD8**. Select **Join waitlist**, enable auto-buy for one Standby ticket, and close the desk. The demo seller releases a prepaid ticket when a buyer authorizes standby. Open **My tickets** to see the purchase. The desk shows how many prepaid returns remain. [Open live standby](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=1#tickets)
 

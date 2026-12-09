@@ -228,6 +228,17 @@ export class Store {
         INSERT OR IGNORE INTO relay_submissions SELECT tx_hash, buyer, created_at FROM relay_jobs WHERE created_at > 0;
       `));
     }
+    // Demo wallet grants. The faucet journals each signed transfer before broadcast, like the relayer.
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS demo_grants (
+        wallet TEXT PRIMARY KEY,
+        client TEXT NOT NULL,
+        tx_hash TEXT NOT NULL,
+        raw TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS demo_grants_time ON demo_grants(created_at);
+    `);
     const queueColumns = this.db.prepare("PRAGMA table_info(queue_entries)").all().map(({ name }) => name);
     if (!queueColumns.includes("onchain_id")) {
       this.db.exec("ALTER TABLE queue_entries ADD COLUMN onchain_id TEXT");
@@ -734,4 +745,32 @@ export class Store {
   resolveRelay(hash: Hash, outcome: "success" | "reverted" | "nonce-used") {
     this.db.prepare("UPDATE relay_jobs SET outcome = ? WHERE tx_hash = ?").run(outcome, hash);
   }
+
+  demoGrant(wallet: Address): DemoGrant | undefined {
+    return this.db.prepare(`
+      SELECT wallet, client, tx_hash AS hash, raw, created_at AS createdAt FROM demo_grants WHERE lower(wallet) = lower(?)
+    `).get(wallet) as unknown as DemoGrant | undefined;
+  }
+
+  saveDemoGrant(grant: DemoGrant) {
+    this.db.prepare("INSERT INTO demo_grants(wallet, client, tx_hash, raw, created_at) VALUES (?, ?, ?, ?, ?)")
+      .run(grant.wallet, grant.client, grant.hash, grant.raw, grant.createdAt);
+  }
+
+  /** Demo wallet grants since the given time, for one hashed client or for everyone. */
+  demoGrantCount(since: number, client?: string): number {
+    const row = client
+      ? this.db.prepare("SELECT COUNT(*) AS count FROM demo_grants WHERE created_at >= ? AND client = ?").get(since, client)
+      : this.db.prepare("SELECT COUNT(*) AS count FROM demo_grants WHERE created_at >= ?").get(since);
+    return Number(row?.count ?? 0);
+  }
+}
+
+export interface DemoGrant {
+  wallet: Address;
+  /** SHA-256 of the requester's network address with a per-database salt. Raw addresses are never stored. */
+  client: string;
+  hash: Hash;
+  raw: Hex;
+  createdAt: number;
 }

@@ -17,7 +17,7 @@ Everything below is on Aevum Testnet. The event contract is [Aevum Open House (V
 | Claim | What you should see | Proof |
 | --- | --- | --- |
 | The seller is paid and the ticket moves in **one transaction**. | Block 4,692,384: the buyer paid 0.01 tUSD8, the seller received 0.01 tUSD8, and ticket #2 moved to the buyer. | [Hosted receipt](https://www.seatrelist.xyz/app?receipt=0xff4e233fde495fd0aa5ab77af8f7d14166953ea4d4e8c57b0a8fa192d9af34f7&receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts) · [Explorer](https://explorer-test.qday.info/tx/0xff4e233fde495fd0aa5ab77af8f7d14166953ea4d4e8c57b0a8fa192d9af34f7) |
-| The buyer **never pays gas**. | The queue operator `0x2393…bf69` sent the purchase. The buyer `0x3176…dc17` held 0 tQDAY before and after, and its nonce is still 0: it has never sent a transaction of its own. | [Buyer on the explorer](https://explorer-test.qday.info/address/0x3176D28e6e62c17a76ebd997001AAf661fF1dc17) |
+| The buyer **never pays gas**. | The queue operator `0x2393…bf69` sent the purchase. The buyer `0x3176…dc17` held 0 tQDAY before and after the purchase, and its nonce was 0 at that block: it had never sent a transaction of its own. Its first transaction came a week later, at block 5,281,070, when it forwarded faucet tQDAY to the SeatRelist demo faucet. | [Buyer on the explorer](https://explorer-test.qday.info/address/0x3176D28e6e62c17a76ebd997001AAf661fF1dc17) |
 | The waitlist order is **enforced on chain**. | The operator put the buyer's signed join on chain as entry #2. The purchase receipt records the allocation of that entry to ticket #2. | [Join transaction](https://explorer-test.qday.info/tx/0x7a6feeddfa5656f7863d551e1f23559a8e6c4d5649ac9d27fc78852f19b28307) · [Seller listing](https://explorer-test.qday.info/tx/0x396fff571530172bb6b3b0d39bbb06629fcebca55c0e37e52d96d7412765ad78) |
 | The permission is **narrow**. | An EIP-3009 `ReceiveWithAuthorization` on tUSD8 for exactly 0.01, payable only to the event contract, valid for one hour. The buyer can revoke it before use and keep their place in line. | [Standby checkout terms](docs/API.md#standby-checkout) · [Ticket lifecycle](docs/ARCHITECTURE.md#ticket-lifecycle) |
 | An **AI agent** can place the order, and anyone can check which one. | Block 4,655,398: SeatRelist Concierge, agent #1 in the on-chain registry, requested the purchase of ticket #1. Select **Verify** on the receipt. The page checks the signed request against the registered operator without a wallet. | [Hosted receipt](https://www.seatrelist.xyz/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts) · [Explorer](https://explorer-test.qday.info/tx/0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284) · [Agent #1 token](https://explorer-test.qday.info/token/0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37/instance/1) · [Proof JSON](deployments/judge-purchase.json) |
@@ -25,7 +25,32 @@ Everything below is on Aevum Testnet. The event contract is [Aevum Open House (V
 
 The other source-verified events, with what each one demonstrates, are listed in the [deployed contracts table](README.md#deployed-contracts).
 
-## 3. Try it live (about two minutes)
+## 3. Try it live
+
+### No wallet (about 30 seconds)
+
+Open [the demo-wallet trial](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=3&trial=1#tickets). The page creates a wallet in your browser, and the SeatRelist faucet sends it 0.01 test tUSD8 in a real Aevum transaction. The panel shows the balance and **Transactions sent: 0**.
+
+1. Select **Buy ticket · no gas needed**.
+2. The page asks you to approve two signatures: **Sign in**, then **Pay with tUSD8** for exactly 0.01, payable to the event contract. Neither one is a transaction.
+3. The panel ticks the steps off. It ends with the ticket in the demo wallet, the tUSD8 spent, and **Transactions sent** still 0. The sponsor paid the gas.
+
+The key stays in this browser only. **Forget this demo wallet** deletes it. The faucet funds only fresh wallets, three per visitor per day.
+
+### Try to scalp (no wallet)
+
+Open [Try to scalp](https://www.seatrelist.xyz/app#lab) and select **Run all six attacks**. Each one runs as `eth_call` against the live contract at the latest block:
+
+| Attack | Refused with |
+| --- | --- |
+| Sell the ticket off-platform, or approve a marketplace | `TicketLocked` |
+| List at 5× face value | No such function: `listForResale` has no price input. The face-value call is shown as allowed. |
+| Serve yourself the next offer, or join in someone else's name | `Unauthorized`, `InvalidWaitlistAuthorization` |
+| A prompt-injected agent asks for 5 tUSD8, then redeems the payment itself | `FiatTokenV2: invalid signature`, `FiatTokenV2: caller must be the payee` |
+| Enter with a ticket you already sold | `CheckInClosed` today, then `InvalidCheckInPermit` with the check-in window opened in a code override |
+| Withdraw the escrow early, or cancel someone else's event | `ReleaseTooEarly`, `Unauthorized` |
+
+### Your own wallet: Standby auto-buy (about two minutes)
 
 You need a browser wallet on QDay Aevum Testnet (chain 44005, RPC `https://rpc-test.qday.info`) holding **0.01 test tUSD8**. You do not need tQDAY. Test tokens come from the [QDay faucet](https://faucet.qday.info/en).
 
@@ -39,7 +64,7 @@ The demo seller has 12 prepaid returns, and the desk shows how many remain. If t
 
 **No wallet?** The [ticket return replay](https://www.seatrelist.xyz/app#replay) runs in your browser. Two buyers join, the first offer expires, the second buyer pays the seller, and the gate admits the new holder. Every step links to the original Aevum transaction.
 
-The queue worker sleeps when nobody is using it. If [/health](https://www.seatrelist.xyz/health) shows an event as `degraded`, open that event's page and the worker wakes within a few seconds.
+The queue worker sleeps when nobody is using it. [/health](https://www.seatrelist.xyz/health) then shows the event as `idle`. Open that event's page and the worker wakes within a few seconds.
 
 ## 4. Connect an agent (optional)
 

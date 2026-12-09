@@ -9,6 +9,7 @@ import { Projection } from "../../service/src/projection.ts";
 import { Push } from "../../service/src/push.ts";
 import { returnShowcaseSeat } from "../../service/src/showcase-returns.ts";
 import { Relay } from "../../service/src/relay.ts";
+import { DemoFaucet, faucetLimits } from "../../service/src/demo-faucet.ts";
 import { Store } from "../../service/src/store.ts";
 import { Worker, workerOptions } from "../../service/src/worker.ts";
 
@@ -50,12 +51,19 @@ export class TicketDesk extends DurableObject {
     const options = workerOptions(readSetting);
     this.worker = new Worker(this.client, this.store, this.events, options, operators);
     this.relay = sponsor && new Relay(this.client, this.store, sponsor, options.gasPriceCap, options.confirmations);
+    const faucet = env.SEATRELIST_FAUCET_KEY && privateKeyToAccount(env.SEATRELIST_FAUCET_KEY);
+    if (faucet && [...operators.map(({ address }) => address), sponsor?.address].includes(faucet.address)) {
+      throw new Error("Configure a separate demo faucet wallet");
+    }
+    this.demoFaucet = faucet && new DemoFaucet(this.client, this.store, faucet, this.events[0].token, undefined,
+      faucetLimits(readSetting), options.gasPriceCap);
     this.push = new Push(this.store, origin);
     this.showcaseReturns = env.SEATRELIST_SHOWCASE_RETURNS && JSON.parse(env.SEATRELIST_SHOWCASE_RETURNS);
     this.handler = httpServerHandler(api(this.client, this.store, this.events, origin, {
       showcaseReturns: this.showcaseReturns,
       worker: this.worker, relay: this.relay, push: this.push, confirmations: options.confirmations, legacyOrigin,
       agentRegistry: env.SEATRELIST_AGENT_REGISTRY && address(env.SEATRELIST_AGENT_REGISTRY),
+      demoFaucet: this.demoFaucet,
       wakeEvent: async (event) => { this.warmEvent(event); await this.schedule(); },
     }));
     this.sql = ctx.storage.sql;

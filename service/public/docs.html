@@ -223,6 +223,7 @@
             <a href="#doc-prepare">Prepare actions</a><span class="contents-sep">·</span>
             <a href="#doc-sessions">SIWE &amp; waitlist</a><span class="contents-sep">·</span>
             <a href="#doc-mcp">Agent MCP</a><span class="contents-sep">·</span>
+            <a href="#doc-agent-safety">Hijacked agents</a><span class="contents-sep">·</span>
             <a href="#doc-organizer-api">Organizer routes</a><span class="contents-sep">·</span>
             <a href="#doc-hosting">Hosting &amp; env</a>
           </div>
@@ -580,6 +581,7 @@
               <a class="reader-link" href="#doc-prepare">Prepare actions</a>
               <a class="reader-link" href="#doc-sessions">SIWE &amp; waitlist</a>
               <a class="reader-link" href="#doc-mcp">Agent MCP</a>
+              <a class="reader-link" href="#doc-agent-safety">Hijacked agents</a>
               <a class="reader-link" href="#doc-organizer-api">Organizer routes</a>
               <a class="reader-link" href="#doc-hosting">Hosting &amp; env vars</a>
             </div>
@@ -813,6 +815,29 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
                 </div>
                 <pre><code>{"tool": "search_testnet_events", "arguments": {"event": "Lantern Sessions", "maxPrice": "2"}}</code></pre>
               </div>
+            </section>
+
+            <section class="doc-sub" id="doc-agent-safety">
+              <h3>If an agent is hijacked by prompt injection</h3>
+              <p>Assume the worst: an event name, a web page, or a message tells the buyer's agent to spend more, pay someone else, or skip the queue. SeatRelist treats every agent as untrusted. The agent never holds the buyer's key, and the limits below sit in the contract, the token, or the buyer's wallet prompt, not in the agent's instructions.</p>
+              <div class="doc-table-wrap">
+                <table class="doc-table">
+                  <thead>
+                    <tr><th>A hijacked agent tries to</th><th>What happens</th><th>Enforced by</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr><td>Charge 5 tUSD8 for a 0.01 ticket</td><td>The contract collects only <code>tiers[tierId].price</code>. A signature for any other amount fails with <code>FiatTokenV2: invalid signature</code>.</td><td>Event contract and tUSD8</td></tr>
+                    <tr><td>Raise <code>maxPrice</code> in the tool call</td><td>The draft still asks for the contract price, and the wallet prompt shows <code>Value 10000</code> (0.01 tUSD8).</td><td>MCP tool, buyer's wallet</td></tr>
+                    <tr><td>Redeem the buyer's payment itself</td><td>A <code>ReceiveWithAuthorization</code> names the event contract as payee. Anyone else gets <code>caller must be the payee</code>.</td><td>tUSD8 (EIP-3009)</td></tr>
+                    <tr><td>Send funds to another address</td><td>Tools accept no recipient or calldata fields. The payee is always the event contract.</td><td>MCP schema</td></tr>
+                    <tr><td>Buy many tickets</td><td>One signature buys one ticket. Any purchase in the category invalidates the buyer's other standby signatures.</td><td>Event contract</td></tr>
+                    <tr><td>Keep spending after the buyer leaves</td><td>Each authorization expires at the deadline the buyer approved, no later than resale close, and the buyer can revoke it on chain.</td><td>tUSD8 and event contract</td></tr>
+                    <tr><td>Move the ticket after purchase</td><td>Tickets are locked. Transfers and approvals revert with <code>TicketLocked</code>.</td><td>Event contract (ERC-5192)</td></tr>
+                    <tr><td>Claim to be a registered agent</td><td>The <code>AgentStandbyRequest</code> must be signed by the registered operator for that <code>agentId</code>, or the request is refused.</td><td>Agent Registry check</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p>Worst case: one ticket at face value, paid to the event contract, which the buyer authorized and can resell at face value. Run these attacks against the live contract in <a href="/app#lab">Try to scalp</a>. <code>service/test/anvil.test.ts</code> checks that an agent raising <code>maxPrice</code> to 5 still gets a draft for the contract price.</p>
             </section>
 
             <section class="doc-sub" id="doc-organizer-api">

@@ -96,6 +96,15 @@ async function armAgentStandby(
     assert.ok(draft);
     assert.equal(draft.state, "awaiting_signature");
     assert.equal(store.standbyOrder(entry.id), undefined);
+    // A prompt-injected agent may raise maxPrice to 5 tUSD8. The draft still asks the buyer for the contract price, once,
+    // payable only to the event contract.
+    const injected = await prepare({ eventAddress: event.address, tierId: 1, entryId: entry.id, maxPrice: "5", validBefore: terms.validBefore });
+    assert.equal(injected.isError, undefined, JSON.stringify(injected));
+    const { typedData } = injected.structuredContent as { typedData: { primaryType: string; message: { value: string | number; to: string } } };
+    assert.equal(typedData.primaryType, "ReceiveWithAuthorization");
+    assert.equal(BigInt(typedData.message.value), 2_000_000n);
+    assert.equal(address(typedData.message.to), event.address);
+    assert.equal(store.standbyOrder(entry.id), undefined);
     const path = `/events/${event.address}/tiers/1/queue/me/standby`;
     const review = { entryId: entry.id, validBefore: terms.validBefore, agentRequest: draft.agentRequest };
     const authorization = await request(path, review, "POST", login.token);

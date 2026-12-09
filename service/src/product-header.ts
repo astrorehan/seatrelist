@@ -5,6 +5,11 @@ const primaryLinks = [
   ["docs", "Docs", "/docs", "book"],
 ] as const;
 
+const proofLinks = [
+  ["lab", "Try to scalp", "#lab", "lock"],
+  ["replay", "Ticket return replay", "#replay", "refresh"],
+] as const;
+
 const eventLinks = [
   ["gate", "Gate", "#gate", "shield"],
   ["organizer", "Organizer", "#organizer", "sliders"],
@@ -40,6 +45,8 @@ export function productHeader(surface: "app" | "docs", view: string, options?: {
         </button>
         <div id="product-menu" class="product-menu" popover>
           <div class="mobile-primary-links">${primary}</div>
+          <p class="text-label">Prove it</p>
+          ${links(proofLinks)}
           <p class="text-label">Event operations</p>
           ${links(eventLinks)}
         </div>

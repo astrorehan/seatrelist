@@ -1,6 +1,6 @@
-const offlineCache = "seatrelist-app-v7";
+const offlineCache = "seatrelist-app-v8";
 const offlineRoutes = [
-  "/app", "/events", "/app.js", "/replay.js", "/checkout.js", "/organizer.js", "/qr.js", "/styles.css", "/product.css", "/theme.js",
+  "/app", "/events", "/app.js", "/replay.js", "/scalper-lab.js", "/checkout.js", "/organizer.js", "/qr.js", "/styles.css", "/product.css", "/theme.js",
   "/navigation.css", "/navigation.js",
   "/assets/seatrelist.svg", "/assets/seatrelist.png", "/assets/icons.svg", "/assets/qday.svg", "/assets/usd8.png",
   "/fonts/figtree.woff2", "/fonts/geist-mono.woff2",
