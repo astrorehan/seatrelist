@@ -2085,7 +2085,7 @@ function showReceipt(receipt, event, { recorded = false, operator, explorerBase 
   if (url) explorer.href = url;
   field("receipt-source").textContent = recorded ? "Recorded receipt" : "Confirmed transaction";
   field("receipt-event-name").textContent = eventTitle(event);
-  field("receipt-block").textContent = `Block ${receipt.block}`;
+  field("receipt-block").textContent = `Block ${Number(receipt.block).toLocaleString()}`;
   field("receipt-recorded-note").hidden = !recorded;
   const standby = receipt.payments.find(({ standbyOrder }) => standbyOrder);
   const ticketLink = field("receipt-ticket-link");

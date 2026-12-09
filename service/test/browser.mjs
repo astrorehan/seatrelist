@@ -271,7 +271,7 @@ async function verifyRecordedReceipts(browser, origin) {
 
     const verifyReceipt = async (hash, entry) => {
       const evidence = proof.evidence.find((row) => row.hash === hash);
-      await watchText(page, "#receipt-block", `Block ${evidence.block}`);
+      await watchText(page, "#receipt-block", `Block ${Number(evidence.block).toLocaleString("en-US")}`);
       await watchText(page, "#receipt-entries", entry);
       assert.equal(await page.locator("#explorer").getAttribute("href"), `${explorer}/tx/${hash}`);
       assert.equal(await page.locator("#wallet").isVisible(), false);
