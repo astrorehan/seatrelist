@@ -647,6 +647,35 @@ if (location.hostname === "docs.seatrelist.xyz") {
   }
 }
 
+// Code blocks that scroll must be reachable from the keyboard.
+function makeWideCodeFocusable() {
+  for (const pre of document.querySelectorAll(".doc-code pre")) {
+    if (pre.scrollWidth > pre.clientWidth + 1 || pre.scrollHeight > pre.clientHeight + 1) {
+      pre.tabIndex = 0;
+      pre.setAttribute("aria-label", "Code sample, scrollable");
+    } else {
+      pre.removeAttribute("tabindex");
+      pre.removeAttribute("aria-label");
+    }
+  }
+}
+
+// Phones stack table rows, which hides the header row; keep the third column's name next to its value.
+function labelStackedTableCells() {
+  for (const table of document.querySelectorAll(".doc-table")) {
+    const headers = [...table.querySelectorAll("thead th")].map((th) => th.textContent.trim());
+    for (const row of table.querySelectorAll("tbody tr")) {
+      [...row.cells].forEach((cell, index) => {
+        if (index >= 2 && headers[index]) cell.dataset.label = headers[index];
+      });
+    }
+  }
+}
+
+labelStackedTableCells();
 initFlowExplorer();
 initAnatomy();
 initReader();
+makeWideCodeFocusable();
+document.fonts?.ready.then(makeWideCodeFocusable);
+addEventListener("resize", makeWideCodeFocusable, { passive: true });

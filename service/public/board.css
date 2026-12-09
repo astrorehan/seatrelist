@@ -31,6 +31,8 @@ body.board {
 .board-chain { margin: 0; color: var(--board-muted); font-family: var(--font-mono); display: flex; align-items: center; gap: .5em; white-space: nowrap; }
 .board-pulse { width: .6em; height: .6em; border-radius: 50%; background: var(--board-good); animation: board-pulse 1.6s ease-in-out infinite; }
 @keyframes board-pulse { 50% { opacity: .25; } }
+/* Not live: the dot turns amber so nobody reads a stale board as current. */
+[data-offline] .board-pulse { background: var(--board-warm); }
 
 .board-grid {
   display: grid;
@@ -73,10 +75,10 @@ body.board {
 .board-empty { color: var(--board-muted); padding: .6em 0; }
 
 .board-tiers { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(9em, 1fr)); gap: .7em; }
-.board-tiers div { padding: .75em .9em; border-radius: .8em; background: rgb(255 255 255 / .035); display: grid; gap: .3em; }
+.board-tiers > div { padding: .75em .9em; border-radius: .8em; background: rgb(255 255 255 / .035); display: grid; gap: .3em; }
 .board-tiers dt { color: var(--board-muted); font-size: .85em; }
-.board-tiers dd { margin: 0; font-weight: 700; font-size: 1.25em; }
-.board-bar { height: .35em; border-radius: 1em; background: rgb(255 255 255 / .1); overflow: hidden; }
+.board-tiers dd { display: grid; gap: .3em; margin: 0; font-weight: 700; font-size: 1.25em; }
+.board-bar { display: block; height: .28em; border-radius: 1em; background: rgb(255 255 255 / .1); overflow: hidden; }
 .board-bar span { display: block; height: 100%; background: var(--board-accent); }
 
 .board-activity li {
@@ -118,3 +120,44 @@ body.board {
 .board-join canvas { width: 12em !important; height: 12em !important; }
 .board-totals { grid-template-columns: repeat(2, auto); column-gap: 1.6em; }
 @media (max-width: 900px) { .board-totals { grid-template-columns: repeat(2, auto); } }
+
+/* One screen on a projector: nothing below the fold. The QR card sits under the waitlist, where the space was
+   empty, and the activity feed fills the right column and fades out at the bottom instead of pushing the page. */
+@media (min-width: 901px) {
+  body.board { height: 100vh; height: 100dvh; overflow: hidden; }
+  .board-grid { grid-template-areas: "queue feed" "join feed"; grid-template-rows: minmax(0, 1fr) auto; }
+  .board-queue { grid-area: queue; grid-row: auto; }
+  .board-feed { grid-area: feed; }
+  .board-join { grid-area: join; flex-wrap: wrap; }
+  .board-join > div { flex: 1 1 14em; min-width: 0; }
+  .board-activity { flex: 1; min-height: 0; mask-image: linear-gradient(#000 82%, transparent); }
+  .board-entries { min-height: 0; }
+}
+@media (min-width: 901px) {
+  .board-join { align-content: start; row-gap: 1em; }
+  .board-totals { flex: 1 1 100%; margin: 0; padding-top: .9em; border-top: 1px solid var(--board-line); text-align: left;
+    grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 1em; }
+  .board-totals div { display: flex; flex-direction: column-reverse; gap: .15em; }
+}
+
+/* Empty line: a call to scan that fills the gap above the category cards without being clipped on short screens. */
+.board-entries:has(.board-empty-hero) { align-content: center; }
+.board-entries li.board-empty-hero {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "mark title" "mark text";
+  align-items: center; gap: .2em 1em; padding: .85em 1em; border-radius: .9em; text-align: left;
+  background: rgb(127 155 255 / .07); outline: 1px dashed rgb(127 155 255 / .4); outline-offset: 0;
+  color: var(--board-muted);
+}
+.board-empty-hero .board-empty-mark {
+  grid-area: mark; display: grid; place-items: center; width: 2.4em; height: 2.4em; border-radius: 50%;
+  background: rgb(127 155 255 / .18); color: var(--board-accent); font: 700 1.1em/1 var(--font-sans);
+}
+.board-empty-hero strong { grid-area: title; color: var(--board-text); font-size: 1.15em; font-weight: 600; letter-spacing: -.01em; }
+.board-empty-hero span:last-child { grid-area: text; font-size: .92em; line-height: 1.4; }
+@media (min-width: 901px) {
+  .board-entries { container-type: size; }
+  @container (max-height: 88px) {
+    .board-entries li.board-empty-hero { grid-template-areas: "mark title"; padding-block: .55em; }
+    .board-empty-hero span:last-child { display: none; }
+  }
+}

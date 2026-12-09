@@ -145,7 +145,7 @@ docker build -t seatrelist:demo .
 docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo
 ```
 
-Open the ticket desk at `http://127.0.0.1:8787/app` and choose **Start ticket return replay**. Join as two buyers, let the first offer expire, pay the seller with buyer 2, and verify the new holder at the gate. The browser replays the completed Aevum run without a wallet and links its transaction evidence. [Public replay](https://www.seatrelist.xyz/app#replay) · [Rehearsal notes](docs/DEMO.md#self-serve-ticket-return-replay)
+Open the ticket desk at `http://127.0.0.1:8787/app` and choose **Replay a ticket return**. Join as two buyers, let the first offer expire, pay the seller with buyer 2, and verify the new holder at the gate. The browser replays the completed Aevum run without a wallet and links its transaction evidence. [Public replay](https://www.seatrelist.xyz/app#replay) · [Rehearsal notes](docs/DEMO.md#self-serve-ticket-return-replay)
 
 The public ticket desk serves static files from Vercel. API requests go to a Cloudflare Worker backed by a SQLite Durable Object. Its alarms process offers and authorized purchases after attendees close the app. Try Standby at **Aevum Open House (V6)** for **0.01 test tUSD8**. The Docker build runs the same ticket service with local SQLite. [Open live standby](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=1#tickets) · [Hosting and operations](docs/API.md#hosting-and-operations)
 
@@ -155,6 +155,7 @@ The public ticket desk serves static files from Vercel. API requests go to a Clo
 - **Tickets** shows availability, wallet balances, waitlist progress, and reservation expiry. On version 5 and 6 events with a relayer, **Buy ticket · no gas needed** asks for one tUSD8 signature. Enable offer notifications on the device that should receive them.
 - On a sold-out version 3 or later category with a running worker, join the waitlist and select **Allow auto-buy for one ticket**. The desk shows the amount and deadline before signing. If the authorization expires or the balance falls short, the worker offers the seat to that buyer for manual checkout.
 - **My tickets** shows confirmed ownership and activity for the connected wallet. Checkout stores its ID and transaction hashes on the device. Use **Resume** after a reload or connection loss.
+- **Plain-word help.** Dotted words such as *tUSD8*, *gas*, *waitlist* and *signature* open a short explanation on hover, focus or tap. The **?** button in the header opens a searchable guide with seven common questions and every term. It works on the landing page, the ticket desk and the docs.
 - **Gate** lets a holder select an authorized gate and sign a QR permit. The gate can scan, read a QR image, or paste the permit and wait for the configured confirmations.
 - **Organizer** lets organizers deploy and register events, update information and roles, import wallets, inspect the worker, and download reconciliation. It displays the escrow release deadline and whether cancellation is still available. Versions 5 and 6 fund refunds from escrow. Versions 2–4 use treasury-funded cancellation. [Cancellation runbook](docs/PILOT.md#cancellation-and-reconciliation)
 

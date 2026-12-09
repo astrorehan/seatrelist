@@ -532,11 +532,13 @@
   text-align: left;
   transition: background-color .28s var(--ease), border-color .28s var(--ease), opacity .28s var(--ease);
 }
-.how-rail-item:not(.is-active) .how-step-trigger { opacity: .66; }
+/* Dim the steps you are not on without fading their text below readable contrast. */
+.how-rail-item:not(.is-active) .how-step-title { color: var(--muted-foreground); }
+.how-rail-item:not(.is-active) .how-step-badge { opacity: .6; }
 .how-rail-item:not(.is-active) .how-step-trigger:hover {
-  opacity: .92;
   background: color-mix(in srgb, var(--muted) 56%, transparent);
 }
+.how-rail-item:not(.is-active) .how-step-trigger:hover .how-step-title { color: var(--foreground); }
 .how-rail-item.is-active .how-step-trigger {
   border-color: var(--brand-border);
   background: color-mix(in srgb, var(--card) 92%, var(--primary) 8%);
@@ -646,6 +648,8 @@
 .how-stage-viewport {
   display: grid;
   padding: clamp(1.15rem, 2.8vw, 1.85rem);
+  /* Keep the panels clear of the stage label pinned to the top edge. */
+  padding-top: max(3rem, clamp(1.15rem, 2.8vw, 1.85rem));
   min-height: 22.5rem;
 }
 .how-panel {
@@ -1449,6 +1453,7 @@
   text-underline-offset: .22em;
 }
 .footer-wallets { display: flex; flex-wrap: wrap; gap: .4rem 1rem; }
+.footer-wallets > span { color: rgb(255 250 245 / .5); font-size: .9rem; }
 
 .footer-contract-col { justify-items: end; text-align: right; }
 .footer-chain-pill {

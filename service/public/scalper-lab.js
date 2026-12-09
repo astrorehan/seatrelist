@@ -27,6 +27,22 @@ export function mountLab(root, { request, event, explorer, names = {} }) {
   const eventLine = root.querySelector("#lab-event");
   eventLine.replaceChildren("Target: ", link(`${explorer}/address/${event.address}`, `${event.name} · ${short(event.address)}`));
 
+  // Six pips above the buttons: grey until tried, green when the contract refuses, blue while running.
+  const pips = root.querySelector("#lab-pips");
+  const scoreText = root.querySelector("#lab-score-text");
+  function score() {
+    const states = [...cards.values()].map((card) => card.dataset.state ?? "idle");
+    pips?.replaceChildren(...states.map((state) => {
+      const pip = element("span", "lab-pip");
+      pip.dataset.state = state;
+      return pip;
+    }));
+    const refused = states.filter((state) => state === "refused").length;
+    const tried = states.filter((state) => state !== "idle" && state !== "running").length;
+    if (scoreText) scoreText.textContent = !tried ? `0 of ${states.length} tried`
+      : refused === states.length ? `All ${states.length} refused by the contract` : `${refused} of ${tried} tried so far refused`;
+  }
+
   function setStatus(text, state) {
     status.hidden = !text;
     status.textContent = text ?? "";
@@ -77,6 +93,7 @@ export function mountLab(root, { request, event, explorer, names = {} }) {
     button.textContent = "Running on Aevum…";
     card.dataset.state = "running";
     running++;
+    score();
     try {
       render(card, await request(`/events/${event.address}/scalper-lab/${id}`, "POST", {}));
       button.textContent = "Run again";
@@ -90,6 +107,7 @@ export function mountLab(root, { request, event, explorer, names = {} }) {
       button.disabled = false;
       running--;
       runAll.disabled = running > 0;
+      score();
     }
   }
 
@@ -113,6 +131,7 @@ export function mountLab(root, { request, event, explorer, names = {} }) {
         return card;
       }));
       setStatus();
+      score();
       runAll.disabled = false;
     } catch (error) {
       setStatus(error.message ?? "Attacks could not be loaded.", "error");
@@ -125,7 +144,10 @@ export function mountLab(root, { request, event, explorer, names = {} }) {
     setStatus("Running six attacks against the live contract…", "pending");
     await Promise.all([...cards.keys()].map(run));
     const refused = [...cards.values()].filter((card) => card.dataset.state === "refused").length;
-    setStatus(`${refused} of ${cards.size} attacks refused by the contract.`, refused === cards.size ? "success" : "error");
+    // The pips already show the count, so the message says what to look at next.
+    setStatus(refused === cards.size
+      ? `All ${cards.size} attacks refused. Each card shows the exact rule that stopped it.`
+      : `${refused} of ${cards.size} attacks refused. Open the cards that were not refused to see why.`, refused === cards.size ? "success" : "error");
   });
   return load();
 }

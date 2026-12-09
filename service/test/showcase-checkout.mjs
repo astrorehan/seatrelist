@@ -68,7 +68,7 @@ async function run() {
       const queue = page.locator("#queue-status");
       await queue.filter({ hasText: /No waitlist entry|on the waitlist|Auto-buy is on/i }).waitFor({ timeout: 90000 });
       if (!/on the waitlist|Auto-buy is on/i.test(await queue.innerText())) {
-        await page.getByRole("button", { name: "Join waitlist for free", exact: true }).click();
+        await page.getByRole("button", { name: "Join the waitlist for free", exact: true }).click();
         await queue.filter({ hasText: /on the waitlist/i }).waitFor({ timeout: 90000 });
       }
       if (!/Auto-buy is on/i.test(await queue.innerText())) {

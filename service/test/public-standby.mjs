@@ -52,7 +52,7 @@ try {
     const queue = buyerUI.page.locator("#queue-status");
     await queue.filter({ hasText: /No waitlist entry|on the waitlist|Offer expired|withdrawn/ }).waitFor();
     if (!/on the waitlist/.test(await queue.innerText())) {
-      await buyerUI.page.getByRole("button", { name: "Join waitlist" }).click({ timeout: 90_000 });
+      await buyerUI.page.getByRole("button", { name: "Join the waitlist" }).click({ timeout: 90_000 });
     }
     if (!/Auto-buy is on/.test(await queue.innerText())) {
       await buyerUI.page.getByRole("button", { name: "Allow auto-buy for one ticket" }).click();

@@ -101,7 +101,7 @@ test("a deployed ERC-1271 wallet signs in, joins the waitlist and checks in thro
   const [login, join] = await Promise.all([
     holderUI.page.waitForResponse((response) => response.url().endsWith("/auth/verify")),
     holderUI.page.waitForResponse((response) => response.url().endsWith("/queue/me") && response.request().method() === "PUT"),
-    holderUI.page.getByRole("button", { name: "Join waitlist for free", exact: true }).click(),
+    holderUI.page.getByRole("button", { name: "Join the waitlist for free", exact: true }).click(),
   ]);
   assert.equal(login.status(), 200);
   const session = await login.json();

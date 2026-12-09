@@ -1,0 +1,113 @@
+/* 404 page: one voided ticket stub and the ways back in. */
+.not-found {
+  display: grid;
+  place-items: center;
+  padding: 2rem 1rem 3rem;
+  background:
+    radial-gradient(ellipse 60% 45% at 50% 0%, color-mix(in srgb, var(--primary) 12%, transparent), transparent 70%),
+    var(--background);
+  font-family: var(--font-sans);
+}
+.nf {
+  display: grid;
+  justify-items: center;
+  gap: 1.1rem;
+  width: min(100%, 34rem);
+  text-align: center;
+}
+.nf-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  margin-bottom: 1.25rem;
+  color: var(--foreground);
+  font-weight: 600;
+  letter-spacing: -.01em;
+}
+.nf-brand img { border-radius: .55rem; }
+
+.nf-stub {
+  --notch: .85rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.5rem;
+  width: min(100%, 22rem);
+  margin-bottom: 1rem;
+  border-radius: 1.25rem;
+  background: linear-gradient(150deg, #1f2a5c 0%, #15214c 48%, #0f1631 100%);
+  color: #fffaf5;
+  box-shadow: 0 26px 50px -24px rgb(21 33 76 / .75);
+  text-align: left;
+  rotate: -3deg;
+  /* Two half-circle notches where the stub tears off. */
+  mask:
+    radial-gradient(circle var(--notch) at calc(100% - 4.5rem) 0, transparent 98%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle var(--notch) at calc(100% - 4.5rem) 100%, transparent 98%, #000) bottom / 100% 51% no-repeat;
+}
+.nf-stub-main {
+  display: grid;
+  gap: .3rem;
+  padding: 1.15rem 1.25rem 1.2rem;
+}
+.nf-kicker,
+.nf-stub-meta {
+  font-family: var(--font-mono);
+  font-size: .7rem;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: rgb(255 250 245 / .6);
+}
+.nf-stub-main strong {
+  font-size: 2.1rem;
+  font-weight: 600;
+  letter-spacing: -.04em;
+  line-height: 1.05;
+}
+.nf-stub-side {
+  display: grid;
+  place-items: center;
+  border-left: 2px dashed rgb(255 250 245 / .22);
+}
+.nf-stub-side span {
+  writing-mode: vertical-rl;
+  rotate: 180deg;
+  font-family: var(--font-mono);
+  font-size: .72rem;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: #ffb27a;
+}
+
+.nf h1 {
+  font-size: clamp(1.9rem, 6vw, 2.6rem);
+  font-weight: 500;
+  letter-spacing: -.045em;
+  line-height: 1.08;
+}
+.nf-copy {
+  max-width: 26rem;
+  color: var(--muted-foreground);
+  line-height: 1.55;
+}
+.nf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .6rem;
+  margin-top: .5rem;
+}
+.nf-more {
+  display: flex;
+  gap: .6rem;
+  color: var(--muted-foreground);
+  font-size: .9rem;
+}
+.nf-more a { color: var(--accent-foreground); font-weight: 500; }
+.nf-more a:hover { text-decoration: underline; text-underline-offset: .2em; }
+
+@media (max-width: 26rem) {
+  .nf-actions { display: grid; width: 100%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nf-stub { animation: nf-drop .7s var(--ease) both; }
+  @keyframes nf-drop { from { opacity: 0; translate: 0 -10px; rotate: 2deg; } }
+}

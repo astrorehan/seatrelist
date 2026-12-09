@@ -17,7 +17,7 @@ const eventLinks = [
 
 function icon(name: string, extraClass = "") {
   const classes = extraClass ? `icon ${extraClass}` : "icon";
-  return `<svg class="${classes}" aria-hidden="true"><use href="/assets/icons.svg?v=3#${name}"></use></svg>`;
+  return `<svg class="${classes}" aria-hidden="true"><use href="/assets/icons.svg?v=5#${name}"></use></svg>`;
 }
 
 export function productHeader(surface: "app" | "docs", view: string, options?: { homeHref?: string }) {
@@ -52,6 +52,9 @@ export function productHeader(surface: "app" | "docs", view: string, options?: {
         </div>
       </nav>
       <div class="app-header-actions">
+        <button class="theme-toggle help-toggle" type="button" data-glossary-open aria-label="Plain-word guide" title="Plain-word guide">
+          ${icon("help")}
+        </button>
         <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch color theme">
           ${icon("moon", "moon")}${icon("sun", "sun")}
         </button>

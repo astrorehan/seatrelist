@@ -58,6 +58,8 @@
   color: var(--accent-foreground);
   white-space: nowrap;
 }
+.docs-quicklinks { display: grid; justify-items: start; gap: .45rem; }
+.docs-quicklink-button { padding: 0; border: 0; background: none; font-family: inherit; cursor: pointer; }
 .docs-quicklink:hover {
   text-decoration: underline;
   text-underline-offset: .22em;
@@ -763,11 +765,11 @@
   transform: translate(-50%, -50%) scale(1.22);
 }
 
-.pin-1 { left: 95%; top: 9%; }
-.pin-2 { left: 6%; top: 34%; }
+.pin-1 { left: 96%; top: 3.5%; }
+.pin-2 { left: 4.5%; top: 28%; }
 .pin-3 { left: 56%; top: 51%; }
 .pin-4 { left: 91%; top: 65%; }
-.pin-5 { left: 94%; top: 76%; }
+.pin-5 { left: 96%; top: 73%; }
 .pin-6 { left: 45%; top: 92%; }
 .pin-7 { left: 94%; top: 92%; }
 
@@ -1000,6 +1002,8 @@
   display: grid;
   gap: .2rem;
 }
+/* While filtering, drop chapter labels whose sections all fell out. */
+.reader-group:not(:has(.reader-link:not([hidden]))) { display: none; }
 .reader-group-label {
   padding: .2rem .55rem;
   font-family: var(--font-mono);
@@ -1230,9 +1234,9 @@
   font-weight: 600;
   text-align: center;
 }
-.http-method.m-post { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); }
-.http-method.m-put { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
-.http-method.m-del { background: color-mix(in srgb, var(--destructive) 16%, transparent); color: var(--destructive); }
+.http-method.m-post { background: color-mix(in srgb, var(--success) 16%, transparent); color: color-mix(in srgb, var(--success) 72%, var(--foreground)); }
+.http-method.m-put { background: color-mix(in srgb, var(--warning) 18%, transparent); color: color-mix(in srgb, var(--warning) 72%, var(--foreground)); }
+.http-method.m-del { background: color-mix(in srgb, var(--destructive) 16%, transparent); color: color-mix(in srgb, var(--destructive) 72%, var(--foreground)); }
 
 /* Code blocks with copy button */
 .doc-code {
@@ -1361,12 +1365,24 @@
     position: static;
     max-height: none;
   }
+  /* One swipeable row of sections instead of a 24-link column in front of the reading. */
+  .reader-sidebar { gap: .65rem; padding: .85rem; }
   .reader-nav {
-    overflow-y: visible;
-    padding: 0;
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0 1.5rem .45rem 0;
     margin-right: 0;
-    mask-image: none;
+    scroll-padding-inline: .25rem;
+    mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
   }
+  .reader-group { display: contents; }
+  .reader-group-label { flex: none; padding: 0 .15rem 0 .55rem; }
+  .reader-group:first-child .reader-group-label { padding-left: .15rem; }
+  .reader-link { flex: none; padding: .38rem .75rem; border-radius: 99rem; background: var(--frame-well); white-space: nowrap; }
+  .reader-link[hidden] { display: none; }
   .anatomy-card { max-width: 27rem; margin-inline: auto; width: 100%; }
 }
 
@@ -1385,8 +1401,11 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .contents-links {
+    gap: .4rem 1.1rem;
     margin-left: 0;
   }
+  /* Wrapped rows would start with a stray dot, so narrow screens use spacing alone. */
+  .contents-sep { display: none; }
   .flow-hop {
     font-size: .68rem;
     padding: .22rem .54rem;
@@ -1401,8 +1420,25 @@
     width: 2.3rem;
     height: 2.3rem;
   }
-  .doc-table td:first-child {
-    white-space: normal;
+  /* Stack each row so the description gets the full width instead of a sliver. */
+  .doc-table,
+  .doc-table tbody,
+  .doc-table tr,
+  .doc-table td { display: block; }
+  .doc-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .doc-table tr { padding: .75rem .85rem; border-top: 1px solid var(--border); }
+  .doc-table tbody tr:first-child { border-top: 0; }
+  .doc-table td { padding: 0; border: 0; overflow-wrap: anywhere; }
+  .doc-table td + td { margin-top: .3rem; }
+  .doc-table td:first-child { white-space: normal; }
+  .doc-table td[data-label]::before {
+    display: block;
+    margin-bottom: .1rem;
+    font-family: var(--font-mono);
+    font-size: .625rem;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    content: attr(data-label);
   }
 }
 

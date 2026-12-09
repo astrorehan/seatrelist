@@ -73,7 +73,7 @@ test("public app replays a sold-out return through gate check-in without any cha
     page.on("request", (request) => { if (request.method() !== "GET") writes.push(request.url()); });
     await page.route(`${origin}/events`, (route) => route.abort());
     await page.goto(origin + "/app");
-    await page.getByRole("link", { name: "Start ticket return replay" }).filter({ visible: true }).click();
+    await page.getByRole("link", { name: "Replay a ticket return" }).filter({ visible: true }).click();
     await page.waitForURL("**/app#replay");
     assert.equal(await page.getByRole("button", { name: "Connect wallet" }).isVisible(), false);
     await watchText(page, "#replay-state", "Sold out");
@@ -167,12 +167,12 @@ async function verifyPageLayout(browser, origin) {
 
     const guarantees = page.getByRole("region", { name: "Guarantees" });
     await guarantees.getByText("One admission, current holder only", { exact: true }).press("Enter");
-    assert.match(await guarantees.locator("details[open]").innerText(), /EIP-712 permit/);
+    assert.match(await guarantees.locator("details[open]").innerText(), /check-in pass made before a resale stops working/);
     await guarantees.getByText("Expired offers cost nothing", { exact: true }).press("Space");
-    assert.match(await guarantees.locator("details[open]").innerText(), /next eligible buyer/);
+    assert.match(await guarantees.locator("details[open]").innerText(), /next person in line/);
 
     const walletQuestion = page.getByText("Do I need a wallet to see the demo?", { exact: true });
-    const walletAnswer = page.locator("#faq").getByRole("link", { name: "verify the recorded resale" });
+    const walletAnswer = page.locator("#faq").getByRole("link", { name: "check a recorded resale" });
     await walletQuestion.press("Enter");
     assert.equal(await walletAnswer.isVisible(), true);
     await walletQuestion.press("Space");
@@ -271,7 +271,7 @@ async function verifyRecordedReceipts(browser, origin) {
 
     const verifyReceipt = async (hash, entry) => {
       const evidence = proof.evidence.find((row) => row.hash === hash);
-      await watchText(page, "#receipt-block", `Block ${evidence.block}`);
+      await watchText(page, "#receipt-block", `Block ${Number(evidence.block).toLocaleString("en-US")}`);
       await watchText(page, "#receipt-entries", entry);
       assert.equal(await page.locator("#explorer").getAttribute("href"), `${explorer}/tx/${hash}`);
       assert.equal(await page.locator("#wallet").isVisible(), false);
@@ -372,7 +372,7 @@ async function verifyRecordedReceipts(browser, origin) {
     await watchText(page, "#receipt-entries", "Purchase completed");
 
     await page.goto(`${origin}/app`);
-    const flagship = page.getByRole("link", { name: "See an automatic standby purchase" });
+    const flagship = page.getByRole("link", { name: "See a real auto-buy" });
     assert.ok((await flagship.boundingBox()).y < 844);
     await flagship.click();
     await watchText(page, "#receipt-event-name", standby.displayTitle);
@@ -854,9 +854,9 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     await sellerUI.page.getByRole("button", { name: "Copy signed permit" }).click();
     const oldPermit = await sellerUI.page.evaluate(() => navigator.clipboard.readText());
 
-    await firstUI.page.getByRole("button", { name: "Join waitlist" }).click();
+    await firstUI.page.getByRole("button", { name: "Join the waitlist" }).click();
     await watchText(firstUI.page, "#queue-status", "You have an offer");
-    await buyerUI.page.getByRole("button", { name: "Join waitlist" }).click();
+    await buyerUI.page.getByRole("button", { name: "Join the waitlist" }).click();
     await watchText(buyerUI.page, "#queue-status", /on the waitlist|Waiting for an offer/);
     await watchText(buyerUI.page, "#waitlist-proof", /On-chain waitlist entry #\d+/);
     const entry = await (await fromPage(origin, buyer, tier, "GET")).json();
@@ -1072,7 +1072,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await firstUI.page.getByRole("button", { name: "Check again" }).click();
       async function joinFromDesk(reviewUrl) {
         await firstUI.page.goto(reviewUrl);
-        await firstUI.page.getByRole("button", { name: "Join waitlist" }).click();
+        await firstUI.page.getByRole("button", { name: "Join the waitlist" }).click();
         await watchText(firstUI.page, "#queue-status", "Position 1 on the waitlist");
         await msg(firstUI.page, "Waitlist entry confirmed");
       }

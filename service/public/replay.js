@@ -30,21 +30,21 @@ function recordedSteps({ deployment, payments, evidence, transactions, assertion
   return {
     deployment, ticket, price,
     steps: [
-      { status: "Sold out · 1 of 1 sold", holder: roles.seller, heading: "The seller holds the only General ticket",
+      { short: "The seller holds the only ticket", status: "Sold out · 1 of 1 sold", holder: roles.seller, heading: "The seller holds the only General ticket",
         action: "Join as buyer 1", evidence: ["Original purchase", primary.hash] },
-      { heading: "Buyer 1 joined", queue: ["#1 · Waiting", "Not joined"], action: "Join as buyer 2" },
-      { heading: "Buyer 2 joined behind buyer 1", queue: ["#1 · Waiting", "#2 · Waiting"], action: "Return the seller’s ticket" },
-      { status: "Listed for resale", heading: "The seller listed the ticket at face value",
+      { short: "Buyer 1 joins the waitlist", heading: "Buyer 1 joined", queue: ["#1 · Waiting", "Not joined"], action: "Join as buyer 2" },
+      { short: "Buyer 2 joins behind them", heading: "Buyer 2 joined behind buyer 1", queue: ["#1 · Waiting", "#2 · Waiting"], action: "Return the seller’s ticket" },
+      { short: "The seller can’t go and returns the ticket", status: "Listed for resale", heading: "The seller listed the ticket at face value",
         action: "Reserve for buyer 1", evidence: ["Seller’s listing", transactions.listing] },
-      { status: "Reserved for buyer 1", heading: "Buyer 1 received the first offer", queue: ["Offer #1 · Reserved", "Next in line"],
+      { short: "Buyer 1 gets the first offer", status: "Reserved for buyer 1", heading: "Buyer 1 received the first offer", queue: ["Offer #1 · Reserved", "Next in line"],
         action: "Advance past offer expiry", evidence: ["First reservation", first.hash] },
-      { status: "Available again", heading: "Offer #1 expired. Buyer 1 paid 0 tUSD8.",
+      { short: "Buyer 1 lets it expire and pays nothing", status: "Available again", heading: "Offer #1 expired. Buyer 1 paid 0 tUSD8.",
         queue: ["Offer #1 · Expired", "Next in line"], action: "Reserve for buyer 2" },
-      { status: "Reserved for buyer 2", heading: "Buyer 2 received the next offer on the same listing",
+      { short: "Buyer 2 gets the next offer", status: "Reserved for buyer 2", heading: "Buyer 2 received the next offer on the same listing",
         queue: ["Offer #1 · Expired", "Offer #2 · Reserved"], action: `Accept offer and pay ${price}`, evidence: ["Second reservation", second.hash] },
-      { status: "Transferred · holder version 2", holder: roles.buyer, heading: `Buyer 2 now holds the ticket. The seller received ${price}.`,
+      { short: "Buyer 2 pays face value; the seller is paid in the same step", status: "Transferred · holder version 2", holder: roles.buyer, heading: `Buyer 2 now holds the ticket. The seller received ${price}.`,
         queue: ["Offer #1 · Expired", "Offer #2 · Purchased"], action: "Verify buyer 2 at the gate", evidence: ["Resale and seller payout", resale.hash] },
-      { status: "Checked in · holder version 2", heading: `Gate verified buyer 2. ${ticket} was admitted once.`,
+      { short: "The gate lets buyer 2 in, once", status: "Checked in · holder version 2", heading: `Gate verified buyer 2. ${ticket} was admitted once.`,
         evidence: ["Gate check-in", transactions.checkIn] },
     ],
   };
@@ -80,6 +80,13 @@ export async function mountReplay(panel, loadProof) {
       next.textContent = current.action ?? "";
       next.hidden = !current.action;
       restart.hidden = index === 0;
+      field("timeline")?.replaceChildren(...steps.map((step, position) => {
+        const item = document.createElement("li");
+        item.textContent = step.short;
+        item.dataset.state = position < index ? "done" : position === index ? "current" : "next";
+        if (position === index) item.setAttribute("aria-current", "step");
+        return item;
+      }));
       field("receipts").replaceChildren(...completed.flatMap(({ evidence }) => {
         if (!evidence) return [];
         const [label, hash] = evidence;

@@ -105,7 +105,7 @@
     const panels = Array.from(howSplit.querySelectorAll(".how-panel"));
     const counter = document.querySelector("[data-how-index]");
     const stageLabel = howSplit.querySelector("[data-how-stage-label]");
-    const stageLabels = ["Queue FIFO", "EIP-3009 Slip", "Offline Swap"];
+    const stageLabels = ["Queue · first come, first served", "Sign once · pay only on a match", "Swap while you’re away"];
     const stepDuration = 5600;
     let activeStep = 0;
     let howTimer = null;

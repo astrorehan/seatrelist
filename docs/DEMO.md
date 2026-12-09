@@ -20,7 +20,7 @@ Run `forge build` and `pnpm test:browser` for the complete V6 purchase on Anvil.
 
 ## Self-serve ticket return replay
 
-Open **Find events → Start ticket return replay** in the public ticket desk. Join as buyer 1 and buyer 2, return the only General ticket as its seller, advance past the first offer’s expiry, accept the second offer, and verify the new holder at the gate. **Start over** resets the journey. The replay needs no wallet and uses a browser-controlled clock. It works even when the live event registry is unavailable. [Open the replay](https://www.seatrelist.xyz/app#replay)
+Open **Find events → Replay a ticket return** in the public ticket desk. Join as buyer 1 and buyer 2, return the only General ticket as its seller, advance past the first offer’s expiry, accept the second offer, and verify the new holder at the gate. **Start over** resets the journey. The replay needs no wallet and uses a browser-controlled clock. It works even when the live event registry is unavailable. [Open the replay](https://www.seatrelist.xyz/app#replay)
 
 The joins and time controls are replayed in your browser. The evidence links point to the original Aevum purchase, listing, two reservations, seller payout, and check-in. That event used a service-managed waitlist. Its receipts show the order of reservations. Version 5 FIFO and V6 add on-chain evidence for queue membership and allocation on new events. **Browse live testnet events** returns to the separate event directory. [Saved evidence](../deployments/proof.json) · [On-chain FIFO verification](ARCHITECTURE.md#queue-allocation-and-recovery)
 
