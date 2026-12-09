@@ -311,7 +311,8 @@ function updateControls() {
   field("offline-status").hidden = navigator.onLine || view === "gate" || view === "replay";
   const demoReady = demoAvailable();
   controls["demo-wallet"].hidden = Boolean(account) || !demoReady || !tier || Boolean(tier.cancelled) || !(saleOpen() || resaleOpen());
-  controls["demo-wallet-help"].hidden = !demoReady;
+  // A demo wallet never created an event, so it cannot open organizer tools.
+  controls["demo-wallet-help"].hidden = !demoReady || view === "organizer";
   field("demo-trial").hidden = !(wallet?.isSeatRelistDemo && account) || !["tickets", "my-tickets"].includes(view);
   if (!field("demo-trial").hidden) placeDemoTrial();
   showActionContext();
