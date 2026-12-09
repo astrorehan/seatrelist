@@ -2977,9 +2977,9 @@ const actions = {
     await queue("PUT", true, { afterEntryId: current.entryId });
   },
   async "checkout-join"() {
-    await actions.join();
+    const result = await actions.join();
     focusPanel("waitlist-heading");
-    return queueEntry?.state === "waiting" ? "You’re on the waitlist. Offers go out in queue order at face value." : undefined;
+    return result ?? (queueEntry?.state === "waiting" ? "You’re on the waitlist. Offers go out in queue order at face value." : undefined);
   },
   async leave() {
     if (selectedEvent()?.waitlistMode === "onchain") return finishAction("leave", await send("leave", { tierId: tierChoice().value }));

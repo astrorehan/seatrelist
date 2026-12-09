@@ -854,9 +854,9 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
     await sellerUI.page.getByRole("button", { name: "Copy signed permit" }).click();
     const oldPermit = await sellerUI.page.evaluate(() => navigator.clipboard.readText());
 
-    await firstUI.page.getByRole("button", { name: "Join waitlist" }).click();
+    await firstUI.page.getByRole("button", { name: "Join the waitlist" }).click();
     await watchText(firstUI.page, "#queue-status", "You have an offer");
-    await buyerUI.page.getByRole("button", { name: "Join waitlist" }).click();
+    await buyerUI.page.getByRole("button", { name: "Join the waitlist" }).click();
     await watchText(buyerUI.page, "#queue-status", /on the waitlist|Waiting for an offer/);
     await watchText(buyerUI.page, "#waitlist-proof", /On-chain waitlist entry #\d+/);
     const entry = await (await fromPage(origin, buyer, tier, "GET")).json();
@@ -1072,7 +1072,7 @@ test(`SeatRelist browser end-to-end (${live ? "Aevum Testnet" : "Anvil"})`, { ti
       await firstUI.page.getByRole("button", { name: "Check again" }).click();
       async function joinFromDesk(reviewUrl) {
         await firstUI.page.goto(reviewUrl);
-        await firstUI.page.getByRole("button", { name: "Join waitlist" }).click();
+        await firstUI.page.getByRole("button", { name: "Join the waitlist" }).click();
         await watchText(firstUI.page, "#queue-status", "Position 1 on the waitlist");
         await msg(firstUI.page, "Waitlist entry confirmed");
       }

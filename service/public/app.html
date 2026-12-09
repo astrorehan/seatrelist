@@ -383,7 +383,7 @@
           <p class="text-label">Gate staff</p>
           <h2>Check in an attendee</h2>
         </div>
-        <p class="muted">Scan or upload the holder’s QR. Admit the attendee once check-in is confirmed.</p>
+        <p class="muted">Scan or upload the holder’s QR, their signed <button type="button" class="term" data-term="check-in-pass">check-in pass</button>. Let them in once check-in is confirmed.</p>
         <p class="action-context" id="gate-context"></p>
         <div class="tool-actions">
           <button class="button button-outline" type="button" data-action="scan" disabled>Scan QR</button>
@@ -406,7 +406,7 @@
             <p class="text-label">Ticket holder</p>
             <h2>Create your check-in QR</h2>
           </div>
-          <p class="muted">Choose the gate wallet, then sign with the wallet that holds your ticket.</p>
+          <p class="muted">Pick the gate you’ll walk through, then sign with the wallet that holds your ticket. Signing is free: it is a <button type="button" class="term" data-term="signature">signature</button>, not a payment.</p>
           <p class="action-context" id="holder-context"></p>
           <label class="field">
             <span class="text-label">Ticket ID for the QR</span>
@@ -501,6 +501,11 @@
           <a class="text-link" href="/demo-proof.json">View saved Aevum evidence</a>
         </div>
       </div>
+      <aside class="desk-panel tool-panel replay-guide" aria-labelledby="replay-guide-heading">
+        <h2 id="replay-guide-heading">What happens</h2>
+        <p class="muted">Nine steps from a real run on Aevum. Press the blue button to move on. Each step with a transaction adds its proof link on the left.</p>
+        <ol class="replay-timeline" id="replay-timeline"></ol>
+      </aside>
     </section>
 
     <div class="tool-view" id="receipts" data-panel hidden>
