@@ -144,7 +144,10 @@ export function mountLab(root, { request, event, explorer, names = {} }) {
     setStatus("Running six attacks against the live contract…", "pending");
     await Promise.all([...cards.keys()].map(run));
     const refused = [...cards.values()].filter((card) => card.dataset.state === "refused").length;
-    setStatus(`${refused} of ${cards.size} attacks refused by the contract.`, refused === cards.size ? "success" : "error");
+    // The pips already show the count, so the message says what to look at next.
+    setStatus(refused === cards.size
+      ? `All ${cards.size} attacks refused. Each card shows the exact rule that stopped it.`
+      : `${refused} of ${cards.size} attacks refused. Open the cards that were not refused to see why.`, refused === cards.size ? "success" : "error");
   });
   return load();
 }
