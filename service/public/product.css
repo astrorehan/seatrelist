@@ -1450,13 +1450,19 @@ textarea.control { resize: vertical; min-height: 6rem; }
 
 /* Demo wallet trial */
 .demo-trial {
-  margin-top: 1rem;
+  margin: 0 0 1.25rem;
   padding: 1.25rem;
   border: 1px solid var(--brand-border);
-  border-radius: var(--radius);
-  background: var(--brand-surface);
+  border-radius: 1.15rem;
+  /* Solid card under the brand tint, so nothing shows through in dark mode. */
+  background: linear-gradient(var(--brand-surface), var(--brand-surface)), var(--frame-bg);
+  box-shadow: var(--frame-shadow);
   display: grid;
   gap: 1rem;
+}
+@media (min-width: 56rem) {
+  .demo-trial { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); column-gap: 2rem; align-items: start; }
+  .demo-trial-head, .demo-trial #demo-trial-status, .demo-trial-actions { grid-column: 1 / -1; }
 }
 .demo-trial[hidden] { display: none; }
 .demo-trial-head { display: flex; gap: .875rem; align-items: flex-start; }
