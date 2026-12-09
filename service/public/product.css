@@ -1110,6 +1110,10 @@ textarea.control { resize: vertical; min-height: 6rem; }
 }
 .demo-links a:active { scale: .985; }
 .demo-links .icon { color: var(--accent-foreground); }
+.demo-links a > span { display: grid; gap: .1rem; min-width: 0; padding-block: .45rem; }
+.demo-links a strong { font-weight: 500; }
+.demo-links a small { color: var(--muted-foreground); font-size: .8rem; line-height: 1.35; }
+.demo-links .icon { flex: none; }
 
 /* Organizer dashboard */
 .admin-overview h2 { font-size: clamp(1.35rem, 3.4vw, 1.9rem); font-weight: 500; letter-spacing: -.035em; }
@@ -1452,6 +1456,9 @@ textarea.control { resize: vertical; min-height: 6rem; }
   }
   .checkout-column::before { inset: 1rem 0 .5rem; }
   .tool-view, #my-tickets, #receipts { grid-template-columns: minmax(0, 1fr); }
+  /* One column: keep the cards in the same order as the task tabs above them. */
+  .gate-staff { display: contents; }
+  #gate-inspect { order: 1; }
   .checkout-card { border-radius: 1.65rem; }
   .metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -1465,8 +1472,8 @@ textarea.control { resize: vertical; min-height: 6rem; }
   .event-selector { width: 100%; max-width: none; }
   .directory-search { width: 100%; max-width: none; }
   .event-visual { aspect-ratio: 2 / 1; }
-  .gate-tasks { width: 100%; border-radius: 1.25rem; }
-  .gate-tasks .button { flex: 1; padding-inline: .575rem; font-size: .82rem; }
+  .gate-tasks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; border-radius: 1.25rem; }
+  .gate-tasks .button { justify-content: center; padding-inline: .5rem; border-radius: 1rem; font-size: .82rem; line-height: 1.2; text-align: center; }
   .event-cover { min-height: 12rem; border-radius: 1.6rem; }
   .event-cover-art { top: 4.85rem; width: min(32%, 7.5rem); opacity: .48; }
   .event-cover-copy { width: 100%; }

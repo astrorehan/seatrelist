@@ -378,28 +378,55 @@
         <button class="button button-outline" type="button" data-gate-target="gate-holder">Create a holder QR</button>
         <button class="button button-outline" type="button" data-gate-target="gate-inspect">Inspect a ticket</button>
       </nav>
-      <form class="desk-panel tool-panel" id="gate-check-in" data-action="check-in" tabindex="-1">
-        <div class="gate-heading">
-          <p class="text-label">Gate staff</p>
-          <h2>Check in an attendee</h2>
-        </div>
-        <p class="muted">Scan or upload the holder’s QR, their signed <button type="button" class="term" data-term="check-in-pass">check-in pass</button>. Let them in once check-in is confirmed.</p>
-        <p class="action-context" id="gate-context"></p>
-        <div class="tool-actions">
-          <button class="button button-outline" type="button" data-action="scan" disabled>Scan QR</button>
-          <label class="button button-outline file-button">Read QR image <input class="visually-hidden" type="file" id="qr-file" accept="image/*"></label>
-        </div>
-        <video class="gate-video" id="gate-video" playsinline muted hidden></video>
-        <button class="text-link" type="button" data-action="stop-scan" hidden disabled>Stop camera</button>
-        <label class="field">
-          <span class="text-label">Signed permit</span>
-          <textarea class="control text-mono" id="permit" rows="3" placeholder="Or paste the signed permit here…" spellcheck="false" required></textarea>
-        </label>
-        <button class="button button-wide button-primary" type="submit" disabled>
-          <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"></use></svg> Complete check-in
-        </button>
-        <p id="gate-progress" role="status"></p>
-      </form>
+      <div class="gate-forms gate-staff">
+        <form class="desk-panel tool-panel" id="gate-check-in" data-action="check-in" tabindex="-1">
+          <div class="gate-heading">
+            <p class="text-label">Gate staff</p>
+            <h2>Check in an attendee</h2>
+          </div>
+          <p class="muted">Scan or upload the holder’s QR, their signed <button type="button" class="term" data-term="check-in-pass">check-in pass</button>. Let them in once check-in is confirmed.</p>
+          <p class="action-context" id="gate-context"></p>
+          <div class="tool-actions">
+            <button class="button button-outline" type="button" data-action="scan" disabled>Scan QR</button>
+            <label class="button button-outline file-button">Read QR image <input class="visually-hidden" type="file" id="qr-file" accept="image/*"></label>
+          </div>
+          <video class="gate-video" id="gate-video" playsinline muted hidden></video>
+          <button class="text-link" type="button" data-action="stop-scan" hidden disabled>Stop camera</button>
+          <label class="field">
+            <span class="text-label">Check-in pass (signed permit)</span>
+            <textarea class="control text-mono" id="permit" rows="3" placeholder="Or paste the pass text here…" spellcheck="false" required></textarea>
+          </label>
+          <button class="button button-wide button-primary" type="submit" disabled>
+            <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"></use></svg> Complete check-in
+          </button>
+          <p id="gate-progress" role="status"></p>
+        </form>
+        <section class="desk-panel tool-panel" id="gate-inspect" tabindex="-1">
+          <div class="gate-heading">
+            <p class="text-label">Anyone</p>
+            <h2>Inspect a ticket</h2>
+          </div>
+          <p class="muted">See who holds a ticket and whether it was used. No wallet needed. To list or withdraw your own, <a class="text-link" href="#my-tickets" data-view="my-tickets">go to My tickets</a>.</p>
+          <form class="field-row" data-action="inspect">
+            <label class="field">
+              <span class="text-label">Ticket ID</span>
+              <input class="control text-mono" id="ticket" type="text" inputmode="numeric" autocomplete="off" value="1" maxlength="78" pattern="[0-9]+" required>
+            </label>
+            <button class="button button-outline" type="submit" disabled>Read ticket</button>
+          </form>
+          <div class="result-card" id="ticket-result" hidden>
+            <div class="panel-line result-heading">
+              <h3 id="ticket-result-title">Ticket details</h3>
+              <span id="ticket-state"></span>
+            </div>
+            <dl class="result-fields" id="ticket-details"></dl>
+            <details class="raw-data">
+              <summary>Raw ticket data</summary>
+              <pre id="ticket-status"></pre>
+            </details>
+          </div>
+        </section>
+      </div>
       <div class="gate-forms">
         <form class="desk-panel tool-panel" id="gate-holder" data-action="sign" tabindex="-1">
           <div class="gate-heading">
@@ -431,28 +458,6 @@
           <p id="permit-gate"></p>
           <p class="muted" id="permit-expiry"></p>
           <button class="text-link" type="button" data-action="copy-permit" disabled>Copy signed permit</button>
-        </section>
-        <section class="desk-panel tool-panel" id="gate-inspect" tabindex="-1">
-          <h2>Inspect a ticket</h2>
-          <p class="muted">Anyone can read a ticket. <a class="text-link" href="#my-tickets" data-view="my-tickets">Go to My tickets</a> to list or withdraw a ticket you own.</p>
-          <form class="field-row" data-action="inspect">
-            <label class="field">
-              <span class="text-label">Ticket ID</span>
-              <input class="control text-mono" id="ticket" type="text" inputmode="numeric" autocomplete="off" value="1" maxlength="78" pattern="[0-9]+" required>
-            </label>
-            <button class="button button-outline" type="submit" disabled>Read ticket</button>
-          </form>
-          <div class="result-card" id="ticket-result" hidden>
-            <div class="panel-line result-heading">
-              <h3 id="ticket-result-title">Ticket details</h3>
-              <span id="ticket-state"></span>
-            </div>
-            <dl class="result-fields" id="ticket-details"></dl>
-            <details class="raw-data">
-              <summary>Raw ticket data</summary>
-              <pre id="ticket-status"></pre>
-            </details>
-          </div>
         </section>
       </div>
     </div>
@@ -512,12 +517,12 @@
       <section class="desk-panel tool-panel demo-links" aria-labelledby="demo-receipts-heading">
         <h2 id="demo-receipts-heading">Recorded testnet transactions</h2>
         <p class="muted demo-links-lede">Real purchases from earlier test runs. Open one to see it read straight from the network: who paid, who was paid and which ticket moved.</p>
-        <a href="/app?demo=standby#receipts" data-recorded>Automatic standby purchase <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
-        <a href="/app?demo=primary#receipts" data-recorded>Original purchase <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
-        <a href="/app?demo=resale#receipts" data-recorded>Resale to the next buyer <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
-        <a href="/app?demo=check-in#receipts" data-recorded>Gate check-in <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
-        <a href="/app?demo=first-offer#receipts" data-recorded>Offer #1 reservation <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
-        <a href="/app?demo=second-offer#receipts" data-recorded>Offer #2 reservation <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
+        <a href="/app?demo=standby#receipts" data-recorded><span><strong>Automatic standby purchase</strong><small>The queue bought a returned seat for a buyer who was not online</small></span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
+        <a href="/app?demo=primary#receipts" data-recorded><span><strong>Original purchase</strong><small>First sale at face value, straight from the event</small></span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
+        <a href="/app?demo=resale#receipts" data-recorded><span><strong>Resale to the next buyer</strong><small>The seller got the face value back and the next buyer got the seat</small></span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
+        <a href="/app?demo=check-in#receipts" data-recorded><span><strong>Gate check-in</strong><small>The ticket was scanned and marked as used</small></span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
+        <a href="/app?demo=first-offer#receipts" data-recorded><span><strong>Offer #1 reservation</strong><small>A returned seat was held for the first buyer in line</small></span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
+        <a href="/app?demo=second-offer#receipts" data-recorded><span><strong>Offer #2 reservation</strong><small>The seat moved on to the next buyer in line</small></span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
       </section>
       <form class="desk-panel tool-panel receipt-form" data-action="receipt">
         <h2>Verify a transaction</h2>
