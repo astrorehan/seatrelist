@@ -544,7 +544,7 @@ function showCheckoutGuidance(primary) {
   if (primary) {
     field("checkout-amount").textContent = `${formatPrice(tier.price)} tUSD8`;
     const unit = catalog.chain.nativeCurrency.symbol;
-    const fee = gasFree ? "None with gas-free checkout. You sign one tUSD8 payment and SeatRelist pays the network fee."
+    const fee = gasFree ? "None with gas-free checkout. You only sign the tUSD8 payment; SeatRelist pays the fee."
       : checkoutFee ? `About ${formatGas(checkoutFee.cost)} ${unit}${checkoutFee.approval ? " for permission. Your wallet estimates the purchase fee after approval." : " for purchase."}`
         : `Paid separately in ${unit}. Your wallet estimates it before you confirm.`;
     if (field("checkout-fee").textContent !== fee) field("checkout-fee").textContent = fee;

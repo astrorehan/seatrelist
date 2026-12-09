@@ -797,6 +797,7 @@
 .action-context { color: var(--muted-foreground); font-size: .82rem; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
 .checkout-cost { font-size: .84rem; }
 .checkout-cost dd { font-family: inherit; }
+.result-fields.checkout-cost #checkout-fee { font-family: var(--font-sans); font-size: .84rem; line-height: 1.45; overflow-wrap: normal; }
 .checkout-guidance, .waitlist-availability { color: var(--muted-foreground); font-size: .86rem; }
 :is([data-action="retry-tier"], [data-action="check-funds"]) { min-height: 2.75rem; width: fit-content; color: var(--accent-foreground); }
 .view-link { display: inline-flex; width: fit-content; min-height: 2.75rem; margin-inline: auto; color: var(--muted-foreground); font-size: .835rem; text-align: center; }
