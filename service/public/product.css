@@ -744,6 +744,7 @@
 .waitlist-actions:has(> :not(:empty):not([hidden]), #standby-actions > button:not([hidden])) { margin-top: .15rem; }
 #standby-actions:not(:has(button:not([hidden]))) { display: none; }
 .waitlist-section[data-quiet] :is(.waitlist-card, #waitlist-context, #waitlist-proof, .queue-receipt) { display: none; }
+.waitlist-section[data-quiet="signed-out"] .notification-settings { display: none; }
 .notification-settings { border-top: 1px solid var(--border); padding-top: .75rem; }
 
 .skeleton,

@@ -85,6 +85,7 @@ let demoGrant;
 let demoRevision = 0;
 let demoTrial;
 let demoTimer;
+let followTrial = false;
 
 async function request(url, method = "GET", body, token, timeout = 12_000) {
   let response;
@@ -431,6 +432,15 @@ function placeDemoTrial() {
   }
 }
 
+// On a phone the step card and the buy button start below the fold, so a one-tap trial link scrolls to them.
+// A visitor who has already scrolled keeps their place.
+function revealDemoTrial() {
+  followTrial = false;
+  const panel = field("demo-trial");
+  if (window.scrollY > 8 || panel.getBoundingClientRect().bottom <= window.innerHeight) return;
+  panel.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
 function setDemoCardOpen(open, remember = true) {
   field("demo-trial-toggle").setAttribute("aria-expanded", String(open));
   field("demo-trial-body").hidden = !open;
@@ -450,6 +460,7 @@ function showDemoTrial(status) {
   if (!active) return;
   placeDemoTrial();
   if (!panel.dataset.open) setDemoCardOpen(demoCardRemembered(), false);
+  if (followTrial) revealDemoTrial();
   const link = field("demo-trial-address");
   link.textContent = shortAddress(account);
   link.href = explorerUrl("address", account) ?? "#";
@@ -579,7 +590,10 @@ function showWaitlistGuidance({ primary, resale, offersReady, soldOut }) {
   showHint("waitlist-availability", copy);
   field("waitlist-recovery").hidden = !failed;
   // While a category is on sale there is no line to join, so the section folds to its heading and this one note.
-  field("waitlist-heading").closest("section").toggleAttribute("data-quiet", Boolean(primary && !queueEntry?.entryId && !failed && !starting));
+  // Offer alerts stay hidden until the visitor signs in, because before that they have no status to report.
+  const section = field("waitlist-heading").closest("section");
+  if (primary && !queueEntry?.entryId && !failed && !starting) section.dataset.quiet = session ? "signed-in" : "signed-out";
+  else delete section.dataset.quiet;
 }
 
 function standbyReview() {
@@ -3414,6 +3428,7 @@ void run(initialize).then(async () => {
     if (url.searchParams.has("trial")) {
       url.searchParams.delete("trial");
       history.replaceState(null, "", url);
+      followTrial = true;
     }
     await run(useDemoWallet, operationSurface("demo-wallet"));
     return;
