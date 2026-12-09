@@ -1362,6 +1362,10 @@ textarea.control { resize: vertical; min-height: 6rem; }
   .product-menu { inset: 4.5rem 1rem auto auto; width: min(20rem, calc(100% - 2rem)); }
 }
 
+/* Side by side, the checkout card already shows the same event · category · wallet line. */
+@media (min-width: 52.01rem) {
+  .ticket-view #waitlist-context { display: none; }
+}
 @media (max-width: 52rem) {
   .ticket-view {
     grid-template-columns: minmax(0, 1fr);
