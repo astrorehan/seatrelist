@@ -1437,8 +1437,8 @@ async function showTier() {
     const availability = onSale ? `${remaining} remaining` : `${tier.sold} of ${tier.capacity} sold`;
     const resale = resaleOpen() ? `Resale closes ${date(tier.resaleClose)}` : "Resale closed";
     const inventory = tier.prepaidReturnsToList === undefined ? "" : tier.prepaidReturnsToList > 0
-      ? `${tier.prepaidReturnsToList} prepaid demo returns left to list after auto-buy is enabled`
-      : "All prepaid demo returns have been listed. Ticket holders can still resell.";
+      ? `${tier.prepaidReturnsToList} demo ${tier.prepaidReturnsToList === 1 ? "seat" : "seats"} left: a demo seller returns one each time someone turns on auto-buy`
+      : "All demo seats have been returned. Ticket holders can still resell.";
     field("tier-status").textContent = [availability, onSale && `Sales close ${date(tier.saleClose)}`, resale, inventory].filter(Boolean).join(" · ");
     showCategoryMeta(String(tier.tierId), tier);
     if (firstRead && view === "tickets") void refreshBalance();
