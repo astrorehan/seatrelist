@@ -56,11 +56,38 @@
         <a class="asset-pill" href="https://metamask.io/"><img src="/assets/metamask.svg" alt="" width="20" height="20"> MetaMask</a>
         <a class="asset-pill" href="https://rabby.io/"><img src="/assets/rabby.png" alt="" width="20" height="20"> Rabby</a>
         <a class="asset-pill" id="open-mobile-wallet" hidden>Open in MetaMask Mobile</a>
+        <button class="asset-pill demo-wallet-pill" type="button" data-action="demo-wallet-help" disabled>No wallet? Use a demo wallet</button>
       </div>
       <div class="tool-actions" id="wallet-providers" hidden></div>
       <p class="message" id="offline-status" role="status" hidden></p>
       <p class="message" id="notification-wallet" role="status" hidden></p>
       <div class="pending-operations" id="pending-operations" aria-live="polite" hidden></div>
+      <section class="demo-trial" id="demo-trial" aria-labelledby="demo-trial-heading" hidden>
+        <div class="demo-trial-head">
+          <span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#shield"></use></svg></span>
+          <div>
+            <h2 id="demo-trial-heading">Demo wallet in this browser</h2>
+            <p class="muted">A real wallet on QDay Aevum Testnet. It only signs: SeatRelist pays every network fee.</p>
+          </div>
+        </div>
+        <dl class="result-fields demo-trial-facts">
+          <dt>Address</dt><dd><a class="text-link text-mono" id="demo-trial-address" target="_blank" rel="noopener"></a></dd>
+          <dt>tUSD8</dt><dd class="text-mono" id="demo-trial-tokens">—</dd>
+          <dt>Gas token</dt><dd class="text-mono" id="demo-trial-gas">—</dd>
+          <dt>Transactions sent</dt><dd class="text-mono" id="demo-trial-nonce">—</dd>
+        </dl>
+        <ol class="demo-trial-steps" id="demo-trial-steps">
+          <li data-step="funded">Receive 0.01 test tUSD8 from the SeatRelist faucet</li>
+          <li data-step="joined">Join the waitlist with a signature</li>
+          <li data-step="standby">Allow auto-buy for one ticket, then close this tab if you like</li>
+          <li data-step="owned">The queue buys a returned seat for you</li>
+        </ol>
+        <p class="message" id="demo-trial-status" role="status"></p>
+        <div class="tool-actions">
+          <a class="button button-small button-outline" href="#my-tickets" data-view="my-tickets">Open My tickets</a>
+          <button class="text-link" type="button" data-action="forget-demo-wallet" disabled>Forget this demo wallet</button>
+        </div>
+      </section>
     </div>
 
     <section class="event-directory" id="discover" data-panel aria-labelledby="desk-heading" hidden>
@@ -247,6 +274,9 @@
             </dl>
             <p class="checkout-guidance" id="checkout-guidance" hidden></p>
             <button class="button button-large button-wide button-primary" type="button" data-action="connect-checkout" hidden disabled>Connect a testnet wallet</button>
+            <button class="button button-large button-wide button-outline demo-wallet-button" type="button" data-action="demo-wallet" hidden disabled>
+              <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#bolt"></use></svg> No wallet? Try it with a demo wallet
+            </button>
             <button class="button button-large button-wide button-primary" type="button" data-action="switch-network" hidden disabled>Switch network</button>
             <a id="faucet" class="button button-large button-wide button-primary" href="https://faucet.qday.info/en" target="_blank" rel="noopener noreferrer" hidden>Get test funds <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-up-right"></use></svg></a>
             <button class="text-link" type="button" data-action="check-funds" hidden disabled>Check test funds</button>
@@ -442,6 +472,20 @@
       </div>
     </div>
 
+    <section class="tool-view" id="lab" data-panel aria-labelledby="desk-heading" hidden>
+      <div class="desk-panel tool-panel lab-panel">
+        <p class="text-label">Live contract · QDay Aevum Testnet</p>
+        <h2 class="lab-title">Try to beat SeatRelist</h2>
+        <p>Each button runs a real attack as <code>eth_call</code> against the deployed event contract and the tUSD8 token, at the latest block. Nothing is signed by you and nothing is sent. The page shows exactly which check stops it.</p>
+        <p class="muted" id="lab-event"></p>
+        <div class="tool-actions">
+          <button class="button button-primary" type="button" id="lab-run-all">Run all six attacks</button>
+        </div>
+        <p class="message" id="lab-status" role="status" hidden></p>
+      </div>
+      <ol class="lab-attacks" id="lab-attacks" aria-label="Attacks"></ol>
+    </section>
+
     <section class="tool-view" id="replay" data-panel aria-labelledby="desk-heading" hidden>
       <div class="desk-panel tool-panel replay-panel">
         <p class="text-label">Historical replay · QDay Aevum Testnet</p>
@@ -632,7 +676,20 @@
         <button class="button button-primary" type="submit" disabled>Deploy event from wallet</button>
       </form>
     </div>
-  </main>
+    <dialog class="demo-approval" id="demo-approval" aria-labelledby="demo-approval-title">
+    <form method="dialog">
+      <p class="text-label">Demo wallet · signature request</p>
+      <h2 id="demo-approval-title"></h2>
+      <p id="demo-approval-summary"></p>
+      <dl class="result-fields" id="demo-approval-fields"></dl>
+      <p class="muted">Signing here sends no transaction and costs this wallet no gas.</p>
+      <div class="tool-actions">
+        <button class="button button-primary" value="approve" id="demo-approval-approve">Approve and sign</button>
+        <button class="button button-outline" value="reject">Reject</button>
+      </div>
+    </form>
+  </dialog>
+</main>
 
   <footer class="app-footer container">
     <nav class="footer-nav" aria-label="More">

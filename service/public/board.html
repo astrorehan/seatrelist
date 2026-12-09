@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live queue board · SeatRelist</title>
+  <meta name="description" content="Live SeatRelist waitlist and settlements on QDay Aevum Testnet, for a projector.">
+  <link rel="icon" href="/assets/seatrelist.svg?v=2" type="image/svg+xml">
+  <link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/board.css">
+  <script type="module" src="/board.js"></script>
+</head>
+<body class="board">
+  <header class="board-header">
+    <div class="board-brand">
+      <img src="/assets/seatrelist.svg?v=2" alt="" width="44" height="44">
+      <div>
+        <p class="board-kicker">SeatRelist · live on QDay Aevum Testnet</p>
+        <h1 id="board-event">Loading event…</h1>
+      </div>
+    </div>
+    <p class="board-chain"><span class="board-pulse" aria-hidden="true"></span> Block <span id="board-block">—</span></p>
+  </header>
+
+  <main class="board-grid">
+    <section class="board-panel board-queue" aria-labelledby="board-queue-heading">
+      <div class="board-panel-head">
+        <h2 id="board-queue-heading">Waitlist</h2>
+        <select id="board-tier" aria-label="Category"></select>
+      </div>
+      <p class="board-note" id="board-queue-note"></p>
+      <ol class="board-entries" id="board-entries"></ol>
+      <dl class="board-tiers" id="board-tiers"></dl>
+    </section>
+
+    <section class="board-panel board-feed" aria-labelledby="board-feed-heading">
+      <div class="board-panel-head">
+        <h2 id="board-feed-heading">On chain just now</h2>
+      </div>
+      <ol class="board-activity" id="board-activity" aria-live="polite"></ol>
+    </section>
+
+    <section class="board-panel board-join" aria-labelledby="board-join-heading">
+      <canvas id="board-qr" width="232" height="232" aria-label="QR code for the no-wallet trial"></canvas>
+      <div>
+        <h2 id="board-join-heading">Buy a ticket from your phone</h2>
+        <p>Scan. The page makes a wallet in your browser, our faucet sends it 0.01 test tUSD8, and you buy with one tap. No app, no gas.</p>
+        <p class="board-url" id="board-url"></p>
+      </div>
+      <dl class="board-totals" id="board-totals"></dl>
+    </section>
+  </main>
+</body>
+</html>

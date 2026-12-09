@@ -5,7 +5,7 @@ RUN npm install --global pnpm@12.4.1
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
 RUN pnpm install --frozen-lockfile
 COPY service/src ./service/src
-COPY scripts/qr-entry.mjs scripts/standby-entry.mjs ./scripts/
+COPY scripts/qr-entry.mjs scripts/standby-entry.mjs scripts/demo-wallet-entry.mjs ./scripts/
 RUN pnpm build && pnpm prune --prod
 
 FROM node:22-bookworm-slim

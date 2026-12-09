@@ -1447,3 +1447,97 @@ textarea.control { resize: vertical; min-height: 6rem; }
 @media (forced-colors: active) {
   .app-tab[aria-current], .app-nav:has(.product-menu > [aria-current]) .app-menu-toggle { outline: 1px solid Highlight; outline-offset: -1px; }
 }
+
+/* Demo wallet trial */
+.demo-trial {
+  margin-top: 1rem;
+  padding: 1.25rem;
+  border: 1px solid var(--brand-border);
+  border-radius: var(--radius);
+  background: var(--brand-surface);
+  display: grid;
+  gap: 1rem;
+}
+.demo-trial[hidden] { display: none; }
+.demo-trial-head { display: flex; gap: .875rem; align-items: flex-start; }
+.demo-trial-head h2 { font-size: 1.05rem; margin: 0 0 .25rem; }
+.demo-trial-head p { margin: 0; }
+.demo-trial-facts { margin: 0; }
+.demo-trial-facts dd { overflow-wrap: anywhere; }
+.demo-trial-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: .5rem; counter-reset: demo-step; }
+.demo-trial-steps li {
+  counter-increment: demo-step;
+  display: flex;
+  gap: .625rem;
+  align-items: flex-start;
+  color: var(--muted-foreground);
+  line-height: 1.4;
+}
+.demo-trial-steps li::before {
+  content: counter(demo-step);
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font: 600 .75rem/1 var(--font-mono);
+  border: 1px solid var(--input);
+  background: var(--card);
+}
+.demo-trial-steps li[data-state="current"] { color: var(--foreground); font-weight: 600; }
+.demo-trial-steps li[data-state="current"]::before { border-color: var(--primary); color: var(--primary); }
+.demo-trial-steps li[data-state="done"] { color: var(--foreground); }
+.demo-trial-steps li[data-state="done"]::before { content: "✓"; background: var(--success); border-color: var(--success); color: #fff; }
+.demo-trial #demo-trial-status:empty { display: none; }
+.demo-trial-actions { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; }
+.demo-wallet-button { margin-top: .5rem; }
+
+.demo-approval {
+  width: min(28rem, calc(100vw - 2rem));
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow-float);
+}
+.demo-approval::backdrop { background: rgb(18 17 17 / .48); backdrop-filter: blur(2px); }
+.demo-approval h2 { margin: 0 0 .5rem; font-size: 1.2rem; }
+.demo-approval p { margin: 0 0 1rem; color: var(--muted-foreground); }
+.demo-approval dd { overflow-wrap: anywhere; }
+.demo-approval-actions { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1.25rem; flex-wrap: wrap; }
+.demo-approval dl { margin-bottom: 1rem; }
+
+/* Try to scalp */
+.lab-title { margin: .25rem 0 .5rem; font-size: 1.35rem; }
+.lab-panel code { font-family: var(--font-mono); font-size: .9em; }
+.lab-attacks { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: .875rem; }
+.lab-attack { display: grid; gap: .75rem; }
+.lab-attack-head { display: flex; gap: .75rem; align-items: center; }
+.lab-attack-head h3 { margin: 0; font-size: 1.05rem; }
+.lab-number {
+  flex: none; width: 1.75rem; height: 1.75rem; border-radius: 999px; display: grid; place-items: center;
+  font: 600 .8rem/1 var(--font-mono); background: var(--muted); border: 1px solid var(--input);
+}
+.lab-attack[data-state="refused"] .lab-number { background: var(--success); border-color: var(--success); color: #fff; }
+.lab-attack[data-state="running"] .lab-number { border-color: var(--primary); color: var(--primary); }
+.lab-attempt { margin: 0; color: var(--muted-foreground); }
+.lab-attack > .button { justify-self: start; }
+.lab-result { display: grid; gap: .875rem; }
+.lab-result[hidden] { display: none; }
+.lab-calls { list-style: none; margin: 0; padding: 0; display: grid; gap: .625rem; }
+.lab-call { padding: .875rem; border-radius: calc(var(--radius) - .25rem); background: var(--muted); display: grid; gap: .375rem; }
+.lab-call-head { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.lab-call-label { font-weight: 600; }
+.lab-call-code { font-family: var(--font-mono); font-size: .8rem; overflow-wrap: anywhere; }
+.lab-call p { margin: 0; }
+.lab-call-route, .lab-call-simulated { font-size: .8rem; }
+.lab-facts { margin: 0; }
+.lab-facts dd { overflow-wrap: anywhere; }
+.lab-verdict { margin: 0; font-weight: 600; }
+.lab-block { margin: 0; font-size: .8rem; }
+.lab-facts dt { overflow-wrap: anywhere; }
+@media (min-width: 64rem) {
+  #lab .lab-panel { position: sticky; top: calc(var(--app-header-offset) + 1rem); align-self: start; }
+}

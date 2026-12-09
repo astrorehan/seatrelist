@@ -5,6 +5,7 @@ import { assertChain, loadDeployments, publicClient, sameAddress, verifyDeployme
 import { Push } from "./push.js";
 import { returnShowcaseSeat, type ShowcaseReturns } from "./showcase-returns.js";
 import { Relay } from "./relay.js";
+import { DemoFaucet } from "./demo-faucet.js";
 import { Store } from "./store.js";
 import { Worker, workerOptions } from "./worker.js";
 import { assertWritableChain } from "./transactions.js";
@@ -42,13 +43,21 @@ if (relayAccount && operators.some(({ address }) => sameAddress(address, relayAc
   throw new Error("Use separate wallets for the queue worker and the payment relayer");
 }
 const relay = relayAccount ? new Relay(client, store, relayAccount, options.gasPriceCap, options.confirmations) : undefined;
+const faucetKey = setting("SEATRELIST_FAUCET_KEY");
+if (faucetKey && (!isHex(faucetKey) || faucetKey.length !== 66)) throw new Error("Invalid demo faucet key");
+const faucetAccount = faucetKey && isHex(faucetKey) ? privateKeyToAccount(faucetKey) : undefined;
+if (faucetAccount) assertWritableChain(client.chain.id);
+if (faucetAccount && [...operators.map(({ address }) => address), relayAccount?.address].some((wallet) => wallet && sameAddress(wallet, faucetAccount.address))) {
+  throw new Error("Use a separate wallet for the demo faucet");
+}
+const demoFaucet = faucetAccount ? new DemoFaucet(client, store, faucetAccount, deployments[0].token, undefined, undefined, options.gasPriceCap) : undefined;
 const pushMode = setting("SEATRELIST_PUSH") ?? (isVercel ? "off" : "on");
 const push = pushMode === "off" ? undefined : new Push(store, origin);
 const agentRegistry = await configuredAgentRegistry(client.chain.id);
 const inventorySetting = setting("SEATRELIST_SHOWCASE_RETURNS");
 const showcaseReturns: ShowcaseReturns | undefined = inventorySetting && JSON.parse(inventorySetting);
 const showcase = deployments.find(event => event.address === showcaseReturns?.event);
-const server = api(client, store, deployments, origin, { worker, relay, push, confirmations: options.confirmations, agentRegistry, showcaseReturns });
+const server = api(client, store, deployments, origin, { worker, relay, push, confirmations: options.confirmations, agentRegistry, showcaseReturns, demoFaucet });
 
 async function tick() {
   try {

@@ -18,6 +18,9 @@ import { Projection, type QueueStatus } from "./projection.js";
 import { pushSubscription, type Push } from "./push.js";
 import { enrollmentReceipt, queueAuditSigner } from "./queue-audit.js";
 import { RelayRefusal, tokenAuthorization, type Relay } from "./relay.js";
+import { boardView } from "./board.js";
+import { SCALPER, ScalperLab, attacks, isAttack } from "./scalper-lab.js";
+import { DEMO_READ_METHODS, FaucetRefusal, type DemoFaucet } from "./demo-faucet.js";
 import { buildReport, inspectReceipt, reportCsv } from "./report.js";
 import type { Store } from "./store.js";
 import { walletTicketsWithAgents } from "./tickets.js";
@@ -76,12 +79,17 @@ const staticFiles = new Map<string, [string, string]>([
   ["/theme.js", ["theme.js", script]],
   ["/app.js", ["app.js", script]],
   ["/replay.js", ["replay.js", script]],
+  ["/scalper-lab.js", ["scalper-lab.js", script]],
+  ["/board", ["board.html", html]],
+  ["/board.js", ["board.js", script]],
+  ["/board.css", ["board.css", css]],
   ["/checkout.js", ["checkout.js", script]],
   ["/organizer.js", ["organizer.js", script]],
   ["/sw.js", ["sw.js", script]],
   ["/manifest.webmanifest", ["manifest.webmanifest", "application/manifest+json"]],
   ["/qr.js", ["../../dist/service/public/qr.js", script]],
   ["/standby.js", ["../../dist/service/public/standby.js", script]],
+  ["/demo-wallet.js", ["../../dist/service/public/demo-wallet.js", script]],
   ["/assets/seatrelist.svg", ["assets/seatrelist.svg", svg]],
   ["/assets/seatrelist.png", ["assets/seatrelist.png", "image/png"]],
   ["/assets/standby-checkout.mp4", ["assets/standby-checkout.mp4", "video/mp4"]],
@@ -390,7 +398,18 @@ interface Services {
   confirmations?: number;
   legacyOrigin?: URL;
   agentRegistry?: Address;
+  demoFaucet?: DemoFaucet;
   wakeEvent?(event: Deployment): Promise<void>;
+}
+
+// The hosted desk reaches the Worker through a Vercel rewrite, which forwards the visitor in X-Forwarded-For.
+function networkAddress(request: IncomingMessage) {
+  const forwarded = request.headers["x-forwarded-for"];
+  const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0]?.trim();
+  const real = request.headers["x-real-ip"];
+  const cloudflare = request.headers["cf-connecting-ip"];
+  return first || (Array.isArray(real) ? real[0] : real) || (Array.isArray(cloudflare) ? cloudflare[0] : cloudflare) ||
+    request.socket.remoteAddress || "unknown";
 }
 
 const waitlistTypes = {
@@ -421,6 +440,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
   const allowedOrganizers = (setting("SEATRELIST_ORGANIZERS") ?? "").split(",").filter(Boolean).map((wallet) => getBuyer(wallet.trim()));
   const cachedStates = new Map<Address, { until: number; value: ReturnType<typeof eventState> }>();
   const agentRegistry = services.agentRegistry;
+  const scalperLab = new ScalperLab(client, store);
   const agentProofs: AgentProofSource | undefined = agentRegistry && {
     registry: agentRegistry, find: (orderRef) => store.agentOrder(orderRef),
   };
@@ -776,6 +796,22 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
           agentRegistry,
         });
       }
+      if (pathname === "/events/demo-wallet" || pathname === "/events/demo-wallet/rpc") {
+        const faucet = services.demoFaucet;
+        if (!faucet) throw new HttpError(404, "Demo wallets are not available on this server");
+        if (request.method === "GET" && pathname === "/events/demo-wallet") return send(response, await faucet.status());
+        if (request.method !== "POST") throw new HttpError(405, "Method not allowed");
+        if (pathname === "/events/demo-wallet") {
+          const { wallet } = await readBody(request);
+          return send(response, await faucet.fund(getBuyer(wallet), networkAddress(request)));
+        }
+        // Demo wallets run in the page, where the content security policy allows only this origin.
+        const { method, params } = await readBody(request, 16_384);
+        if (typeof method !== "string" || !DEMO_READ_METHODS.has(method)) throw new HttpError(400, "Unsupported wallet request");
+        if (params !== undefined && !Array.isArray(params)) throw new HttpError(400, "Invalid wallet request parameters");
+        const result = await client.request({ method, params } as never);
+        return send(response, { result });
+      }
       if (request.method === "GET" && pathname === "/events/agent-registry") {
         return send(response, { chainId: client.chain.id, registry: agentRegistry ?? null });
       }
@@ -793,10 +829,18 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         return send(response, session);
       }
       if ((request.method === "GET" || request.method === "HEAD") && pathname === "/health") {
-        const body = json({ indexed: deployments.map((event) => ({
-          address: event.address, cursor: store.cursor(event.address),
-          worker: services.worker?.availability(event) ?? "disabled", ...services.worker?.diagnostics(event),
-        })), worker: services.worker?.signer ? "automatic" : "disabled" });
+        // The hosted worker sleeps between visitors. A sleeping event with no failure or pending transaction is idle,
+        // not degraded: opening the event wakes it within seconds.
+        const body = json({ indexed: deployments.map((event) => {
+          const diagnostics = services.worker?.diagnostics(event);
+          const availability = services.worker?.availability(event) ?? "disabled";
+          const idle = availability === "degraded" && !diagnostics?.issue && !diagnostics?.pending;
+          return {
+            address: event.address, cursor: store.cursor(event.address),
+            worker: idle ? "idle" : availability, ...diagnostics,
+            ...(idle ? { note: "Sleeping until someone opens this event. Opening it wakes the worker within seconds." } : {}),
+          };
+        }), worker: services.worker?.signer ? "automatic" : "disabled" });
         response.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Content-Length": Buffer.byteLength(body) });
         response.end(request.method === "HEAD" ? undefined : body);
         return;
@@ -1061,6 +1105,10 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
         ]);
         return send(response, { gas, tokens });
       }
+      if (section === "scalper-lab" && !extra.length && (event.version ?? 1) >= 6) {
+        if (request.method === "GET" && !id) return send(response, { attacks, scalper: SCALPER });
+        if (request.method === "POST" && id && isAttack(id)) return send(response, await scalperLab.run(event, id));
+      }
       if (section === "gates" && !id && request.method === "GET") {
         const gates = gatesFor(store, event).map((gate, index) => ({ ...gate, number: index + 1 }));
         return send(response, { gates: gates.filter(({ enabled }) => enabled) });
@@ -1087,6 +1135,10 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
           ticketId, ticket, offer: active ? offer : null, checkInOpen: state.checkInOpen, checkInClose: state.checkInClose,
           cancelled: state.cancelled, refunded, resaleOpen: !state.cancelled && state.time < state.resaleClose,
         });
+      }
+      if (request.method === "GET" && section === "board" && !id && !extra.length) {
+        const faucet = services.demoFaucet && await services.demoFaucet.status().catch(() => undefined);
+        return send(response, { ...(await summary(event) as object), ...boardView(store, event), demoWallets: faucet ?? null });
       }
       if (request.method === "GET" && section === "summary" && !id && !extra.length) {
         return send(response, await summary(event));
@@ -1154,6 +1206,7 @@ export function api(client: ChainClient, store: Store, deployments: Deployment[]
       if (error instanceof HttpError || error instanceof RelayRefusal) {
         return send(response, { error: error.message, code: error.code }, error.status);
       }
+      if (error instanceof FaucetRefusal) return send(response, { error: error.message }, error.status);
       if (error instanceof BaseError) {
         const revert = error.walk((cause) => cause instanceof ContractFunctionRevertedError);
         if (revert instanceof ContractFunctionRevertedError && revert.data?.errorName) {

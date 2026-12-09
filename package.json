@@ -10,10 +10,10 @@
   "scripts": {
     "build:site": "node scripts/build-site.mjs",
     "contracts:export": "node scripts/export-contract.mjs",
-    "build": "tsc && esbuild qr=scripts/qr-entry.mjs standby=scripts/standby-entry.mjs --bundle --format=esm --minify --outdir=dist/service/public",
+    "build": "tsc && esbuild qr=scripts/qr-entry.mjs standby=scripts/standby-entry.mjs demo-wallet=scripts/demo-wallet-entry.mjs --bundle --format=esm --minify --outdir=dist/service/public",
     "test": "pnpm build && node --test dist/service/test/*.test.js",
     "bench:gate": "pnpm build && node service/test/gate-throughput.mjs",
-    "test:browser": "pnpm build && node --test service/test/browser.mjs service/test/contract-wallet-browser.mjs",
+    "test:browser": "pnpm build && node --test service/test/browser.mjs service/test/contract-wallet-browser.mjs service/test/demo-wallet-browser.mjs",
     "service": "node dist/service/src/main.js",
     "cli": "node dist/service/src/cli.js"
   },

@@ -16,6 +16,6 @@ for (const extension of ["png", "svg"]) {
   await cp(new URL(`assets/seatrelist.${extension}`, directory), new URL(`assets/seatrelay.${extension}`, directory));
 }
 await build({
-  entryPoints: { qr: "scripts/qr-entry.mjs", standby: "scripts/standby-entry.mjs" },
+  entryPoints: { qr: "scripts/qr-entry.mjs", standby: "scripts/standby-entry.mjs", "demo-wallet": "scripts/demo-wallet-entry.mjs" },
   bundle: true, format: "esm", minify: true, outdir: "dist/site",
 });
