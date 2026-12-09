@@ -112,7 +112,18 @@
     bubble.style.setProperty("--arrow-x", `${Math.max(14, Math.min(width - 14, rect.left + rect.width / 2 - left))}px`);
   }
 
+  // A dot on the header's help button until the visitor has used the help once.
+  const SEEN_KEY = "seatrelist.help-seen";
+  function helpSeen() {
+    try { return localStorage.getItem(SEEN_KEY) === "1"; } catch { return true; }
+  }
+  function markHelpSeen() {
+    try { localStorage.setItem(SEEN_KEY, "1"); } catch {}
+    for (const el of document.querySelectorAll(".help-toggle[data-new]")) delete el.dataset.new;
+  }
+
   function show(el, pin = false) {
+    markHelpSeen();
     clearTimeout(showTimer);
     clearTimeout(hideTimer);
     ensureBubble();
@@ -262,6 +273,7 @@
     dialog.querySelector("input").value = "";
     dialog.querySelector("input").dispatchEvent(new Event("input"));
     dialog.showModal();
+    markHelpSeen();
     const target = focus && dialog.querySelector(`#glossary-${CSS.escape(focus)}`);
     if (target) {
       target.dataset.current = "";
@@ -294,6 +306,7 @@
 
   const start = () => {
     enhance();
+    if (!helpSeen()) for (const el of document.querySelectorAll(".help-toggle")) el.dataset.new = "";
     new MutationObserver((records) => {
       for (const record of records) for (const node of record.addedNodes) if (node.nodeType === 1) enhance(node);
     }).observe(document.body, { childList: true, subtree: true });

@@ -579,3 +579,24 @@ button.text-link { background: none; border: 0; padding: 0; color: inherit; }
 .glossary-list .hint-tech span { color: var(--accent-foreground, var(--primary)); }
 .glossary-list [hidden] { display: none; }
 .glossary-empty { margin: 0; padding: 0 1.4rem 1.4rem; color: var(--muted-foreground); }
+
+/* First visit: a small pulsing dot on the help button, gone once any help has been opened. */
+.help-toggle { position: relative; }
+.help-toggle[data-new]::after {
+  content: "";
+  position: absolute;
+  top: .45rem;
+  right: .45rem;
+  width: .5rem;
+  height: .5rem;
+  border-radius: 50%;
+  background: #6f8dff;
+  box-shadow: 0 0 0 2px #1b1a19;
+  animation: help-ping 2.6s ease-out infinite;
+  pointer-events: none;
+}
+@keyframes help-ping {
+  0% { box-shadow: 0 0 0 2px #1b1a19, 0 0 0 2px rgb(111 141 255 / .55); }
+  70%, 100% { box-shadow: 0 0 0 2px #1b1a19, 0 0 0 9px rgb(111 141 255 / 0); }
+}
+@media (prefers-reduced-motion: reduce) { .help-toggle[data-new]::after { animation: none; } }
