@@ -1976,7 +1976,7 @@ async function send(action, details, resumeKey) {
 }
 
 // Labels that are glossary words get the same (?) hint as the rest of the page.
-const fieldTerms = { Version: "holder-version", Permission: "standby" };
+const fieldTerms = { Version: "holder-version", Permission: "standby", "Network fee paid by": "gas" };
 
 function renderFields(container, entries, { grouped = false } = {}) {
   const nodes = entries.flatMap(([label, value]) => {
