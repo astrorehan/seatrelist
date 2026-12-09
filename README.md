@@ -145,7 +145,7 @@ docker build -t seatrelist:demo .
 docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo
 ```
 
-Open the ticket desk at `http://127.0.0.1:8787/app` and choose **Start ticket return replay**. Join as two buyers, let the first offer expire, pay the seller with buyer 2, and verify the new holder at the gate. The browser replays the completed Aevum run without a wallet and links its transaction evidence. [Public replay](https://www.seatrelist.xyz/app#replay) · [Rehearsal notes](docs/DEMO.md#self-serve-ticket-return-replay)
+Open the ticket desk at `http://127.0.0.1:8787/app` and choose **Replay a ticket return**. Join as two buyers, let the first offer expire, pay the seller with buyer 2, and verify the new holder at the gate. The browser replays the completed Aevum run without a wallet and links its transaction evidence. [Public replay](https://www.seatrelist.xyz/app#replay) · [Rehearsal notes](docs/DEMO.md#self-serve-ticket-return-replay)
 
 The public ticket desk serves static files from Vercel. API requests go to a Cloudflare Worker backed by a SQLite Durable Object. Its alarms process offers and authorized purchases after attendees close the app. Try Standby at **Aevum Open House (V6)** for **0.01 test tUSD8**. The Docker build runs the same ticket service with local SQLite. [Open live standby](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=1#tickets) · [Hosting and operations](docs/API.md#hosting-and-operations)
 

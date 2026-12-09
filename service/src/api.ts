@@ -77,6 +77,7 @@ const staticFiles = new Map<string, [string, string]>([
   ["/navigation.css", ["navigation.css", css]],
   ["/navigation.js", ["navigation.js", script]],
   ["/theme.js", ["theme.js", script]],
+  ["/hints.js", ["hints.js", script]],
   ["/app.js", ["app.js", script]],
   ["/replay.js", ["replay.js", script]],
   ["/scalper-lab.js", ["scalper-lab.js", script]],

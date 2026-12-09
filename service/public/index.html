@@ -28,6 +28,7 @@
   <link rel="stylesheet" href="/landing.css">
   <link rel="stylesheet" href="/navigation.css">
   <script src="/theme.js"></script>
+  <script src="/hints.js" defer></script>
   <script src="/landing.js" defer></script>
 </head>
 <body class="landing">
@@ -70,12 +71,12 @@
             <span>Live on QDay Aevum Testnet</span>
           </p>
           <h1 id="hero-heading">Ticketing with fair resale built in.</h1>
-          <p class="hero-lead">Sell your event tickets through SeatRelist. After a category sells out, fans who can't attend can get their money back when the next buyer on your waitlist takes their seat. The contract enforces the original price and transfers the ticket and payout together.</p>
+          <p class="hero-lead">Sell your event tickets through SeatRelist. When a category sells out, fans who can’t go get their money back the moment the next person on the <button type="button" class="term" data-term="waitlist">waitlist</button> takes their seat. The price never goes above <button type="button" class="term" data-term="face-value">face value</button>, and the ticket and the payout move in one step.</p>
           <div class="hero-actions">
             <a class="button button-large button-primary" href="/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&amp;tier=1#tickets" aria-describedby="hero-wallet-note">Try the live waitlist <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
             <a class="button button-large button-outline" href="/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&amp;tier=3&amp;trial=1#tickets">Try it with no wallet · 30 s</a>
           </div>
-          <p class="hero-wallet-note"><span id="hero-wallet-note">Live standby at Aevum Open House (V6) costs 0.01 test tUSD8 per ticket.</span> The Lantern Sessions recording shows a 2 tUSD8 purchase.</p>
+          <p class="hero-wallet-note"><span id="hero-wallet-note">Live standby at Aevum Open House (V6) costs 0.01 test <button type="button" class="term" data-term="tusd8">tUSD8</button> per ticket.</span> The Lantern Sessions recording shows a 2 tUSD8 purchase.</p>
         </div>
 
         <div class="hero-stage" data-phone-stage="3">
@@ -552,7 +553,11 @@
       <div class="disclosure-list">
         <details>
           <summary>Do I need a wallet to see the demo? <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
-          <p>You can <a href="/app?demo=resale#receipts">verify the recorded resale</a> and read public tickets without connecting a wallet. Connect a browser wallet to join a testnet waitlist. For a standard purchase, you’ll need tUSD8 for the ticket and testnet tQDAY for gas.</p>
+          <p>No. Choose <a href="/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&amp;tier=3&amp;trial=1#tickets">Try it with no wallet</a>: the page makes a demo wallet in your browser, the SeatRelist faucet sends it 0.01 test tUSD8, and you buy a ticket with two signatures while SeatRelist pays the network fee. You can also <a href="/app?demo=resale#receipts">check a recorded resale</a>, <a href="/app#replay">replay a ticket return</a> or <a href="/app#lab">try to scalp the live contract</a>, all without a wallet.</p>
+        </details>
+        <details>
+          <summary>I’m new to crypto. What do these words mean? <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
+          <p>Words with a dotted underline explain themselves when you hover or tap them. For all of them in one place, with everyday wording first and the technical detail after, open the <button type="button" class="term" data-glossary-open>plain-word guide</button>.</p>
         </details>
         <details>
           <summary>How does the gate verify a permit? <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>

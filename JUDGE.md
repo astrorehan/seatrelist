@@ -29,11 +29,11 @@ The other source-verified events, with what each one demonstrates, are listed in
 
 ### No wallet (about 30 seconds)
 
-Open [the demo-wallet trial](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=3&trial=1#tickets). The page creates a wallet in your browser, and the SeatRelist faucet sends it 0.01 test tUSD8 in a real Aevum transaction. The panel shows the balance and **Transactions sent: 0**.
+Open [the demo-wallet trial](https://www.seatrelist.xyz/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=3&trial=1#tickets). The page creates a wallet in your browser, and the SeatRelist faucet sends it 0.01 test tUSD8 in a real Aevum transaction. The **Demo wallet** card above the checkout reads `0.01 tUSD8 · 0 transactions sent`. Open it for the address, the gas balance and the steps.
 
 1. Select **Buy ticket · no gas needed**.
 2. The page asks you to approve two signatures: **Sign in**, then **Pay with tUSD8** for exactly 0.01, payable to the event contract. Neither one is a transaction.
-3. The panel ticks the steps off. It ends with the ticket in the demo wallet, the tUSD8 spent, and **Transactions sent** still 0. The sponsor paid the gas.
+3. The card ticks the steps off. It ends with the ticket in the demo wallet, the tUSD8 spent, and **0 transactions sent**. The sponsor paid the gas.
 
 The key stays in this browser only. **Forget this demo wallet** deletes it. The faucet funds only fresh wallets, three per visitor per day.
 

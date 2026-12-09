@@ -1,0 +1,302 @@
+// Plain-word help for people who have never used crypto.
+//
+//   <button type="button" class="term" data-term="tusd8">tUSD8</button>   a word with a dotted underline
+//   <button type="button" class="hint" data-term="face-value"></button>    a small (?) next to a label
+//   <button type="button" class="hint" data-hint="Any short note."></button>
+//   <button type="button" data-glossary-open>Plain-word guide</button>     opens every term in one list
+//
+// Each answer leads with everyday words and ends with the technical note, so the detail stays for readers who want it.
+// Hover or focus shows the bubble; a tap pins it on touch screens; Escape or a tap elsewhere closes it.
+// Scripts that render later can call window.seatHints.button("term-id") for a ready (?) button.
+(() => {
+  const TERMS = {
+    "tusd8": { term: "tUSD8", plain: "Test dollars. Every price on SeatRelist is in tUSD8, the practice version of the USD8 digital dollar. On the testnet it is free and has no value.", tech: "An ERC-20 token with 6 decimals on QDay Aevum Testnet. It supports signed payments (EIP-3009), which is how SeatRelist can pay for you without a gas token." },
+    "tqday": { term: "tQDAY (gas token)", plain: "The network’s fuel. A network charges a tiny fee in it to record an action. On SeatRelist buyers don’t need any: the sponsor pays it.", tech: "The native coin of QDay Aevum Testnet, used for gas." },
+    "gas": { term: "Network fee (gas)", plain: "What the network charges to record an action, like a stamp on a letter. With gas-free checkout SeatRelist pays it, so you only need tUSD8.", tech: "Paid in tQDAY by whoever sends the transaction. SeatRelist’s relayer or queue worker sends it for you." },
+    "face-value": { term: "Face value", plain: "The ticket’s original price. Every resale on SeatRelist costs exactly this, never more. There is no way to set a higher price.", tech: "The event contract stores each category’s price. listForResale has no price input, so markup is impossible." },
+    "waitlist": { term: "Waitlist", plain: "A free line for a sold-out category. When someone returns a ticket, the first person in line gets it. Joining takes a signature, not a payment.", tech: "On newer events the event contract records the line and enforces its order (first in, first out)." },
+    "standby": { term: "Auto-buy (Standby)", plain: "Let the queue buy one ticket for you when your turn comes, so you don’t have to stay online. You approve one payment of exactly the face value, valid for one hour and payable only to this event. You can cancel it before it’s used.", tech: "An EIP-3009 ReceiveWithAuthorization on tUSD8, bound to the event contract. The queue worker submits it with the purchase." },
+    "returned-seats": { term: "Returned seats", plain: "Tickets that holders gave back because they can’t go. When it’s your turn you get a short offer and pay face value to accept it. The seller gets the money in the same step." },
+    "offer": { term: "Offer", plain: "Your turn to buy a returned ticket. It is held for you for a few minutes. If it runs out, it passes to the next person and costs you nothing." },
+    "signature": { term: "Signature", plain: "Approving a message in your wallet. It’s free, sends nothing to the network and proves it’s you, like signing a form.", tech: "A signed message, often EIP-712 typed data. It is not a transaction, so it needs no gas." },
+    "transaction": { term: "Transaction", plain: "An action written to the network’s public record, such as paying or moving a ticket. Sending one costs a network fee.", tech: "Its sender pays gas in tQDAY. SeatRelist sends them for you." },
+    "testnet": { term: "Testnet", plain: "A practice network. Its tokens are free and worth nothing, so you can try everything safely.", tech: "QDay Aevum Testnet, chain ID 44005." },
+    "demo-wallet": { term: "Demo wallet", plain: "A wallet this page creates in your browser, so you can try SeatRelist without installing anything. Its key never leaves this browser. Forget it any time.", tech: "A local private key in localStorage. It only signs; the SeatRelist faucet funds it with one ticket’s worth of tUSD8." },
+    "faucet": { term: "Faucet", plain: "A service that hands out free test tokens. SeatRelist’s faucet sends one ticket’s worth (0.01 tUSD8) to a fresh demo wallet.", tech: "Limited to three fresh wallets per visitor per day." },
+    "locked-ticket": { term: "Locked ticket", plain: "Your ticket is a token in your wallet. It can’t be sent or sold anywhere else, only passed to the waitlist at face value. That is what stops scalping.", tech: "An ERC-721 token with the ERC-5192 lock: transfer and approve always revert." },
+    "event-contract": { term: "Event contract", plain: "The program on the network that runs this event. It holds the rules for price, the line, payouts and check-in, and nobody can bend them, not even SeatRelist.", tech: "One contract per event, source-verified on the Aevum explorer." },
+    "escrow": { term: "Escrow", plain: "Ticket money waits inside the event contract until check-in. If the event is cancelled, buyers get refunded from it automatically.", tech: "Primary proceeds release to the organizer’s treasury when check-in closes (V6)." },
+    "queue-worker": { term: "Queue worker", plain: "SeatRelist’s helper that watches the line and sends the purchase when your turn comes. It can only follow the contract’s rules: it can’t change the price or who is next.", tech: "The event’s registered queue operator. It sleeps when nobody uses the event and wakes when someone opens it." },
+    "block": { term: "Block", plain: "A page in the network’s public record. A block number tells anyone exactly when something happened." },
+    "explorer": { term: "Block explorer", plain: "A public website that shows every transaction and wallet. Our proof links open it, so you can check things yourself.", tech: "explorer-test.qday.info for QDay Aevum Testnet." },
+    "receipt": { term: "Receipt", plain: "A page that reads one purchase straight from the network: who paid, who was paid and which ticket moved. Nobody can edit it." },
+    "agent": { term: "AI agent", plain: "Software that can shop for you. On SeatRelist it can find an event and prepare the order, but you approve the payment yourself, and the receipt names the agent.", tech: "Agents are registered on chain (Agent Checkout). Their signed request is checked against the registry." },
+    "verify": { term: "Verify", plain: "Checks that the agent named on this receipt really placed the order. No wallet needed, and the raw proof is shown so you can check it yourself.", tech: "Recovers the signer of the agent’s request and compares it with the operator in the on-chain agent registry at that block." },
+    "mcp": { term: "MCP", plain: "A standard way to plug tools into AI assistants. Add SeatRelist’s MCP address and your assistant can search events and prepare an order for you to sign.", tech: "Model Context Protocol over Streamable HTTP." },
+    "eth-call": { term: "Dry run (eth_call)", plain: "Asks the network “what would happen if…?” without sending anything or spending any money. The answer comes from the real, live contract.", tech: "eth_call at the latest block. Nothing is signed and nothing is sent." },
+    "check-in-pass": { term: "Check-in pass", plain: "A fresh signature from the ticket’s current holder that the gate checks. After a resale, the old holder’s pass stops working.", tech: "An EIP-712 permit. The contract checks the signature, the holder version and the deadline before recording a check-in." },
+    "aevum": { term: "QDay Aevum", plain: "The blockchain network SeatRelist runs on. Its testnet is the practice version used for this demo.", tech: "QDay Aevum Testnet, chain ID 44005, RPC rpc-test.qday.info." },
+    "markup": { term: "0% markup", plain: "A resale always costs the original price. The seller gets their money back, and nobody profits from reselling.", tech: "The contract pays the recorded holder the category price; there is no price argument to change." },
+    "tx-count": { term: "Transactions sent", plain: "How many transactions this wallet has sent by itself. It stays at 0 here: SeatRelist sends them for you, so you never need a gas token.", tech: "The wallet’s nonce on QDay Aevum Testnet." },
+    "wallet": { term: "Wallet", plain: "An app that holds your crypto and your tickets, and asks you to approve every action.", tech: "For example MetaMask or Rabby in your browser." },
+    "categories": { term: "Ticket categories", plain: "Each category has its own price and seats. When one sells out you can still join its waitlist. Some categories can buy for you automatically (auto-buy); others send you an offer to accept." },
+  };
+
+  const icon = '<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=5#help"></use></svg>';
+  let bubble;
+  let trigger;
+  let pinned = false;
+  let showTimer;
+  let hideTimer;
+
+  function content(el) {
+    const entry = el.dataset.term && TERMS[el.dataset.term];
+    const fragment = document.createDocumentFragment();
+    if (entry) {
+      const title = document.createElement("strong");
+      title.textContent = entry.term;
+      const plain = document.createElement("p");
+      plain.textContent = entry.plain;
+      fragment.append(title, plain);
+      if (entry.tech) {
+        const tech = document.createElement("p");
+        tech.className = "hint-tech";
+        const label = document.createElement("span");
+        label.textContent = "Technically";
+        tech.append(label, entry.tech);
+        fragment.append(tech);
+      }
+      const more = document.createElement("button");
+      more.type = "button";
+      more.className = "hint-more";
+      more.dataset.glossaryOpen = el.dataset.term;
+      more.textContent = "All plain-word answers";
+      fragment.append(more);
+    } else {
+      const note = document.createElement("p");
+      note.textContent = el.dataset.hint ?? "";
+      fragment.append(note);
+    }
+    return fragment;
+  }
+
+  function ensureBubble() {
+    if (bubble) return bubble;
+    bubble = document.createElement("div");
+    bubble.id = "hint-bubble";
+    bubble.className = "hint-bubble";
+    bubble.setAttribute("role", "tooltip");
+    bubble.hidden = true;
+    bubble.addEventListener("pointerenter", () => clearTimeout(hideTimer));
+    bubble.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse" && !pinned) scheduleHide(); });
+    document.body.append(bubble);
+    return bubble;
+  }
+
+  function place() {
+    if (!trigger || !bubble || bubble.hidden) return;
+    const gap = 8;
+    const margin = 12;
+    const rect = trigger.getBoundingClientRect();
+    const width = Math.min(320, window.innerWidth - margin * 2);
+    bubble.style.width = `${width}px`;
+    const height = bubble.offsetHeight;
+    let left = rect.left + rect.width / 2 - width / 2;
+    left = Math.max(margin, Math.min(left, window.innerWidth - width - margin));
+    const below = rect.bottom + gap;
+    const above = rect.top - gap - height;
+    const top = below + height > window.innerHeight - margin && above > margin ? above : below;
+    bubble.dataset.side = top === below ? "below" : "above";
+    bubble.style.left = `${left}px`;
+    bubble.style.top = `${top}px`;
+    bubble.style.setProperty("--arrow-x", `${Math.max(14, Math.min(width - 14, rect.left + rect.width / 2 - left))}px`);
+  }
+
+  function show(el, pin = false) {
+    clearTimeout(showTimer);
+    clearTimeout(hideTimer);
+    ensureBubble();
+    if (trigger && trigger !== el) trigger.setAttribute("aria-expanded", "false");
+    trigger = el;
+    pinned = pin;
+    bubble.replaceChildren(content(el));
+    bubble.hidden = false;
+    el.setAttribute("aria-expanded", "true");
+    el.setAttribute("aria-describedby", bubble.id);
+    place();
+  }
+
+  function hide() {
+    clearTimeout(showTimer);
+    clearTimeout(hideTimer);
+    if (!bubble || bubble.hidden) return;
+    bubble.hidden = true;
+    trigger?.setAttribute("aria-expanded", "false");
+    trigger?.removeAttribute("aria-describedby");
+    trigger = undefined;
+    pinned = false;
+  }
+
+  function scheduleHide() {
+    clearTimeout(hideTimer);
+    hideTimer = setTimeout(hide, 160);
+  }
+
+  function setup(el) {
+    if (el.dataset.hintReady !== undefined) return;
+    if (el.dataset.term && !TERMS[el.dataset.term]) return;
+    el.dataset.hintReady = "";
+    if (el.classList.contains("hint") && !el.firstElementChild) {
+      el.innerHTML = icon;
+      if (!el.hasAttribute("aria-label")) {
+        const entry = TERMS[el.dataset.term];
+        el.setAttribute("aria-label", entry ? `What is ${entry.term.replace(/ \(.*\)$/, "")}?` : "More about this");
+      }
+    }
+    el.setAttribute("aria-expanded", "false");
+  }
+
+  function enhance(root = document) {
+    if (root.nodeType !== 1 && root !== document) return;
+    if (root !== document && root.matches?.("[data-term], [data-hint]")) setup(root);
+    root.querySelectorAll?.("[data-term], [data-hint]").forEach(setup);
+  }
+
+  function hintFor(target) {
+    return target instanceof Element ? target.closest("[data-term][data-hint-ready], [data-hint][data-hint-ready]") : null;
+  }
+
+  document.addEventListener("pointerover", (event) => {
+    if (event.pointerType !== "mouse") return;
+    const el = hintFor(event.target);
+    if (!el || el === trigger) return;
+    clearTimeout(showTimer);
+    showTimer = setTimeout(() => show(el), 140);
+  });
+  document.addEventListener("pointerout", (event) => {
+    if (event.pointerType !== "mouse") return;
+    const el = hintFor(event.target);
+    if (!el) return;
+    clearTimeout(showTimer);
+    if (el === trigger && !pinned && !bubble?.contains(event.relatedTarget)) scheduleHide();
+  });
+  document.addEventListener("focusin", (event) => {
+    const el = hintFor(event.target);
+    if (el) show(el);
+    else if (trigger && !bubble?.contains(event.target)) hide();
+  });
+  document.addEventListener("focusout", (event) => {
+    if (hintFor(event.target) === trigger && !pinned && !bubble?.contains(event.relatedTarget)) scheduleHide();
+  });
+  document.addEventListener("click", (event) => {
+    const el = hintFor(event.target);
+    if (el) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (el === trigger && pinned) hide();
+      else show(el, true);
+      return;
+    }
+    if (trigger && !bubble?.contains(event.target)) hide();
+  }, true);
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || !trigger) return;
+    const el = trigger;
+    hide();
+    el.focus({ preventScroll: true });
+  });
+  window.addEventListener("resize", place);
+  document.addEventListener("scroll", () => { if (pinned) place(); else hide(); }, { passive: true, capture: true });
+
+  // The glossary: every term in one searchable list.
+  let dialog;
+  function glossary(focus) {
+    hide();
+    if (!dialog) {
+      dialog = document.createElement("dialog");
+      dialog.className = "glossary";
+      dialog.setAttribute("aria-labelledby", "glossary-title");
+      dialog.innerHTML = `<div class="glossary-head">
+          <div><h2 id="glossary-title">Plain-word guide</h2><p>Every word on SeatRelist, in everyday language first. The technical detail follows, for when you want it.</p></div>
+          <button type="button" class="glossary-close" aria-label="Close">×</button>
+        </div>
+        <label class="glossary-search"><span class="visually-hidden">Search the guide</span><input class="control" type="search" placeholder="Search, for example gas or waitlist" autocomplete="off"></label>
+        <dl class="glossary-list"></dl>
+        <p class="glossary-empty" hidden>No match. Try another word.</p>`;
+      const list = dialog.querySelector(".glossary-list");
+      for (const [id, entry] of Object.entries(TERMS)) {
+        const term = document.createElement("dt");
+        term.id = `glossary-${id}`;
+        term.textContent = entry.term;
+        const detail = document.createElement("dd");
+        const plain = document.createElement("p");
+        plain.textContent = entry.plain;
+        detail.append(plain);
+        if (entry.tech) {
+          const tech = document.createElement("p");
+          tech.className = "hint-tech";
+          const label = document.createElement("span");
+          label.textContent = "Technically";
+          tech.append(label, entry.tech);
+          detail.append(tech);
+        }
+        term.dataset.search = detail.dataset.search = `${entry.term} ${entry.plain} ${entry.tech ?? ""}`.toLowerCase();
+        list.append(term, detail);
+      }
+      const input = dialog.querySelector("input");
+      input.addEventListener("input", () => {
+        const query = input.value.trim().toLowerCase();
+        let shown = 0;
+        for (const item of list.children) {
+          const match = !query || item.dataset.search.includes(query);
+          item.hidden = !match;
+          if (match && item.tagName === "DT") shown++;
+        }
+        dialog.querySelector(".glossary-empty").hidden = shown > 0;
+      });
+      dialog.querySelector(".glossary-close").addEventListener("click", () => dialog.close());
+      dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+      document.body.append(dialog);
+    }
+    for (const item of dialog.querySelectorAll("[data-current]")) delete item.dataset.current;
+    dialog.querySelector("input").value = "";
+    dialog.querySelector("input").dispatchEvent(new Event("input"));
+    dialog.showModal();
+    const target = focus && dialog.querySelector(`#glossary-${CSS.escape(focus)}`);
+    if (target) {
+      target.dataset.current = "";
+      target.scrollIntoView({ block: "center" });
+      dialog.querySelector(".glossary-close").focus();
+    } else dialog.querySelector("input").focus();
+  }
+  document.addEventListener("click", (event) => {
+    const opener = event.target instanceof Element && event.target.closest("[data-glossary-open]");
+    if (!opener) return;
+    event.preventDefault();
+    glossary(opener.dataset.glossaryOpen || undefined);
+  });
+
+  window.seatHints = {
+    terms: TERMS,
+    button(id, label) {
+      const el = document.createElement("button");
+      el.type = "button";
+      el.className = "hint";
+      el.dataset.term = id;
+      if (label) el.setAttribute("aria-label", label);
+      setup(el);
+      return el;
+    },
+    enhance,
+    open: glossary,
+  };
+
+  const start = () => {
+    enhance();
+    new MutationObserver((records) => {
+      for (const record of records) for (const node of record.addedNodes) if (node.nodeType === 1) enhance(node);
+    }).observe(document.body, { childList: true, subtree: true });
+  };
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
+  else start();
+})();

@@ -105,6 +105,10 @@ test("a visitor with no wallet buys a gas-free ticket with a funded demo wallet"
     await page.goto(`${origin}/app?event=${event.address}&tier=1&trial=1#tickets`);
     const approval = page.locator("#demo-approval");
     await page.locator("#demo-trial").waitFor({ state: "visible", timeout: 20_000 });
+    // The card starts folded to one line: the current step and the transaction count.
+    assert.equal(await page.locator("#demo-trial-body").isVisible(), false);
+    await page.locator("#demo-trial-meta").filter({ hasText: "0.01 tUSD8 · 0 transactions sent" }).waitFor({ timeout: 30_000 });
+    await page.locator("#demo-trial-toggle").click();
     await page.locator("#demo-trial-steps li[data-state=done]").first().waitFor({ timeout: 30_000 });
     await page.locator("#demo-trial-tokens").filter({ hasText: "0.01 tUSD8" }).waitFor({ timeout: 20_000 });
     const demo = address(await faucetAddressOf(page));
@@ -113,14 +117,18 @@ test("a visitor with no wallet buys a gas-free ticket with a funded demo wallet"
     assert.equal(await page.locator("#demo-trial-nonce").textContent(), "0 · this wallet has never sent a transaction");
 
     if (process.env.SEATRELIST_SCREENSHOTS) await page.locator("#demo-trial").screenshot({ path: `${process.env.SEATRELIST_SCREENSHOTS}/demo-trial-funded.png` });
-    // On a wide screen the panel scrolls with the page instead of sticking over the event.
+    // On a wide screen the card sits at the top of the checkout column, above the buy button, and scrolls with the page.
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.emulateMedia({ colorScheme: "dark" });
-    const panelTop = await page.evaluate(() => {
-      window.scrollTo(0, 900);
-      return document.querySelector("#demo-trial").getBoundingClientRect().bottom;
+    const layout = await page.evaluate(() => {
+      const card = document.querySelector("#demo-trial").getBoundingClientRect();
+      const checkout = document.querySelector("#checkout").getBoundingClientRect();
+      window.scrollTo(0, 1200);
+      return { above: card.bottom <= checkout.top, sameColumn: Math.abs(card.left - checkout.left) < 2,
+        scrolled: document.querySelector("#demo-trial").getBoundingClientRect().bottom };
     });
-    assert.ok(panelTop <= 0, `The demo panel must scroll out of view, bottom at ${panelTop}px`);
+    assert.ok(layout.above && layout.sameColumn, `The demo card must sit above the checkout card: ${JSON.stringify(layout)}`);
+    assert.ok(layout.scrolled <= 0, `The demo card must scroll out of view, bottom at ${layout.scrolled}px`);
     if (process.env.SEATRELIST_SCREENSHOTS) {
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({ path: `${process.env.SEATRELIST_SCREENSHOTS}/demo-desktop-top.png` });

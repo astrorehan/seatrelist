@@ -217,6 +217,7 @@ function updateControls() {
   controls.reload.hidden = Boolean(catalog) || busy;
   controls["retry-tier"].hidden = !checkout.hasAttribute("data-availability-error");
   controls["connect-tickets"].hidden = Boolean(account);
+  field("owned-demo").hidden = Boolean(account);
   controls["my-tickets"].disabled ||= !account;
   for (const button of document.querySelectorAll(".pending-operation button, [data-ticket-action]")) {
     button.disabled = busy || !navigator.onLine;
@@ -234,7 +235,8 @@ function updateControls() {
   controls["copy-permit"].disabled ||= !holderPermit;
   controls["save-receipt"].disabled ||= !queueEntry?.receipt;
   showCheckoutGuidance(primary);
-  controls.join.hidden = !canJoin;
+  // The checkout card holds the one Join button; the waitlist section shows status and the steps after joining.
+  controls.join.hidden = true;
   controls.join.disabled ||= !canJoin;
   controls["checkout-join"].hidden = field("soldout-steps").hidden = !canJoin;
   controls["checkout-join"].disabled ||= !canJoin;
@@ -303,6 +305,7 @@ function updateControls() {
   controls["demo-wallet"].hidden = Boolean(account) || !demoReady || !tier || Boolean(tier.cancelled) || !(saleOpen() || resaleOpen());
   controls["demo-wallet-help"].hidden = !demoReady;
   field("demo-trial").hidden = !(wallet?.isSeatRelistDemo && account) || !["tickets", "my-tickets"].includes(view);
+  if (!field("demo-trial").hidden) placeDemoTrial();
   showActionContext();
 }
 
@@ -405,12 +408,39 @@ async function refreshDemoTrial() {
   showDemoTrial();
 }
 
+// The demo wallet card sits above the checkout card (or beside My tickets), folded to one line by default:
+// the current step and "0 transactions sent" stay visible, the balances and controls open on demand.
+const DEMO_CARD_KEY = "seatrelist.demo-card";
+
+function placeDemoTrial() {
+  const panel = field("demo-trial");
+  const host = view === "my-tickets" ? field("my-tickets-side") : field("checkout")?.parentElement;
+  if (!host) return;
+  if (view === "my-tickets" ? host.firstElementChild !== panel : panel.nextElementSibling !== field("checkout")) {
+    if (view === "my-tickets") host.prepend(panel);
+    else host.insertBefore(panel, field("checkout"));
+  }
+}
+
+function setDemoCardOpen(open, remember = true) {
+  field("demo-trial-toggle").setAttribute("aria-expanded", String(open));
+  field("demo-trial-body").hidden = !open;
+  field("demo-trial").dataset.open = open ? "true" : "false";
+  if (remember) try { localStorage.setItem(DEMO_CARD_KEY, open ? "open" : "closed"); } catch {}
+}
+
+function demoCardRemembered() {
+  try { return localStorage.getItem(DEMO_CARD_KEY) === "open"; } catch { return false; }
+}
+
 function showDemoTrial(status) {
   const panel = field("demo-trial");
   const active = Boolean(wallet?.isSeatRelistDemo && account);
   panel.hidden = !active || !["tickets", "my-tickets"].includes(view);
   clearTimeout(demoTimer);
   if (!active) return;
+  placeDemoTrial();
+  if (!panel.dataset.open) setDemoCardOpen(demoCardRemembered(), false);
   const link = field("demo-trial-address");
   link.textContent = shortAddress(account);
   link.href = explorerUrl("address", account) ?? "#";
@@ -421,14 +451,15 @@ function showDemoTrial(status) {
   const primary = saleOpen();
   const owned = demoTrial?.tickets.length > 0;
   const funded = demoGrant?.state === "success" || (demoTrial?.tokens ?? 0n) > 0n || owned;
+  const price = tier ? formatPrice(tier.price) : "0.01";
   const steps = primary
-    ? [["Receive 0.01 test tUSD8 from the SeatRelist faucet", funded],
-      [`Buy the ticket: sign in, then approve the ${tier ? formatPrice(tier.price) : "0.01"} tUSD8 payment · SeatRelist pays the gas`, owned],
-      ["Open My tickets: the ticket is a locked ERC-721 token in this wallet", owned]]
-    : [["Receive 0.01 test tUSD8 from the SeatRelist faucet", funded],
-      ["Join the waitlist with a signature", Boolean(queueEntry?.entryId) || owned],
-      ["Allow auto-buy for one ticket, then close this tab if you like", Boolean(queueEntry?.standby?.active) || owned],
-      ["The queue buys the next returned seat for you and pays the seller in the same transaction", owned]];
+    ? [["Get 0.01 free test tUSD8 from the SeatRelist faucet", funded, "Get free test tUSD8"],
+      [`Buy the ticket: approve two signatures, sign in and pay ${price} tUSD8. SeatRelist pays the network fee.`, owned, "Buy the ticket"],
+      ["See it in My tickets. It is a locked ticket token in this wallet.", owned, "See your ticket"]]
+    : [["Get 0.01 free test tUSD8 from the SeatRelist faucet", funded, "Get free test tUSD8"],
+      ["Join the waitlist with a free signature", Boolean(queueEntry?.entryId) || owned, "Join the waitlist"],
+      ["Turn on auto-buy for one ticket. You can close this tab afterwards.", Boolean(queueEntry?.standby?.active) || owned, "Turn on auto-buy"],
+      ["The queue buys the next returned seat for you and pays the seller in the same step", owned, "Wait for a returned seat"]];
   const current = steps.findIndex(([, done]) => !done);
   field("demo-trial-steps").replaceChildren(...steps.map(([copy, done], index) => {
     const item = document.createElement("li");
@@ -436,6 +467,14 @@ function showDemoTrial(status) {
     item.dataset.state = done ? "done" : index === current ? "current" : "next";
     return item;
   }));
+  const doneCount = steps.filter(([, done]) => done).length;
+  field("demo-trial-bar").style.width = `${Math.round(100 * doneCount / steps.length)}%`;
+  panel.dataset.state = owned ? "done" : "active";
+  field("demo-trial-summary").textContent = owned ? `Done · you own ticket #${demoTrial.tickets[0].ticketId}`
+    : status && !funded ? "Getting free test tUSD8…"
+      : `Step ${current + 1} of ${steps.length} · ${steps[current][2]}`;
+  field("demo-trial-meta").textContent = demoTrial
+    ? `${formatPrice(demoTrial.tokens)} tUSD8 · ${demoTrial.nonce} ${demoTrial.nonce === 1 ? "transaction" : "transactions"} sent` : "";
   const element = field("demo-trial-status");
   const grantLink = demoGrant?.hash && explorerUrl("tx", demoGrant.hash);
   element.replaceChildren(status ?? (owned
@@ -524,12 +563,14 @@ function showWaitlistGuidance({ primary, resale, offersReady, soldOut }) {
   if (failed) copy = "Waitlist temporarily unavailable. Check again or view the recorded standby purchase.";
   else if (starting) copy = "Starting automatic offers for this event. This takes a few seconds.";
   else if (!tier && catalog) copy = "Checking waitlist availability…";
-  else if (primary && !queueEntry?.entryId) copy = "The waitlist opens when this category sells out.";
+  else if (primary && !queueEntry?.entryId) copy = "Tickets are still on sale, so there is no line yet. The waitlist opens if this category sells out.";
   else if (tier?.cancelled) copy = "The waitlist closed when the event was cancelled.";
   else if (tier && !resale) copy = "The waitlist closed when resale ended.";
   else if (resale && !soldOut && !primary) copy = "Sales ended with tickets still available. No resale offers are expected for this category.";
   showHint("waitlist-availability", copy);
   field("waitlist-recovery").hidden = !failed;
+  // While a category is on sale there is no line to join, so the section folds to its heading and this one note.
+  field("waitlist-heading").closest("section").toggleAttribute("data-quiet", Boolean(primary && !queueEntry?.entryId && !failed && !starting));
 }
 
 function standbyReview() {
@@ -602,7 +643,7 @@ function showStandbyTerms(available) {
       : `Agent request: one ${category} ticket, maximum ${review.maxPrice} tUSD8, until ${deadline(review.until)}. Check your waitlist status to review the payment.`);
     showHint("agent-standby-review", label);
     if (issue) {
-      controls.join.disabled = true;
+      controls.join.disabled = controls["checkout-join"].disabled = true;
       if (!queueEntry?.standby) controls.standby.disabled = true;
       standbyConsent = undefined;
     }
@@ -1188,8 +1229,8 @@ function showQueue(value) {
   const mode = selectedEvent()?.waitlistMode;
   proof.hidden = !mode;
   field("waitlist-proof-id").textContent = mode === "onchain"
-    ? value?.onchainEntryId ? `On-chain waitlist entry #${value.onchainEntryId}.` : "Queue order is enforced by the event contract."
-    : "Queue order is managed by SeatRelist.";
+    ? value?.onchainEntryId ? `On-chain waitlist entry #${value.onchainEntryId}.` : "The event contract keeps this line in order. Nobody can skip ahead."
+    : "SeatRelist keeps this line in order.";
   const proofLink = field("waitlist-proof-link");
   const proofUrl = mode === "onchain" && value?.joinedTx && explorerUrl("tx", value.joinedTx);
   proofLink.hidden = !proofUrl;
@@ -1444,10 +1485,17 @@ function resetCategory() {
   resetQueue();
 }
 
+// Category cards say what a waitlist-only category does, instead of repeating its name.
+const PLAIN_SEATING = {
+  standby: "Auto-buy: the queue buys a returned seat for you",
+  waitlist: "Get an offer when someone returns a seat",
+};
+
 function showCategoryTerms() {
   const event = selectedEvent();
   for (const [i, item] of [...tierPicker.querySelectorAll(".category-seating")].entries()) {
-    item.textContent = event.details?.admission?.[i]?.seating ?? "";
+    const seating = event.details?.admission?.[i]?.seating ?? "";
+    item.textContent = PLAIN_SEATING[seating.trim().toLowerCase()] ?? seating;
     item.hidden = !item.textContent;
   }
   const rows = ticketTerms(event, tierChoice()?.value);
@@ -1963,6 +2011,8 @@ function agentEvidence(agent) {
   renderStatus(badge, "Verified agent", "green", "shield");
   const copy = document.createElement("p");
   copy.textContent = `Bought by Agent #${agent.id} · ${agent.name} on behalf of ${agent.buyer}`;
+  const agentHint = window.seatHints?.button("agent");
+  if (agentHint) copy.append(" ", agentHint);
   section.append(badge, copy);
   const details = document.createElement("details");
   const summary = document.createElement("summary");
@@ -1977,7 +2027,10 @@ function agentEvidence(agent) {
   ]);
   const proof = document.createElement("pre");
   proof.textContent = JSON.stringify({ preimage: agent.preimage, ...agent.proof }, null, 2);
-  details.append(summary, fields, proof);
+  const plain = document.createElement("p");
+  plain.className = "muted agent-verify-note";
+  plain.textContent = "No wallet needed. The agent’s signed request is checked against the operator registered on chain for this agent. The raw proof is below, so you can check it yourself.";
+  details.append(summary, plain, fields, proof);
   if (agent.explorerUrl) {
     const link = document.createElement("a");
     link.className = "text-link";
@@ -3148,6 +3201,9 @@ eventSearch.value = (directoryParams.get("q") ?? "").slice(0, 200);
 setDirectoryFilter(directoryParams.get("show"));
 showView(viewFromHash() ?? defaultView());
 eventSearch.addEventListener("input", updateDirectory);
+field("demo-trial-toggle").addEventListener("click", () => {
+  setDemoCardOpen(field("demo-trial-toggle").getAttribute("aria-expanded") !== "true");
+});
 field("clear-event-search").addEventListener("click", () => {
   eventSearch.value = "";
   updateDirectory();

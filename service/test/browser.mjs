@@ -73,7 +73,7 @@ test("public app replays a sold-out return through gate check-in without any cha
     page.on("request", (request) => { if (request.method() !== "GET") writes.push(request.url()); });
     await page.route(`${origin}/events`, (route) => route.abort());
     await page.goto(origin + "/app");
-    await page.getByRole("link", { name: "Start ticket return replay" }).filter({ visible: true }).click();
+    await page.getByRole("link", { name: "Replay a ticket return" }).filter({ visible: true }).click();
     await page.waitForURL("**/app#replay");
     assert.equal(await page.getByRole("button", { name: "Connect wallet" }).isVisible(), false);
     await watchText(page, "#replay-state", "Sold out");
@@ -172,7 +172,7 @@ async function verifyPageLayout(browser, origin) {
     assert.match(await guarantees.locator("details[open]").innerText(), /next eligible buyer/);
 
     const walletQuestion = page.getByText("Do I need a wallet to see the demo?", { exact: true });
-    const walletAnswer = page.locator("#faq").getByRole("link", { name: "verify the recorded resale" });
+    const walletAnswer = page.locator("#faq").getByRole("link", { name: "check a recorded resale" });
     await walletQuestion.press("Enter");
     assert.equal(await walletAnswer.isVisible(), true);
     await walletQuestion.press("Space");
@@ -372,7 +372,7 @@ async function verifyRecordedReceipts(browser, origin) {
     await watchText(page, "#receipt-entries", "Purchase completed");
 
     await page.goto(`${origin}/app`);
-    const flagship = page.getByRole("link", { name: "See an automatic standby purchase" });
+    const flagship = page.getByRole("link", { name: "See a real auto-buy" });
     assert.ok((await flagship.boundingBox()).y < 844);
     await flagship.click();
     await watchText(page, "#receipt-event-name", standby.displayTitle);
