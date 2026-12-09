@@ -532,11 +532,13 @@
   text-align: left;
   transition: background-color .28s var(--ease), border-color .28s var(--ease), opacity .28s var(--ease);
 }
-.how-rail-item:not(.is-active) .how-step-trigger { opacity: .66; }
+/* Dim the steps you are not on without fading their text below readable contrast. */
+.how-rail-item:not(.is-active) .how-step-title { color: var(--muted-foreground); }
+.how-rail-item:not(.is-active) .how-step-badge { opacity: .6; }
 .how-rail-item:not(.is-active) .how-step-trigger:hover {
-  opacity: .92;
   background: color-mix(in srgb, var(--muted) 56%, transparent);
 }
+.how-rail-item:not(.is-active) .how-step-trigger:hover .how-step-title { color: var(--foreground); }
 .how-rail-item.is-active .how-step-trigger {
   border-color: var(--brand-border);
   background: color-mix(in srgb, var(--card) 92%, var(--primary) 8%);

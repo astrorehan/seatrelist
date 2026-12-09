@@ -86,12 +86,13 @@ function render(board) {
 
   field("board-tiers").replaceChildren(...board.tiers.map((current) => {
     const box = element("div");
-    const bar = element("div", "board-bar");
+    const bar = element("span", "board-bar");
     const fill = element("span");
     fill.style.width = `${Math.min(100, (current.sold / current.capacity) * 100)}%`;
     bar.append(fill);
     box.append(element("dt", "", `${categoryName(current.tierId)} · ${tUSD8(current.price)}`),
-      element("dd", "", current.sold >= current.capacity ? "Sold out" : `${current.sold} / ${current.capacity} sold`), bar);
+      element("dd", "", current.sold >= current.capacity ? "Sold out" : `${current.sold} / ${current.capacity} sold`));
+    box.lastElementChild.append(bar);
     return box;
   }));
 

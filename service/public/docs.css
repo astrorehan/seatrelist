@@ -1232,9 +1232,9 @@
   font-weight: 600;
   text-align: center;
 }
-.http-method.m-post { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); }
-.http-method.m-put { background: color-mix(in srgb, var(--warning) 18%, transparent); color: var(--warning); }
-.http-method.m-del { background: color-mix(in srgb, var(--destructive) 16%, transparent); color: var(--destructive); }
+.http-method.m-post { background: color-mix(in srgb, var(--success) 16%, transparent); color: color-mix(in srgb, var(--success) 72%, var(--foreground)); }
+.http-method.m-put { background: color-mix(in srgb, var(--warning) 18%, transparent); color: color-mix(in srgb, var(--warning) 72%, var(--foreground)); }
+.http-method.m-del { background: color-mix(in srgb, var(--destructive) 16%, transparent); color: color-mix(in srgb, var(--destructive) 72%, var(--foreground)); }
 
 /* Code blocks with copy button */
 .doc-code {

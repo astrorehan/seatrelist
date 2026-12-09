@@ -75,8 +75,8 @@ body.board {
 .board-tiers { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(9em, 1fr)); gap: .7em; }
 .board-tiers > div { padding: .75em .9em; border-radius: .8em; background: rgb(255 255 255 / .035); display: grid; gap: .3em; }
 .board-tiers dt { color: var(--board-muted); font-size: .85em; }
-.board-tiers dd { margin: 0; font-weight: 700; font-size: 1.25em; }
-.board-bar { height: .35em; border-radius: 1em; background: rgb(255 255 255 / .1); overflow: hidden; }
+.board-tiers dd { display: grid; gap: .3em; margin: 0; font-weight: 700; font-size: 1.25em; }
+.board-bar { display: block; height: .28em; border-radius: 1em; background: rgb(255 255 255 / .1); overflow: hidden; }
 .board-bar span { display: block; height: 100%; background: var(--board-accent); }
 
 .board-activity li {
