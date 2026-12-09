@@ -795,7 +795,8 @@
 #checkout-terms dd { font: inherit; line-height: 1.4; }
 .ticket-actions { display: grid; gap: .55rem; padding: 1.1rem clamp(1.15rem, 2.5vw, 1.65rem) 1.25rem; }
 .action-context { color: var(--muted-foreground); font-size: .82rem; font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
-.checkout-cost { font-size: .84rem; }
+.checkout-cost { grid-template-columns: max-content minmax(0, 1fr); font-size: .84rem; }
+.checkout-cost dt { min-width: 4.25rem; white-space: nowrap; }
 .checkout-cost dd { font-family: inherit; }
 .result-fields.checkout-cost #checkout-fee { font-family: var(--font-sans); font-size: .84rem; line-height: 1.45; overflow-wrap: normal; }
 .checkout-guidance, .waitlist-availability { color: var(--muted-foreground); font-size: .86rem; }
