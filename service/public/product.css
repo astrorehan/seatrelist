@@ -606,6 +606,7 @@
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
+  align-content: start;
   gap: .65rem;
   min-height: 4.25rem;
   padding: .75rem .9rem;
@@ -1401,6 +1402,11 @@ textarea.control { resize: vertical; min-height: 6rem; }
 @media (max-width: 30rem) {
   .wallet-button { width: 2.45rem; padding: 0; }
   #wallet-label { display: none; }
+}
+/* Phones fit two category cards per row; an odd last card takes the whole row instead of leaving a hole. */
+@media (max-width: 26.5rem) {
+  .category-card:last-child:nth-child(odd) { grid-column: 1 / -1; grid-template-columns: auto 1fr auto; }
+  .category-card:last-child:nth-child(odd) :is(.category-name, .category-indicator) { grid-column: auto; grid-row: auto; }
 }
 @media (max-width: 25rem) {
   .category-card { grid-template-columns: auto 1fr; }
