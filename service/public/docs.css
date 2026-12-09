@@ -1002,6 +1002,8 @@
   display: grid;
   gap: .2rem;
 }
+/* While filtering, drop chapter labels whose sections all fell out. */
+.reader-group:not(:has(.reader-link:not([hidden]))) { display: none; }
 .reader-group-label {
   padding: .2rem .55rem;
   font-family: var(--font-mono);
@@ -1363,12 +1365,24 @@
     position: static;
     max-height: none;
   }
+  /* One swipeable row of sections instead of a 24-link column in front of the reading. */
+  .reader-sidebar { gap: .65rem; padding: .85rem; }
   .reader-nav {
-    overflow-y: visible;
-    padding: 0;
+    display: flex;
+    align-items: center;
+    gap: .35rem;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0 1.5rem .45rem 0;
     margin-right: 0;
-    mask-image: none;
+    scroll-padding-inline: .25rem;
+    mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
   }
+  .reader-group { display: contents; }
+  .reader-group-label { flex: none; padding: 0 .15rem 0 .55rem; }
+  .reader-group:first-child .reader-group-label { padding-left: .15rem; }
+  .reader-link { flex: none; padding: .38rem .75rem; border-radius: 99rem; background: var(--frame-well); white-space: nowrap; }
+  .reader-link[hidden] { display: none; }
   .anatomy-card { max-width: 27rem; margin-inline: auto; width: 100%; }
 }
 
