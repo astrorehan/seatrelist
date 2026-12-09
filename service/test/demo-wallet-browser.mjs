@@ -113,6 +113,22 @@ test("a visitor with no wallet buys a gas-free ticket with a funded demo wallet"
     assert.equal(await page.locator("#demo-trial-nonce").textContent(), "0 · this wallet has never sent a transaction");
 
     if (process.env.SEATRELIST_SCREENSHOTS) await page.locator("#demo-trial").screenshot({ path: `${process.env.SEATRELIST_SCREENSHOTS}/demo-trial-funded.png` });
+    // On a wide screen the panel scrolls with the page instead of sticking over the event.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ colorScheme: "dark" });
+    const panelTop = await page.evaluate(() => {
+      window.scrollTo(0, 900);
+      return document.querySelector("#demo-trial").getBoundingClientRect().bottom;
+    });
+    assert.ok(panelTop <= 0, `The demo panel must scroll out of view, bottom at ${panelTop}px`);
+    if (process.env.SEATRELIST_SCREENSHOTS) {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path: `${process.env.SEATRELIST_SCREENSHOTS}/demo-desktop-top.png` });
+      await page.evaluate(() => window.scrollTo(0, 500));
+      await page.screenshot({ path: `${process.env.SEATRELIST_SCREENSHOTS}/demo-desktop-scrolled.png` });
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => window.scrollTo(0, 0));
     await page.getByRole("button", { name: "Buy ticket · no gas needed" }).click();
     await approval.waitFor({ state: "visible", timeout: 20_000 });
     assert.equal(await page.locator("#demo-approval-title").textContent(), "Sign in");

@@ -62,33 +62,34 @@
       <p class="message" id="offline-status" role="status" hidden></p>
       <p class="message" id="notification-wallet" role="status" hidden></p>
       <div class="pending-operations" id="pending-operations" aria-live="polite" hidden></div>
-      <section class="demo-trial" id="demo-trial" aria-labelledby="demo-trial-heading" hidden>
-        <div class="demo-trial-head">
-          <span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#shield"></use></svg></span>
-          <div>
-            <h2 id="demo-trial-heading">Demo wallet in this browser</h2>
-            <p class="muted">A real wallet on QDay Aevum Testnet. It only signs: SeatRelist pays every network fee.</p>
-          </div>
-        </div>
-        <dl class="result-fields demo-trial-facts">
-          <dt>Address</dt><dd><a class="text-link text-mono" id="demo-trial-address" target="_blank" rel="noopener"></a></dd>
-          <dt>tUSD8</dt><dd class="text-mono" id="demo-trial-tokens">—</dd>
-          <dt>Gas token</dt><dd class="text-mono" id="demo-trial-gas">—</dd>
-          <dt>Transactions sent</dt><dd class="text-mono" id="demo-trial-nonce">—</dd>
-        </dl>
-        <ol class="demo-trial-steps" id="demo-trial-steps">
-          <li data-step="funded">Receive 0.01 test tUSD8 from the SeatRelist faucet</li>
-          <li data-step="joined">Join the waitlist with a signature</li>
-          <li data-step="standby">Allow auto-buy for one ticket, then close this tab if you like</li>
-          <li data-step="owned">The queue buys a returned seat for you</li>
-        </ol>
-        <p class="message" id="demo-trial-status" role="status"></p>
-        <div class="tool-actions">
-          <a class="button button-small button-outline" href="#my-tickets" data-view="my-tickets">Open My tickets</a>
-          <button class="text-link" type="button" data-action="forget-demo-wallet" disabled>Forget this demo wallet</button>
-        </div>
-      </section>
     </div>
+
+    <section class="demo-trial" id="demo-trial" aria-labelledby="demo-trial-heading" hidden>
+      <div class="demo-trial-head">
+        <span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#shield"></use></svg></span>
+        <div>
+          <h2 id="demo-trial-heading">Demo wallet in this browser</h2>
+          <p class="muted">A real wallet on QDay Aevum Testnet. It only signs: SeatRelist pays every network fee.</p>
+        </div>
+      </div>
+      <dl class="result-fields demo-trial-facts">
+        <dt>Address</dt><dd><a class="text-link text-mono" id="demo-trial-address" target="_blank" rel="noopener"></a></dd>
+        <dt>tUSD8</dt><dd class="text-mono" id="demo-trial-tokens">—</dd>
+        <dt>Gas token</dt><dd class="text-mono" id="demo-trial-gas">—</dd>
+        <dt>Transactions sent</dt><dd class="text-mono" id="demo-trial-nonce">—</dd>
+      </dl>
+      <ol class="demo-trial-steps" id="demo-trial-steps">
+        <li data-step="funded">Receive 0.01 test tUSD8 from the SeatRelist faucet</li>
+        <li data-step="joined">Join the waitlist with a signature</li>
+        <li data-step="standby">Allow auto-buy for one ticket, then close this tab if you like</li>
+        <li data-step="owned">The queue buys a returned seat for you</li>
+      </ol>
+      <p class="message" id="demo-trial-status" role="status"></p>
+      <div class="demo-trial-actions">
+        <a class="button button-small button-outline" href="#my-tickets" data-view="my-tickets">Open My tickets</a>
+        <button class="text-link" type="button" data-action="forget-demo-wallet" disabled>Forget this demo wallet</button>
+      </div>
+    </section>
 
     <section class="event-directory" id="discover" data-panel aria-labelledby="desk-heading" hidden>
       <aside class="standby-proof-callout signature-frame" aria-label="Recorded standby purchase">

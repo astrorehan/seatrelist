@@ -423,7 +423,7 @@ function showDemoTrial(status) {
   const funded = demoGrant?.state === "success" || (demoTrial?.tokens ?? 0n) > 0n || owned;
   const steps = primary
     ? [["Receive 0.01 test tUSD8 from the SeatRelist faucet", funded],
-      ["Buy a ticket with one signature · SeatRelist pays the gas", owned],
+      [`Buy the ticket: sign in, then approve the ${tier ? formatPrice(tier.price) : "0.01"} tUSD8 payment · SeatRelist pays the gas`, owned],
       ["Open My tickets: the ticket is a locked ERC-721 token in this wallet", owned]]
     : [["Receive 0.01 test tUSD8 from the SeatRelist faucet", funded],
       ["Join the waitlist with a signature", Boolean(queueEntry?.entryId) || owned],
