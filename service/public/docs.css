@@ -1420,8 +1420,25 @@
     width: 2.3rem;
     height: 2.3rem;
   }
-  .doc-table td:first-child {
-    white-space: normal;
+  /* Stack each row so the description gets the full width instead of a sliver. */
+  .doc-table,
+  .doc-table tbody,
+  .doc-table tr,
+  .doc-table td { display: block; }
+  .doc-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .doc-table tr { padding: .75rem .85rem; border-top: 1px solid var(--border); }
+  .doc-table tbody tr:first-child { border-top: 0; }
+  .doc-table td { padding: 0; border: 0; overflow-wrap: anywhere; }
+  .doc-table td + td { margin-top: .3rem; }
+  .doc-table td:first-child { white-space: normal; }
+  .doc-table td[data-label]::before {
+    display: block;
+    margin-bottom: .1rem;
+    font-family: var(--font-mono);
+    font-size: .625rem;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    content: attr(data-label);
   }
 }
 

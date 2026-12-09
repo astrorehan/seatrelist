@@ -660,6 +660,19 @@ function makeWideCodeFocusable() {
   }
 }
 
+// Phones stack table rows, which hides the header row; keep the third column's name next to its value.
+function labelStackedTableCells() {
+  for (const table of document.querySelectorAll(".doc-table")) {
+    const headers = [...table.querySelectorAll("thead th")].map((th) => th.textContent.trim());
+    for (const row of table.querySelectorAll("tbody tr")) {
+      [...row.cells].forEach((cell, index) => {
+        if (index >= 2 && headers[index]) cell.dataset.label = headers[index];
+      });
+    }
+  }
+}
+
+labelStackedTableCells();
 initFlowExplorer();
 initAnatomy();
 initReader();
