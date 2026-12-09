@@ -2836,7 +2836,7 @@ function clearOrganizer() {
   field("report-totals").replaceChildren();
   field("ticket-import-csv").value = "";
   field("confirm-ticket-import").checked = false;
-  field("admin-status").textContent = "Connect and sign in with your organizer or treasury wallet.";
+  field("admin-status").textContent = "For event teams. Sign in with the wallet that created the event, or the one that receives its sales, to manage the waitlist, gate staff, the sales report and payouts.";
   delete field("admin-status").dataset.state;
   field("organizer-preview").hidden = false;
 }
