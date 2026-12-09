@@ -1362,9 +1362,9 @@ textarea.control { resize: vertical; min-height: 6rem; }
   .product-menu { inset: 4.5rem 1rem auto auto; width: min(20rem, calc(100% - 2rem)); }
 }
 
-/* Side by side, the checkout card already shows the same event · category · wallet line. */
+/* Side by side, the neighbouring card already shows the same event · wallet · network line. */
 @media (min-width: 52.01rem) {
-  .ticket-view #waitlist-context { display: none; }
+  .ticket-view #waitlist-context, #gate-holder #holder-context { display: none; }
 }
 @media (max-width: 52rem) {
   .ticket-view {
