@@ -765,11 +765,11 @@
   transform: translate(-50%, -50%) scale(1.22);
 }
 
-.pin-1 { left: 95%; top: 9%; }
-.pin-2 { left: 6%; top: 34%; }
+.pin-1 { left: 96%; top: 3.5%; }
+.pin-2 { left: 4.5%; top: 28%; }
 .pin-3 { left: 56%; top: 51%; }
 .pin-4 { left: 91%; top: 65%; }
-.pin-5 { left: 94%; top: 76%; }
+.pin-5 { left: 96%; top: 73%; }
 .pin-6 { left: 45%; top: 92%; }
 .pin-7 { left: 94%; top: 92%; }
 
@@ -1387,8 +1387,11 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .contents-links {
+    gap: .4rem 1.1rem;
     margin-left: 0;
   }
+  /* Wrapped rows would start with a stray dot, so narrow screens use spacing alone. */
+  .contents-sep { display: none; }
   .flow-hop {
     font-size: .68rem;
     padding: .22rem .54rem;
