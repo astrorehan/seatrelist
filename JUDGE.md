@@ -37,6 +37,8 @@ Open [the demo-wallet trial](https://www.seatrelist.xyz/app?event=0x22feee1148EB
 
 The key stays in this browser only. **Forget this demo wallet** deletes it. The faucet funds only fresh wallets, three per visitor per day.
 
+New to crypto words? Tap any dotted word for a one-line explanation, or open the **?** guide in the header.
+
 ### Try to scalp (no wallet)
 
 Open [Try to scalp](https://www.seatrelist.xyz/app#lab) and select **Run all six attacks**. Each one runs as `eth_call` against the live contract at the latest block:
