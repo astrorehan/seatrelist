@@ -42,6 +42,26 @@
     "categories": { term: "Ticket categories", plain: "Each category has its own price and seats. When one sells out you can still join its waitlist. Some categories can buy for you automatically (auto-buy); others send you an offer to accept." },
   };
 
+  // The questions people ask first, answered in the same order as the terms: everyday words, then the detail.
+  const QUESTIONS = [
+    { q: "Is this real money?", plain: "No. SeatRelist runs on a test network and every price is in tUSD8, free test dollars with no value. Nothing here can cost you real money.", tech: "QDay Aevum Testnet, chain 44005. tUSD8 is a test ERC-20 token with 6 decimals." },
+    { q: "Do I need a wallet?", plain: "Not to look around: the recorded receipts, the replay and the scalper lab need none. To buy, connect a wallet app or choose “No wallet? Try a demo wallet”. The page makes a wallet in this browser and the faucet sends it 0.01 test tUSD8.", tech: "The demo wallet’s key stays in this browser. The faucet funds only fresh wallets, three per visitor per day." },
+    { q: "Can someone resell my seat for more?", plain: "No. A resale always costs the original face value, and there is no way to type in a higher price. Tickets can’t be sent or sold anywhere else either.", tech: "listForResale takes no price, and the contract pays the seller the category price in the transaction that moves the ticket. On version 5 and 6 tickets are locked tokens (ERC-5192), so transfer and approve revert." },
+    { q: "What happens after I join the waitlist?", plain: "You get a place in line. When a holder returns a seat, the first person in line gets it: as an offer to accept, or bought for you if you turned on auto-buy. If you let an offer expire you pay nothing, and it moves to the next person.", tech: "On version 6 the contract numbers entries in order and only accepts the next eligible entry for each returned ticket." },
+    { q: "Do I pay a network fee?", plain: "Usually not. With gas-free checkout you only sign the tUSD8 payment and SeatRelist pays the fee.", tech: "When the event has a funded relayer: buying on version 5 and 6 events, and accepting a resale offer on version 2 and later. Otherwise you need a little tQDAY." },
+    { q: "How do I sell a ticket I can’t use?", plain: "Open My tickets and choose List for resale. The next person in line buys it at face value and you are paid in the same step. You can withdraw the listing until someone buys it." },
+    { q: "How does the gate check my ticket?", plain: "Your QR is a free check-in pass you sign for one gate. The contract checks that you still hold the ticket, that the pass has not expired and that the ticket has not been used. A pass for a ticket you later sell stops working.", tech: "An EIP-712 permit scoped to the event, ticket, holder version, gate, gate epoch and deadline." },
+  ];
+
+  function techNote(text) {
+    const tech = document.createElement("p");
+    tech.className = "hint-tech";
+    const label = document.createElement("span");
+    label.textContent = "Technically";
+    tech.append(label, text);
+    return tech;
+  }
+
   const icon = '<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=5#help"></use></svg>';
   let bubble;
   let trigger;
@@ -58,14 +78,7 @@
       const plain = document.createElement("p");
       plain.textContent = entry.plain;
       fragment.append(title, plain);
-      if (entry.tech) {
-        const tech = document.createElement("p");
-        tech.className = "hint-tech";
-        const label = document.createElement("span");
-        label.textContent = "Technically";
-        tech.append(label, entry.tech);
-        fragment.append(tech);
-      }
+      if (entry.tech) fragment.append(techNote(entry.tech));
       const more = document.createElement("button");
       more.type = "button";
       more.className = "hint-more";
@@ -228,12 +241,30 @@
       dialog.className = "glossary";
       dialog.setAttribute("aria-labelledby", "glossary-title");
       dialog.innerHTML = `<div class="glossary-head">
-          <div><h2 id="glossary-title">Plain-word guide</h2><p>Every word on SeatRelist, in everyday language first. The technical detail follows, for when you want it.</p></div>
+          <div><h2 id="glossary-title">Plain-word guide</h2><p>Plain answers first. Each one ends with the technical detail, for when you want it.</p></div>
           <button type="button" class="glossary-close" aria-label="Close">×</button>
         </div>
         <label class="glossary-search"><span class="visually-hidden">Search the guide</span><input class="control" type="search" placeholder="Search, for example gas or waitlist" autocomplete="off"></label>
-        <dl class="glossary-list"></dl>
-        <p class="glossary-empty" hidden>No match. Try another word.</p>`;
+        <div class="glossary-body">
+          <h3 class="glossary-section" id="glossary-questions-title">Common questions</h3>
+          <div class="glossary-questions" role="group" aria-labelledby="glossary-questions-title"></div>
+          <h3 class="glossary-section" id="glossary-words-title">Words you may see</h3>
+          <dl class="glossary-list" aria-labelledby="glossary-words-title"></dl>
+          <p class="glossary-empty" hidden>No match. Try another word.</p>
+        </div>`;
+      const questions = dialog.querySelector(".glossary-questions");
+      for (const entry of QUESTIONS) {
+        const item = document.createElement("details");
+        item.className = "glossary-q";
+        const summary = document.createElement("summary");
+        summary.textContent = entry.q;
+        const answer = document.createElement("p");
+        answer.textContent = entry.plain;
+        item.append(summary, answer);
+        if (entry.tech) item.append(techNote(entry.tech));
+        item.dataset.search = `${entry.q} ${entry.plain} ${entry.tech ?? ""}`.toLowerCase();
+        questions.append(item);
+      }
       const list = dialog.querySelector(".glossary-list");
       for (const [id, entry] of Object.entries(TERMS)) {
         const term = document.createElement("dt");
@@ -243,27 +274,34 @@
         const plain = document.createElement("p");
         plain.textContent = entry.plain;
         detail.append(plain);
-        if (entry.tech) {
-          const tech = document.createElement("p");
-          tech.className = "hint-tech";
-          const label = document.createElement("span");
-          label.textContent = "Technically";
-          tech.append(label, entry.tech);
-          detail.append(tech);
-        }
+        if (entry.tech) detail.append(techNote(entry.tech));
         term.dataset.search = detail.dataset.search = `${entry.term} ${entry.plain} ${entry.tech ?? ""}`.toLowerCase();
         list.append(term, detail);
       }
       const input = dialog.querySelector("input");
       input.addEventListener("input", () => {
         const query = input.value.trim().toLowerCase();
-        let shown = 0;
+        let words = 0;
+        let asked = 0;
         for (const item of list.children) {
           const match = !query || item.dataset.search.includes(query);
           item.hidden = !match;
-          if (match && item.tagName === "DT") shown++;
+          if (match && item.tagName === "DT") words++;
         }
-        dialog.querySelector(".glossary-empty").hidden = shown > 0;
+        for (const item of questions.children) {
+          const match = !query || item.dataset.search.includes(query);
+          item.hidden = !match;
+          if (match) asked++;
+        }
+        const first = [...list.children].find((item) => item.tagName === "DT" && !item.hidden);
+        for (const item of list.querySelectorAll("dt[data-first]")) if (item !== first) delete item.dataset.first;
+        if (first) first.dataset.first = "";
+        // While searching, open the matching questions so the answer shows without another tap.
+        if (query) for (const item of questions.children) item.open = !item.hidden;
+        else for (const item of questions.children) item.open = false;
+        dialog.querySelector("#glossary-questions-title").hidden = !asked;
+        dialog.querySelector("#glossary-words-title").hidden = !words;
+        dialog.querySelector(".glossary-empty").hidden = words + asked > 0;
       });
       dialog.querySelector(".glossary-close").addEventListener("click", () => dialog.close());
       dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });

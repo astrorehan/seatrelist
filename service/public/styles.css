@@ -569,16 +569,29 @@ button.text-link { background: none; border: 0; padding: 0; color: inherit; }
 }
 .glossary-search { display: block; padding: .6rem 1.4rem .8rem; }
 .glossary-search input { width: 100%; min-height: 2.75rem; padding: .55rem .9rem; border: 1px solid var(--input); border-radius: .85rem; background: var(--background); color: var(--foreground); font: inherit; }
-.glossary-list { margin: 0; padding: .2rem 1.4rem 1.4rem; overflow-y: auto; overscroll-behavior: contain; }
+.glossary-body { min-height: 0; padding: .2rem 1.4rem 1.4rem; overflow-y: auto; overscroll-behavior: contain; }
+.glossary-section { margin: .35rem 0 .55rem; color: var(--muted-foreground); font: 500 .7rem/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+.glossary-section[hidden] { display: none; }
+.glossary-questions { display: grid; gap: .4rem; margin-bottom: 1.35rem; }
+.glossary-q { padding: 0 .95rem; border-radius: .95rem; background: var(--muted); }
+.glossary-q[hidden] { display: none; }
+.glossary-q summary { display: flex; align-items: center; justify-content: space-between; gap: .75rem; min-height: 2.8rem; padding-block: .6rem; line-height: 1.3; font-weight: 600; font-size: .95rem; list-style: none; cursor: pointer; }
+.glossary-q summary::-webkit-details-marker { display: none; }
+.glossary-q summary::after { content: "+"; flex: none; color: var(--muted-foreground); font-size: 1.25rem; font-weight: 400; line-height: 1; }
+.glossary-q[open] summary::after { content: "−"; }
+.glossary-q > p { margin: 0 0 .55rem; font-size: .92rem; line-height: 1.5; }
+.glossary-q > .hint-tech { margin-bottom: .9rem; color: var(--muted-foreground); }
+.glossary-q .hint-tech span { color: var(--accent-foreground, var(--primary)); }
+.glossary-list { margin: 0; padding: 0; }
 .glossary-list dt { margin-top: .95rem; padding-top: .95rem; border-top: 1px solid var(--border); font-weight: 650; scroll-margin: 1rem; }
-.glossary-list dt:first-child { margin-top: 0; padding-top: .4rem; border-top: 0; }
+.glossary-list dt:first-child, .glossary-list dt[data-first] { margin-top: 0; padding-top: .4rem; border-top: 0; }
 .glossary-list dt[data-current] { color: var(--accent-foreground, var(--primary)); }
 .glossary-list dd { display: grid; gap: .35rem; margin: .3rem 0 0; font-size: .92rem; line-height: 1.5; }
 .glossary-list dd p { margin: 0; }
 .glossary-list .hint-tech { color: var(--muted-foreground); }
 .glossary-list .hint-tech span { color: var(--accent-foreground, var(--primary)); }
 .glossary-list [hidden] { display: none; }
-.glossary-empty { margin: 0; padding: 0 1.4rem 1.4rem; color: var(--muted-foreground); }
+.glossary-empty { margin: 0; color: var(--muted-foreground); }
 
 /* First visit: a small pulsing dot on the help button, gone once any help has been opened. */
 .help-toggle { position: relative; }
