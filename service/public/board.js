@@ -13,6 +13,7 @@ const seen = new Set();
 let catalog;
 let event;
 let firstRender = true;
+let trialTier = 0;
 let blockTimes = { block: 0, time: 0 };
 
 async function json(path) {
@@ -57,13 +58,16 @@ function describe(item) {
 }
 
 // An empty line is the moment to recruit, so it fills the panel instead of leaving a blank gap.
+// The QR always opens the trial for one category, so only that category's card points at it.
 function emptyQueue(tier) {
   const onSale = tier && tier.sold < tier.capacity;
+  const scannable = tier && Number(tier.tierId) === trialTier;
   const item = element("li", "board-empty board-empty-hero");
   item.append(element("span", "board-empty-mark", onSale ? "✓" : "1"),
     element("strong", "", onSale ? `Still on sale at ${tUSD8(tier.price)}` : "Nobody in line yet"),
-    element("span", "", onSale ? "Scan the code to buy one with a demo wallet. No app, no gas."
-      : "Scan the code to join. First in line gets the next returned seat."));
+    element("span", "", onSale
+      ? scannable ? "Scan the code to buy one with a demo wallet. No app, no gas." : "Buy one at the ticket desk, at face value."
+      : "When a holder returns a seat, whoever is first in line gets it."));
   return item;
 }
 
@@ -150,7 +154,7 @@ async function start() {
   document.title = `${title} · live queue board`;
   const trial = new URL("/app", location.origin);
   trial.searchParams.set("event", event.address);
-  const primary = Number(params.get("trial-tier") ?? 0) || event.categories.length;
+  const primary = trialTier = Number(params.get("trial-tier") ?? 0) || event.categories.length;
   trial.searchParams.set("tier", String(primary));
   trial.searchParams.set("trial", "1");
   trial.hash = "tickets";
