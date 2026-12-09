@@ -1669,6 +1669,8 @@ textarea.control { resize: vertical; min-height: 6rem; }
 .lab-verdict { margin: 0; font-weight: 600; }
 .lab-block { margin: 0; font-size: .8rem; }
 .lab-facts dt { overflow-wrap: anywhere; }
+/* The grid gap already spaces the list, so its own margin only knocked the two columns out of line. */
+.tool-view > .lab-attacks { margin-top: 0; }
 @media (min-width: 64rem) {
   #lab .lab-panel { position: sticky; top: calc(var(--app-header-offset) + 1rem); align-self: start; }
 }
