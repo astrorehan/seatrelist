@@ -1975,11 +1975,16 @@ async function send(action, details, resumeKey) {
   });
 }
 
+// Labels that are glossary words get the same (?) hint as the rest of the page.
+const fieldTerms = { Version: "holder-version", Permission: "standby" };
+
 function renderFields(container, entries, { grouped = false } = {}) {
   const nodes = entries.flatMap(([label, value]) => {
     const term = document.createElement("dt");
     const definition = document.createElement("dd");
     term.textContent = label;
+    const hint = fieldTerms[label] && window.seatHints?.button(fieldTerms[label]);
+    if (hint) term.append(" ", hint);
     definition.textContent = value;
     if (grouped) {
       const group = document.createElement("div");
