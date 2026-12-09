@@ -648,6 +648,8 @@
 .how-stage-viewport {
   display: grid;
   padding: clamp(1.15rem, 2.8vw, 1.85rem);
+  /* Keep the panels clear of the stage label pinned to the top edge. */
+  padding-top: max(3rem, clamp(1.15rem, 2.8vw, 1.85rem));
   min-height: 22.5rem;
 }
 .how-panel {
