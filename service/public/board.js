@@ -164,6 +164,11 @@ async function start() {
   setInterval(refresh, Number(params.get("every") ?? 3) * 1000);
 }
 
-start().catch((error) => {
-  field("board-event").textContent = error.message;
-});
+// A wall screen has nobody to press reload: keep trying until SeatRelist answers.
+function boot() {
+  start().catch(() => {
+    field("board-event").textContent = "Reconnecting to SeatRelist…";
+    setTimeout(boot, 5000);
+  });
+}
+boot();

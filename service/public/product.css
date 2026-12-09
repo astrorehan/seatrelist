@@ -461,6 +461,13 @@
 .message[data-state="success"]::before { background: var(--success); }
 #offline-status::before { background: var(--warning); }
 .workspace-notice > [data-action="reload"] { margin-top: .45rem; }
+/* The retry sits inside the error banner it belongs to instead of on its own row. */
+@media (min-width: 40rem) {
+  .workspace-notice:has(> [data-action="reload"]:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .workspace-notice:has(> [data-action="reload"]:not([hidden])) > * { grid-column: 1 / -1; }
+  .workspace-notice:has(> [data-action="reload"]:not([hidden])) > .message { grid-row: 1; align-items: center; min-height: 3rem; padding-right: 8.5rem; }
+  .workspace-notice > [data-action="reload"]:not([hidden]) { grid-row: 1; grid-column: 2; align-self: center; min-height: 2.25rem; margin: 0 .45rem 0 0; padding-inline: 1rem; font-size: .85rem; }
+}
 .wallet-help { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: .45rem; }
 .wallet-help a { border: 0; box-shadow: var(--frame-shadow); }
 .wallet-help a:hover { background: var(--brand-surface); }
@@ -748,6 +755,8 @@
   animation: shimmer 1.8s ease-in-out infinite;
 }
 @keyframes shimmer { to { background-position: -200% 0; } }
+/* Once loading has failed and Try again is showing, stop the placeholders pretending to load. */
+.app-main:has(.workspace-notice > [data-action="reload"]:not([hidden])) :is(.skeleton, .event-cover[data-loading] h1, .checkout-card[data-loading] :is(#tier-price, #tier-status)) { animation: none; opacity: .55; }
 
 /* Tool views, borderless panels, gate, receipts, organizer */
 .tool-view {

@@ -87,16 +87,24 @@ let demoTrial;
 let demoTimer;
 
 async function request(url, method = "GET", body, token, timeout = 12_000) {
-  const response = await fetch(url, {
-    method,
-    signal: AbortSignal.timeout(timeout),
-    headers: {
-      ...(body === undefined ? {} : { "Content-Type": "application/json" }),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  const payload = await response.json();
+  let response;
+  try {
+    response = await fetch(url, {
+      method,
+      signal: AbortSignal.timeout(timeout),
+      headers: {
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (error) {
+    // Browsers report a dropped connection as "Failed to fetch"; say what happened instead.
+    throw Object.assign(new Error(error?.name === "TimeoutError"
+      ? "SeatRelist took too long to answer. Check your connection, then try again."
+      : "Can’t reach SeatRelist right now. Check your connection, then try again."), { cause: error, code: "NETWORK" });
+  }
+  const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw Object.assign(new Error(payload.error ?? "SeatRelist could not complete the request."), { status: response.status, code: payload.code });
   }
