@@ -361,8 +361,10 @@
   box-shadow: var(--frame-shadow);
 }
 :is(.directory-status, .owned-feedback):is([data-state="empty"], [data-state="error"]) .icon-tile { display: grid; }
-.owned-feedback > div { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.1rem; min-width: 0; }
+.owned-feedback > div { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem 1.1rem; min-width: 0; }
 .owned-feedback > div > p { flex-basis: 100%; margin: 0; }
+.owned-feedback .button { min-height: 2.5rem; }
+.owned-feedback .button[hidden] { display: none; }
 :is(.directory-status, .owned-feedback)[data-state="loading"] {
   position: absolute;
   width: 1px;
