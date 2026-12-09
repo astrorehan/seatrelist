@@ -74,6 +74,7 @@ function emptyQueue(tier) {
 function render(board) {
   blockTimes = { block: Number(board.block), time: Number(board.chainTime) };
   field("board-block").textContent = `#${Number(board.block).toLocaleString()}`;
+  document.body.removeAttribute("data-offline");
   const select = field("board-tier");
   if (!select.options.length) {
     select.append(...board.tiers.map(({ tierId }) => new Option(categoryName(tierId), String(tierId))));
@@ -141,6 +142,7 @@ async function refresh() {
     render(await json(`/events/${event.address}/board`));
   } catch (error) {
     field("board-block").textContent = "reconnecting…";
+    document.body.dataset.offline = "";
   }
 }
 
@@ -168,6 +170,8 @@ async function start() {
 function boot() {
   start().catch(() => {
     field("board-event").textContent = "Reconnecting to SeatRelist…";
+    field("board-block").textContent = "offline";
+    document.body.dataset.offline = "";
     setTimeout(boot, 5000);
   });
 }
