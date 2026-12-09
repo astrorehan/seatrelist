@@ -8,6 +8,7 @@
 !/scripts
 !/scripts/qr-entry.mjs
 !/scripts/standby-entry.mjs
+!/scripts/demo-wallet-entry.mjs
 !/scripts/build-site.mjs
 !/service
 !/service/src
