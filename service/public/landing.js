@@ -97,7 +97,7 @@
     syncPhoneMotion();
   }
 
-  /* ── Interactive "How standby checkout works" Split Walkthrough ─── */
+  /* ── Interactive Standby Auto-Buy Walkthrough ──────────────────── */
   const howSplit = document.querySelector(".how-split");
   if (howSplit) {
     const items = Array.from(howSplit.querySelectorAll(".how-rail-item"));
@@ -105,7 +105,7 @@
     const panels = Array.from(howSplit.querySelectorAll(".how-panel"));
     const counter = document.querySelector("[data-how-index]");
     const stageLabel = howSplit.querySelector("[data-how-stage-label]");
-    const stageLabels = ["Queue · first come, first served", "Sign once · pay only on a match", "Swap while you’re away"];
+    const stageLabels = ["Face-value waitlist", "Allow auto-buy for one ticket", "Resale receipt"];
     const stepDuration = 5600;
     let activeStep = 0;
     let howTimer = null;

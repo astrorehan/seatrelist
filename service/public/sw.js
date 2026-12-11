@@ -1,8 +1,8 @@
-const offlineCache = "seatrelist-app-v9";
+const offlineCache = "seatrelist-app-v10";
 const offlineRoutes = [
   "/app", "/events", "/app.js", "/replay.js", "/scalper-lab.js", "/checkout.js", "/organizer.js", "/qr.js", "/styles.css", "/product.css", "/theme.js",
   "/hints.js", "/navigation.css", "/navigation.js",
-  "/assets/seatrelist.svg", "/assets/seatrelist.png", "/assets/icons.svg", "/assets/qday.svg", "/assets/usd8.png",
+  "/assets/seatrelist.svg", "/assets/seatrelist.png", "/assets/icons.svg", "/assets/qday.svg", "/assets/qday-wordmark.svg", "/assets/usd8.png",
   "/fonts/figtree.woff2", "/fonts/geist-mono.woff2",
   "/demo-proof.json", "/standby-proof.json",
 ];
@@ -13,7 +13,7 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(Promise.all(["seatrelay-app-v1", "seatrelist-app-v1", "seatrelist-app-v2", "seatrelist-app-v3", "seatrelist-app-v4", "seatrelist-app-v5", "seatrelist-app-v6", "seatrelist-app-v7", "seatrelist-app-v8"].map((key) => caches.delete(key)))
+  event.waitUntil(Promise.all(["seatrelay-app-v1", "seatrelist-app-v1", "seatrelist-app-v2", "seatrelist-app-v3", "seatrelist-app-v4", "seatrelist-app-v5", "seatrelist-app-v6", "seatrelist-app-v7", "seatrelist-app-v8", "seatrelist-app-v9"].map((key) => caches.delete(key)))
     .then(() => self.clients.claim()));
 });
 
@@ -38,9 +38,10 @@ self.addEventListener("push", (event) => {
   if (!offer || Date.now() / 1000 >= offer.expiresAt) return;
   const url = new URL(offer.url, self.location.origin);
   if (url.origin !== self.location.origin || url.pathname !== "/app") return;
-  const title = offer.purchasedTicket ? "Standby purchased your ticket" : "Your SeatRelist offer is ready";
+  const expiry = new Date(offer.expiresAt * 1000).toLocaleTimeString();
+  const title = offer.purchasedTicket ? "Standby purchased · open My tickets" : `Offer ready · pay by ${expiry}`;
   const wallet = typeof offer.wallet === "string" ? ` · Wallet ${offer.wallet.slice(0, 8)}…${offer.wallet.slice(-4)}` : "";
-  const details = offer.purchasedTicket ? `Ticket #${offer.purchasedTicket}` : `Expires ${new Date(offer.expiresAt * 1000).toLocaleTimeString()}`;
+  const details = offer.purchasedTicket ? `Ticket #${offer.purchasedTicket}` : "Open Check status to pay";
   event.waitUntil(self.registration.showNotification(title, {
     body: `${offer.event} · ${details}${wallet}`,
     tag: offer.tag,

@@ -62,6 +62,7 @@
       <div class="tool-actions" id="wallet-providers" hidden></div>
       <p class="message" id="offline-status" role="status" hidden></p>
       <p class="message" id="notification-wallet" role="status" hidden></p>
+      <p class="message" id="demo-trial-fallback" role="status" hidden><span>The demo wallet faucet has reached its grant limit. <a class="text-link" href="/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&amp;receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts" data-recorded>Verify a face-value resale</a>.</span></p>
       <div class="pending-operations" id="pending-operations" aria-live="polite" hidden></div>
     </div>
 
@@ -69,21 +70,21 @@
       <section class="try-strip" aria-labelledby="try-strip-heading">
         <div class="try-strip-head">
           <h2 id="try-strip-heading">Try it without a wallet</h2>
-          <p>Everything runs on the live <button type="button" class="term" data-term="testnet">testnet</button>. Nothing to install, nothing to pay.</p>
+          <p>Explore real transactions and try checkout with free <button type="button" class="term" data-term="testnet">testnet</button> tokens.</p>
         </div>
         <ul class="try-tiles">
           <li>
-            <a class="try-tile try-tile-primary" href="/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&amp;tier=3&amp;trial=1#tickets">
-              <span class="try-tile-top"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#bolt"></use></svg><span class="try-chip">About 30 s</span></span>
-              <strong>Buy with a demo wallet</strong>
-              <span class="try-tile-copy">We make a free test wallet in your browser. You sign, SeatRelist pays the fee.</span>
+            <a class="try-tile try-tile-primary" href="/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&amp;receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts" data-recorded>
+              <span class="try-tile-top"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#receipt"></use></svg><span class="try-chip">Aevum V6</span></span>
+              <strong>Verify a face-value resale</strong>
+              <span class="try-tile-copy">See who got the seat and who got paid.</span>
             </a>
           </li>
           <li>
-            <a class="try-tile" href="/app?demo=standby#receipts" data-recorded>
-              <span class="try-tile-top"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#receipt"></use></svg><span class="try-chip">Block 4,420,007</span></span>
-              <strong>See a real auto-buy</strong>
-              <span class="try-tile-copy">A sold-out seat bought for a buyer while they were away. Who paid, who got the ticket.</span>
+            <a class="try-tile" href="/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&amp;tier=3&amp;trial=1#tickets">
+              <span class="try-tile-top"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#bolt"></use></svg></span>
+              <strong>Try a primary test ticket</strong>
+              <span class="try-tile-copy">SeatRelist creates a testnet wallet in this browser and requests 0.01 test tUSD8. Select Buy ticket · no gas needed, then approve sign-in and payment.</span>
             </a>
           </li>
           <li>
@@ -200,7 +201,7 @@
             <span class="demo-trial-progress" aria-hidden="true"><span id="demo-trial-bar"></span></span>
           </button>
           <div class="demo-trial-body" id="demo-trial-body" hidden>
-            <p class="demo-trial-lede">A real <button type="button" class="term" data-term="testnet">testnet</button> wallet that lives only in this browser. It just signs; SeatRelist pays every <button type="button" class="term" data-term="gas">network fee</button>.</p>
+            <p class="demo-trial-lede">Return to this browser profile to open your demo ticket again. The demo wallet signs approvals and SeatRelist pays the <button type="button" class="term" data-term="gas">network fee</button> for sponsored checkout.</p>
             <ol class="demo-trial-steps" id="demo-trial-steps">
               <li data-step="funded">Receive 0.01 test tUSD8 from the SeatRelist faucet</li>
               <li data-step="joined">Join the waitlist with a signature</li>
@@ -216,8 +217,9 @@
             </dl>
             <div class="demo-trial-actions">
               <a class="button button-small button-outline" href="#my-tickets" data-view="my-tickets" id="demo-trial-tickets">Open My tickets</a>
-              <button class="text-link" type="button" data-action="forget-demo-wallet" disabled>Forget this demo wallet</button>
+              <button class="text-link" type="button" data-action="forget-demo-wallet" aria-describedby="demo-wallet-storage" disabled>Forget this demo wallet</button>
             </div>
+            <p class="demo-trial-lede" id="demo-wallet-storage">Forgetting the demo wallet removes its signing key from this browser. Visitors on the same network address share the faucet limit.</p>
           </div>
         </section>
         <section class="checkout-card" id="checkout" aria-labelledby="checkout-category" data-loading>
@@ -265,9 +267,9 @@
               <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg> Buy ticket · no gas needed
             </button>
             <ol class="soldout-steps" id="soldout-steps" hidden>
-              <li><span class="text-mono">1</span><span>Join the <button type="button" class="term" data-term="waitlist">waitlist</button> for free</span></li>
-              <li><span class="text-mono">2</span><span>Get an <button type="button" class="term" data-term="offer">offer</button> when someone returns a ticket</span></li>
-              <li><span class="text-mono">3</span><span>Pay face value, or let <button type="button" class="term" data-term="standby">auto-buy</button> do it for you</span></li>
+              <li><span class="text-mono">1</span><span>Join the <button type="button" class="term" data-term="waitlist">face-value waitlist</button> for free</span></li>
+              <li><span class="text-mono">2</span><span>First eligible fan in line gets the <button type="button" class="term" data-term="offer">offer</button></span></li>
+              <li><span class="text-mono">3</span><span>Pay by the offer deadline<span id="soldout-standby" hidden> or enable <button type="button" class="term" data-term="standby">Standby auto-buy</button></span></span></li>
             </ol>
             <button class="button button-large button-wide button-primary" type="button" data-action="checkout-join" hidden disabled>
               <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#users"></use></svg> Join the waitlist for free
@@ -280,7 +282,7 @@
         </section>
         <nav class="side-proofs" aria-label="See it work without a wallet">
           <p class="text-label">No wallet needed</p>
-          <a href="/app?demo=standby#receipts" data-recorded><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#receipt"></use></svg><span><strong>See a real auto-buy</strong><small>Who paid, who got the ticket</small></span></a>
+          <a href="/app?demo=standby#receipts" data-recorded><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#receipt"></use></svg><span><strong>Recorded Standby auto-buy</strong><small>Who paid, who got the ticket</small></span></a>
           <a href="/app#replay" data-view="replay"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#refresh"></use></svg><span><strong>Replay a ticket return</strong><small>Waitlist to payout, step by step</small></span></a>
           <a href="/app#lab" data-view="lab"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#lock"></use></svg><span><strong>Try to scalp</strong><small>Six attacks against the live contract</small></span></a>
         </nav>
@@ -288,7 +290,7 @@
 
       <section class="waitlist-section" aria-labelledby="waitlist-heading">
         <div class="panel-line">
-          <h2 id="waitlist-heading" tabindex="-1">Your waitlist</h2>
+          <h2 id="waitlist-heading" tabindex="-1">Face-value waitlist</h2>
           <button class="text-link" type="button" data-action="queue" disabled>Check status</button>
         </div>
         <p class="action-context" id="waitlist-context"></p>
@@ -327,7 +329,7 @@
           </div>
           <p class="muted" id="standby-terms" hidden></p>
           <div class="tool-actions" id="standby-actions">
-            <button class="button button-outline" type="button" data-action="standby" hidden disabled>Allow auto-buy for one ticket</button>
+            <button class="button button-outline" type="button" data-action="standby" aria-describedby="standby-terms" hidden disabled>Allow auto-buy for one ticket</button>
             <button class="text-link" type="button" data-action="revoke-standby" hidden disabled>Revoke signed permission</button>
             <button class="text-link" type="button" data-action="leave" hidden disabled>Leave waitlist</button>
           </div>
@@ -337,8 +339,9 @@
         </div>
         <div class="notification-settings">
           <p class="muted" id="notification-status" role="status"></p>
+          <p class="muted" id="notification-help" hidden>Enable browser alerts on this device. For a manual offer, open Check status and pay by the deadline shown. After a Standby purchase, open My tickets for your receipt.</p>
           <div class="tool-actions" id="notification-actions">
-            <button class="text-link" type="button" data-action="notify" disabled>Notify me about offers</button>
+            <button class="text-link" type="button" data-action="notify" aria-describedby="notification-help" disabled>Notify me about offers</button>
             <button class="text-link" type="button" data-action="mute" disabled hidden>Turn off offer notifications</button>
           </div>
         </div>
@@ -374,7 +377,7 @@
 
     <div class="tool-view" id="gate" data-panel hidden>
       <nav class="gate-tasks" aria-label="Gate tasks">
-        <button class="button button-outline" type="button" data-gate-target="gate-check-in">Check in an attendee</button>
+        <button class="button button-outline" type="button" data-gate-target="gate-check-in">Current holder check-in</button>
         <button class="button button-outline" type="button" data-gate-target="gate-holder">Create a holder QR</button>
         <button class="button button-outline" type="button" data-gate-target="gate-inspect">Inspect a ticket</button>
       </nav>
@@ -382,9 +385,9 @@
         <form class="desk-panel tool-panel" id="gate-check-in" data-action="check-in" tabindex="-1">
           <div class="gate-heading">
             <p class="text-label">Gate staff</p>
-            <h2>Check in an attendee</h2>
+            <h2>Current holder check-in</h2>
           </div>
-          <p class="muted">Scan or upload the holder’s QR, their signed <button type="button" class="term" data-term="check-in-pass">check-in pass</button>. Let them in once check-in is confirmed.</p>
+          <p class="muted">Scan a fresh pass from the current holder. Admit after confirmation. <button type="button" class="hint" data-term="check-in-pass"></button></p>
           <p class="action-context" id="gate-context"></p>
           <div class="tool-actions">
             <button class="button button-outline" type="button" data-action="scan" disabled>Scan QR</button>
@@ -517,7 +520,7 @@
       <section class="desk-panel tool-panel demo-links" aria-labelledby="demo-receipts-heading">
         <h2 id="demo-receipts-heading">Recorded testnet transactions</h2>
         <p class="muted demo-links-lede">Real purchases from earlier test runs. Open one to see it read straight from the network: who paid, who was paid and which ticket moved.</p>
-        <a href="/app?demo=standby#receipts" data-recorded><span><strong>Automatic standby purchase</strong><small>The queue bought a returned seat for a buyer who was not online</small></span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
+        <a href="/app?demo=standby#receipts" data-recorded><span><strong>Recorded Standby auto-buy</strong><small>The queue bought a returned seat while the buyer was offline</small></span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
         <a href="/app?demo=primary#receipts" data-recorded><span><strong>Original purchase</strong><small>First sale at face value, straight from the event</small></span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
         <a href="/app?demo=resale#receipts" data-recorded><span><strong>Resale to the next buyer</strong><small>The seller got the face value back and the next buyer got the seat</small></span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
         <a href="/app?demo=check-in#receipts" data-recorded><span><strong>Gate check-in</strong><small>The ticket was scanned and marked as used</small></span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
@@ -567,7 +570,7 @@
           <h2>Event operations</h2>
           <button class="button button-primary" type="button" data-action="admin" disabled>Open organizer tools</button>
         </div>
-        <p class="muted" id="admin-status" role="status">For event teams. Sign in with the wallet that created the event, or the one that receives its sales, to manage the waitlist, gate staff, the sales report and payouts.</p>
+        <p class="muted" id="admin-status" role="status">Use the organizer wallet to manage access, change the operator and gates, or download the event report. The treasury wallet receives proceeds and can view the event’s balances.</p>
         <dl class="metric-grid" id="admin-metrics"></dl>
         <dl class="result-fields" id="admin-health"></dl>
       </section>
@@ -575,7 +578,7 @@
         <h2 id="organizer-preview-heading">What organizers can do</h2>
         <ul class="preview-grid">
           <li><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#ticket"></use></svg></span><strong>Create an event</strong><span>Deploy a ticket contract with categories, face values, capacity and sale windows from your own wallet.</span></li>
-          <li><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#users"></use></svg></span><strong>Run the waitlist</strong><span>Open it to everyone or invite wallets in order. Released seats are offered first in, first out.</span></li>
+          <li><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#users"></use></svg></span><strong>Run the waitlist</strong><span>Open it to everyone or invite wallets in order. Each returned seat goes to the first eligible fan in line.</span></li>
           <li><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#layers"></use></svg></span><strong>Move tickets sold elsewhere</strong><span>Issue replacement tickets to holders who paid through Loket or another issuer.</span></li>
           <li><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#shield"></use></svg></span><strong>Staff the gate</strong><span>Enable or revoke gate wallets. Revoking a gate invalidates the QR permits signed for it.</span></li>
           <li><span class="icon-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=4#coins"></use></svg></span><strong>Cancel and refund</strong><span>New events can be cancelled before check-in closes if nobody has checked in. Current holders can claim the face value.</span></li>
@@ -585,6 +588,7 @@
       <div class="organizer-grid" id="admin-manage" hidden>
         <form class="desk-panel tool-panel" data-action="event-details">
           <h2>Event details</h2>
+          <p class="muted">This form updates the public event listing. The event contract fixes the sale, resale and check-in times when the event is created.</p>
           <label class="field">Event date <input class="control" id="event-start" type="date"></label>
           <label class="field">Start time (optional, your local time) <input class="control" id="event-time" type="time" step="1"></label>
           <label class="field">Matchup or performance <input class="control" id="event-program-input" maxlength="180"></label>
@@ -612,9 +616,10 @@
         <section class="desk-panel tool-panel">
           <h2>Waitlist access</h2>
           <form class="tool-actions" data-action="access">
-            <label><input type="checkbox" id="access-restricted"> Require an invitation</label>
+            <label><input type="checkbox" id="access-restricted" aria-describedby="waitlist-access-help"> Require an invitation to join this waitlist.</label>
             <button class="button button-outline" type="submit" disabled>Save waitlist access</button>
           </form>
+          <p class="muted" id="waitlist-access-help">This applies to new queue entries and resale offers. A buyer with an active offer keeps its deadline.</p>
           <form class="tool-panel" data-action="import">
             <label class="field">Wallets to import <textarea class="control text-mono" id="import-wallets" rows="4" required placeholder="wallet,reference"></textarea></label>
             <p class="muted">One wallet per line. Add an optional attendee ID after a comma.</p>
@@ -650,7 +655,7 @@
         <button class="button button-primary" type="button" data-action="release-proceeds" hidden disabled>Release proceeds to the treasury</button>
         <a class="text-link" id="refund-tickets" href="#my-tickets" data-view="my-tickets" hidden>Open My tickets to claim a refund</a>
         <form class="tool-panel" data-action="cancel-event">
-          <label><input type="checkbox" id="confirm-cancel" required> Close sales and check-in, and refund every current holder</label>
+          <label><input type="checkbox" id="confirm-cancel" required> Close sales and check-in, and open refund claims for current holders</label>
           <button class="button button-outline" type="submit" disabled>Cancel event</button>
         </form>
         <button class="button button-outline" type="button" data-action="fund-cancellation" disabled>Approve treasury funding</button>
@@ -700,7 +705,16 @@
       <a href="https://explorer-test.qday.info/">Aevum Explorer <span aria-hidden="true">↗</span></a>
       <a href="https://github.com/astrorehan/seatrelist">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
-    <a class="text-label" href="https://qday.io/builder-challenge">Built for Aevum Builder Challenge #1</a>
+    <a class="footer-aevum-badge" href="https://qday.io/builder-challenge" aria-label="Built on Aevum by QDay">
+      <span>Built on Aevum by</span>
+      <svg class="qday-wordmark" width="73" height="24" viewBox="0 0 73 24" fill="none" aria-hidden="true">
+        <circle cx="10.5906" cy="11.1854" r="9.36771" stroke="currentColor" stroke-width="2.44375"/>
+        <path d="M16.6745 18.4602L13.6206 12.9973L19.8786 12.9107L22.7444 18.265L16.6745 18.4602Z" fill="currentColor"/>
+        <path d="M55.0038 5.84534H58.7586L62.5495 10.4125C62.9286 10.8818 63.416 11.3512 63.777 11.983C64.138 11.3512 64.6254 10.8818 65.0226 10.4125L68.8135 5.84534H72.5683L66.4667 12.5065C66.0696 12.9397 65.0767 13.9145 65.0767 14.6547V18.1928H62.4953V14.6547C62.4953 13.8965 61.4844 12.9217 61.1053 12.5065L55.0038 5.84534Z" fill="currentColor"/>
+        <path d="M53.2729 8.28232L58.3454 18.1928H55.5654L53.9949 15.142H44.8968L43.3263 18.1928H40.5643L45.6189 8.28232C46.3951 6.74791 47.3338 5.66479 49.4459 5.66479C51.5579 5.66479 52.4786 6.74791 53.2729 8.28232ZM52.8035 12.8494L50.7275 8.80582C50.4568 8.28232 50.1138 7.95738 49.4459 7.95738C48.7779 7.95738 48.435 8.28232 48.1642 8.80582L46.0702 12.8494H52.8035Z" fill="currentColor"/>
+        <path d="M24.8564 18.1928V5.84534H35.0016C39.4243 5.84534 40.9407 7.95741 40.9407 12.0191C40.9407 16.0808 39.4243 18.1928 35.0016 18.1928H24.8564ZM38.3051 12.0191C38.3051 9.65428 37.9441 8.35455 35.0016 8.35455H27.4379V15.6656H35.0016C37.9441 15.6656 38.3051 14.3839 38.3051 12.0191Z" fill="currentColor"/>
+      </svg>
+    </a>
   </footer>
 </body>
 </html>

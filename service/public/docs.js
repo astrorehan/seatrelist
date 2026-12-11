@@ -9,7 +9,7 @@ const FLOWS = {
       { id: "revoke", label: "Revoke before fill", sub: "Invalidate nonce on chain" },
     ],
     right: [
-      { id: "general", label: "General · 2 tUSD8", sub: "1 seat · Lantern Sessions" },
+      { id: "general", label: "General · 2 tUSD8", sub: "Recorded Lantern Sessions · V3" },
       { id: "supporter", label: "Supporter · 3 tUSD8", sub: "2 seats · Face value" },
       { id: "fallback", label: "Expired / short funds", sub: "Safe manual fallback" },
     ],
@@ -33,9 +33,9 @@ const FLOWS = {
           ],
           steps: [
             ["Buyer wallet", "calls <code>revokeStandby</code> with saved order reference and scoped nonce."],
-            ["Contract", "marks the nonce spent permanently; worker discards the standby order."],
+            ["Contract", "records the revocation. The worker discards the standby order."],
           ],
-          note: "You can also disarm at the worker with DELETE .../queue/me/standby while keeping your FIFO queue place.",
+          note: "A confirmed revocation stops the authorization and keeps your place in line. Versions 3–5 also let you discard the order at the worker.",
           specHref: "#doc-standby",
           appHref: "/app?event=0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9&tier=1#tickets",
         };
@@ -57,7 +57,7 @@ const FLOWS = {
           ],
           steps: [
             ["Queue worker", "simulates <code>reserveStandbyOffer</code> and detects expired signature or short tUSD8 balance."],
-            ["Contract", "reserves a standard timed offer for the same buyer; if unused, passes to next in FIFO order."],
+            ["Contract", "reserves a manual offer with its own deadline. If it expires, the next eligible buyer can receive an offer."],
           ],
           note: "A failed payment rolls back atomically—ticket ownership and balances remain untouched.",
           specHref: "#doc-standby",
@@ -84,7 +84,7 @@ const FLOWS = {
           ["Queue worker", "pays tQDAY gas when a holder lists a seat and submits <code>reserveStandbyOffer</code>."],
           ["Event contract", `transfers <code>${price}</code> directly to the seller and moves ticket ownership in one tx.`],
         ],
-        note: "Recorded live on QDay Aevum block 4,420,007 with browser push confirmation delivered while tabs were closed.",
+        note: "The recorded Lantern Sessions V3 General fill settled in QDay Aevum block 4,420,007. The browser alert arrived while the buyer’s tabs were closed.",
         specHref: "#doc-standby",
         appHref: "/app?demo=standby#receipts",
       };
@@ -121,10 +121,10 @@ const FLOWS = {
           ],
           steps: [
             ["Escrow", "holds the buyer’s face-value payment at primary sale or the organizer’s face-value deposit at import."],
-            ["Organizer", "can call <code>cancelEvent</code> before the first admission and before check-in closes."],
-            ["Anyone", "can submit <code>claimRefund</code> after cancellation. Escrow pays the current holder face value once."],
+            ["Organizer", "can call <code>cancelEvent</code> on chain before the first check-in and before check-in closes."],
+            ["Anyone", "can submit <code>claimRefund</code> after a confirmed cancellation. Escrow pays the current holder face value once."],
           ],
-          note: "Resale pays the seller directly and passes the refund right to the new holder.",
+          note: "Resale pays the seller directly and passes the refund right to the new holder. For a change of date, check the organizer’s instructions for admission and refunds.",
           specHref: "#doc-cancellation",
           appHref: "/app#my-tickets",
         };
@@ -254,14 +254,14 @@ const FLOWS = {
         tags: [
           { text: "1 off-chain signature", tone: "accent" },
           { text: "checkIn(id, ver, holder, epoch, exp, sig)", tone: "plain" },
-          { text: "One-use admission", tone: "plain" },
+          { text: "One check-in per ticket", tone: "plain" },
         ],
         steps: [
           ["Current holder", "selects the enabled gate wallet and signs a short-lived EIP-712 QR permit."],
           ["Gate staff", "scans QR (or reads QR image / pastes JSON) and submits <code>checkIn</code> on chain."],
           ["Event contract", "verifies holder, version, gate epoch, and deadline, then marks the ticket used permanently."],
         ],
-        note: "A second check-in attempt returns AlreadyCheckedIn even under concurrent calls across two doors.",
+        note: "Follow the venue’s ID and entry rules before confirming check-in. A repeat check-in during the window returns AlreadyCheckedIn.",
         specHref: "#doc-gate-permits",
         appHref: "/app?demo=check-in#receipts",
       };
@@ -276,7 +276,7 @@ const FLOWS = {
       { id: "anon", label: "Anonymous client", sub: "Zero credentials stored" },
     ],
     right: [
-      { id: "within", label: "Within 2 tUSD8 cap", sub: "Draft + reviewUrl ready" },
+      { id: "within", label: "Within 0.01 test tUSD8 cap", sub: "Draft + reviewUrl ready" },
       { id: "over", label: "1 unit below price", sub: "Blocked before signing" },
     ],
     resolve(leftId, rightId) {
@@ -284,7 +284,7 @@ const FLOWS = {
         return {
           startIcon: "/assets/hermes-agent.png",
           endIcon: "/assets/seatrelist.svg?v=2",
-          from: "Agent maxPrice: 1.999999",
+          from: "Agent maxPrice · 0.009999",
           to: "Rejected before wallet prompt",
           hops: [
             { pos: "pos-left", label: "Contract read" },
@@ -296,12 +296,12 @@ const FLOWS = {
             { text: "On-chain price verified", tone: "plain" },
           ],
           steps: [
-            ["MCP server", "reads authoritative 6-decimal price directly from the registered version 3 contract."],
-            ["Guard check", "rejects the request when budget is even 1 base unit below face value—no review URL or signature created."],
+            ["MCP server", "reads the six-decimal category price from the registered V6 event contract."],
+            ["Price check", "rejects a request with a budget even one base unit below the fixed category price."],
           ],
           note: "Event names and descriptions are display data; payment recipient and token are locked to the registered event & official tUSD8.",
           specHref: "#doc-mcp",
-          appHref: "/app?event=0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9&tier=1#tickets",
+          appHref: "/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=1#tickets",
         };
       }
       if (leftId === "anon") {
@@ -315,43 +315,43 @@ const FLOWS = {
             { pos: "pos-right", label: "wallet_required link" },
           ],
           tags: [
-            { text: "No agent custody", tone: "accent" },
+            { text: "Buyer holds wallet key", tone: "accent" },
             { text: "POST /mcp", tone: "plain" },
             { text: "Human signs in browser", tone: "plain" },
           ],
           steps: [
             ["Agent", "calls <code>search_testnet_events</code> and <code>prepare_standby_authorization</code> without an entry ID."],
             ["MCP server", "returns a <code>wallet_required</code> same-origin review link pre-scoped to event, category, price cap, and deadline."],
-            ["Human buyer", "opens the review link, signs SIWE + EIP-3009 directly in their own wallet."],
+            ["Buyer", "opens the review link and signs in, joins the waitlist and approves payment in their own wallet."],
           ],
           note: "Agents can never submit arbitrary calldata, pick custom payees, or sign on behalf of the buyer.",
           specHref: "#doc-mcp",
-          appHref: "/app?event=0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9&tier=1#tickets",
+          appHref: "/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&tier=1#tickets",
         };
       }
       return {
         startIcon: "/assets/hermes-agent.png",
         endIcon: "/assets/seatrelist.svg?v=2",
-        from: "Signed-in MCP agent",
-        to: "Human approves 2 tUSD8 standby",
+        from: "Wallet-aware MCP client",
+        to: "Buyer approves one Standby ticket",
         hops: [
           { pos: "pos-a", label: "join_waitlist" },
-          { pos: "pos-b", label: "prepare_standby" },
+          { pos: "pos-b", label: "Request draft" },
           { pos: "pos-c", label: "Wallet review" },
         ],
         tags: [
           { text: "Streamable HTTP /mcp", tone: "accent" },
-          { text: "Human signs once", tone: "plain" },
-          { text: "2 tUSD8 · 1 hr cap", tone: "plain" },
+          { text: "Buyer signs payment", tone: "plain" },
+          { text: "0.01 test tUSD8", tone: "plain" },
         ],
         steps: [
-          ["MCP agent", "verifies contract price via <code>search_testnet_events</code> and enrolls buyer via <code>join_waitlist</code>."],
-          ["MCP server", "prepares unsigned EIP-3009 terms capped at <code>min(chainTime + 3600, resaleClose)</code> and returns <code>reviewUrl</code>."],
-          ["Buyer wallet", "opens review link, verifies amount + deadline, and signs one standby authorization."],
+          ["MCP client", "reads the price via <code>search_testnet_events</code>. The buyer signs their on-chain waitlist entry in the ticket desk."],
+          ["MCP server", "prepares a one-ticket draft for the buyer’s deadline, at or before resale closes. A registered agent can sign a separate <code>AgentStandbyRequest</code>."],
+          ["Buyer wallet", "reviews the category, exact price and deadline, then signs one EIP-3009 payment authorization."],
         ],
-        note: "Once signed, the buyer can close every tab; the queue worker settles the ticket if a seat is listed before expiry.",
+        note: "The buyer can close the app. The purchase can complete when their entry is eligible, the permission is active and the wallet has enough funds. The recorded V6 receipt links the agent’s request and the buyer’s payment authorization.",
         specHref: "#doc-mcp",
-        appHref: "/app?demo=standby#receipts",
+        appHref: "/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts",
       };
     },
   },

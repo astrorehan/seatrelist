@@ -54,13 +54,13 @@ try {
     if (!/on the waitlist/.test(await queue.innerText())) {
       await buyerUI.page.getByRole("button", { name: "Join the waitlist" }).click({ timeout: 90_000 });
     }
-    if (!/Auto-buy is on/.test(await queue.innerText())) {
+    if (!/Standby auto-buy is on/.test(await queue.innerText())) {
       await buyerUI.page.getByRole("button", { name: "Allow auto-buy for one ticket" }).click();
-      await queue.filter({ hasText: "Auto-buy is on" }).waitFor();
+      await queue.filter({ hasText: "Standby auto-buy is on" }).waitFor();
     }
     await buyerUI.context.close();
     await navigateProduct(sellerUI.page, "My tickets");
-    await sellerUI.page.getByRole("button", { name: "List for resale at 2.00 tUSD8" }).click({ timeout: 90_000 });
+    await sellerUI.page.getByRole("button", { name: "List at face value" }).click({ timeout: 90_000 });
     await sellerUI.page.locator("#message").filter({ hasText: "Ticket #1 listed" }).waitFor({ timeout: 45_000 });
     await sellerUI.context.close();
     const deadline = Date.now() + 120_000;

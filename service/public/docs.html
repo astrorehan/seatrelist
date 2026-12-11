@@ -39,11 +39,11 @@
     <!-- 1. Hero & Interactive Settlement Flow Explorer -->
     <section class="docs-hero" aria-labelledby="docs-title">
       <p class="docs-kicker">/ SeatRelist · the docs</p>
-      <h1 class="docs-display" id="docs-title" tabindex="-1">Ticketing with fair resale built in.</h1>
+      <h1 class="docs-display" id="docs-title" tabindex="-1">Refill sold-out seats at face value.</h1>
       <div class="docs-hero-bar">
         <p class="docs-lead">Issue tickets for your event, route face-value resale through your waitlist, and verify the current holder at the gate. Pick a flow below to see who signs, who pays gas, and what the contract checks.</p>
         <div class="docs-quicklinks">
-          <a class="docs-quicklink" href="/app?demo=standby#receipts">New here? Replay the 2 tUSD8 receipt <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-right"></use></svg></a>
+          <a class="docs-quicklink" href="/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&amp;receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts">Verify a face-value resale <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-right"></use></svg></a>
           <button class="docs-quicklink docs-quicklink-button" type="button" data-glossary-open>New to crypto? Plain-word guide <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=5#help"></use></svg></button>
         </div>
       </div>
@@ -53,7 +53,7 @@
           <button class="flow-tab" type="button" role="tab" data-flow-mode="standby" aria-selected="true">Standby auto-buy</button>
           <button class="flow-tab" type="button" role="tab" data-flow-mode="manual" aria-selected="false">Manual waitlist</button>
           <button class="flow-tab" type="button" role="tab" data-flow-mode="door" aria-selected="false">Door check-in</button>
-          <button class="flow-tab" type="button" role="tab" data-flow-mode="mcp" aria-selected="false">Agent via MCP</button>
+          <button class="flow-tab" type="button" role="tab" data-flow-mode="mcp" aria-selected="false">Agent Checkout</button>
         </div>
 
         <div class="flow-grid">
@@ -159,21 +159,21 @@
       </div>
     </section>
 
-    <!-- 2. The Story, in One Sentence -->
+    <!-- 2. Standby and event escrow -->
     <section class="docs-section" aria-labelledby="story-heading">
       <p class="docs-kicker" id="story-heading">/ Why it exists</p>
       <p class="story-statement">
-        A buyer on a sold-out waitlist misses their offer the moment they go offline. On
+        On
         <span class="inline-pill"><img src="/assets/qday.svg" alt="" width="22" height="22">QDay Aevum</span>,
         <span class="inline-pill"><img src="/assets/seatrelist.svg?v=2" alt="" width="22" height="22">SeatRelist</span>
         settles face-value resales in
         <span class="inline-pill"><img src="/assets/usd8.png" alt="" width="22" height="22">tUSD8</span>
         using
         <span class="inline-pill"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#lock"></use></svg>EIP-3009</span>
-        standby permits and
+        Standby approvals. It verifies check-in with
         <span class="inline-pill"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#shield"></use></svg>EIP-712</span>
-        gate check-in—
-        <span class="story-muted">so the contract pays the seller and moves the ticket in one transaction, with zero custody and zero markup.</span>
+        passes from the current holder.
+        <span class="story-muted">Standby funds stay in the buyer’s wallet until a resale settles. V6 holds primary payments and import backing in event escrow. A resale pays the seller as admission moves, and the refund right follows the ticket.</span>
       </p>
     </section>
 
@@ -226,7 +226,7 @@
             <a href="#doc-public-api">Public endpoints</a><span class="contents-sep">·</span>
             <a href="#doc-prepare">Prepare actions</a><span class="contents-sep">·</span>
             <a href="#doc-sessions">SIWE &amp; waitlist</a><span class="contents-sep">·</span>
-            <a href="#doc-mcp">Agent MCP</a><span class="contents-sep">·</span>
+            <a href="#doc-mcp">Agent Checkout</a><span class="contents-sep">·</span>
             <a href="#doc-agent-safety">Hijacked agents</a><span class="contents-sep">·</span>
             <a href="#doc-organizer-api">Organizer routes</a><span class="contents-sep">·</span>
             <a href="#doc-hosting">Hosting &amp; env</a>
@@ -237,7 +237,7 @@
             <span class="contents-num">04</span>
             <span class="contents-title">Testnet demo &amp; evidence</span>
             <span class="contents-count">4 topics</span>
-            <span class="contents-desc">Verified QDay Aevum deployments, block 4,420,007 standby receipt, version 2 rehearsal, and local reproduction.</span>
+            <span class="contents-desc">Aevum Open House V6 resale receipts, recorded Lantern Sessions Standby, a version 2 rehearsal, and local reproduction.</span>
           </a>
           <div class="contents-links">
             <a href="#doc-standby-replay">Standby on Aevum</a><span class="contents-sep">·</span>
@@ -277,7 +277,7 @@
             <div class="anatomy-card" aria-hidden="true">
               <div class="anatomy-cover">
                 <div class="anatomy-cover-top">
-                  <span>Testnet showcase</span>
+                  <span>Recorded example</span>
                   <span>Aevum · 44005 ↗</span>
                 </div>
                 <strong>Lantern Sessions</strong>
@@ -336,7 +336,7 @@
             <button type="button" class="anatomy-pin pin-6" data-pin="6" aria-label="6: EIP-712 door check-in permit">6</button>
             <button type="button" class="anatomy-pin pin-7" data-pin="7" aria-label="7: Independent receipt verification">7</button>
           </div>
-          <figcaption class="anatomy-caption">Lantern Sessions · 2 tUSD8 General · live Aevum Testnet v3 desk anatomy</figcaption>
+          <figcaption class="anatomy-caption">Recorded Lantern Sessions · V3</figcaption>
         </figure>
 
         <ol class="anatomy-key">
@@ -384,8 +384,8 @@
             <a class="anatomy-row" href="#doc-standby" data-key="5">
               <span class="anatomy-row-num">05</span>
               <span>
-                <span class="anatomy-row-title">Offline standby auto-buy</span>
-                <span class="anatomy-row-desc">Sign one scoped EIP-3009 authorization; the worker pays gas and fills your seat while you’re away.</span>
+                <span class="anatomy-row-title">Standby auto-buy</span>
+                <span class="anatomy-row-desc">Sign one EIP-3009 authorization for this category’s exact price and deadline. The worker can settle the ticket while you’re away if your entry is eligible and the permission is active.</span>
               </span>
               <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-right"></use></svg>
             </a>
@@ -394,7 +394,7 @@
             <a class="anatomy-row" href="#doc-gate-permits" data-key="6">
               <span class="anatomy-row-num">06</span>
               <span>
-                <span class="anatomy-row-title">Holder-signed door QR</span>
+                <span class="anatomy-row-title">Current holder check-in</span>
                 <span class="anatomy-row-desc">EIP-712 permits bind ticket ID, holder version, gate address, role epoch, and expiry.</span>
               </span>
               <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-right"></use></svg>
@@ -426,7 +426,7 @@
 
       <figure>
         <div class="blueprint-frame">
-          <svg class="blueprint-svg" viewBox="0 0 1080 560" role="img" aria-label="SeatRelist system diagram: Attendee wallet or MCP client signs SIWE and EIP-3009 permits; the SeatRelist SQLite FIFO service and worker submit reservations to the SeatRelist contract on QDay Aevum; the contract pays the seller in tUSD8 and updates ticket ownership for gate verification.">
+          <svg class="blueprint-svg" viewBox="0 0 1080 560" role="img" aria-label="SeatRelist system diagram on QDay Aevum. The buyer signs approval for one ticket. Worker &amp; SQLite · signed standby orders, transaction journal and confirmed index. V6 event contract · selects the next eligible entry. The contract pays the seller and moves the ticket in one transaction. An enabled gate checks a pass signed by the current holder.">
             <defs>
               <pattern id="bp-dots" width="22" height="22" patternUnits="userSpaceOnUse">
                 <circle cx="1.5" cy="1.5" r="1.15" fill="var(--border)"/>
@@ -463,16 +463,19 @@
             <text x="364" y="96" font-size="11.5" class="text-mono" letter-spacing="0.12em" fill="var(--muted-foreground)">SEATRELIST SERVICE</text>
 
             <rect x="366" y="128" width="230" height="68" rx="16" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
-            <text x="481" y="158" text-anchor="middle" font-size="15.5" font-weight="500" fill="var(--foreground)">SQLite FIFO queue</text>
-            <text x="481" y="179" text-anchor="middle" font-size="11" class="text-mono" fill="var(--muted-foreground)">Durable Object · 1k-block index</text>
+            <text x="481" y="151" text-anchor="middle" font-size="15.5" font-weight="500" fill="var(--foreground)">Worker &amp; SQLite</text>
+            <text x="481" y="167" text-anchor="middle" font-size="10" class="text-mono" fill="var(--muted-foreground)">
+              <tspan x="481">signed standby orders, transaction</tspan>
+              <tspan x="481" dy="13">journal and confirmed index</tspan>
+            </text>
 
             <rect x="366" y="252" width="230" height="68" rx="16" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
             <text x="481" y="282" text-anchor="middle" font-size="15.5" font-weight="500" fill="var(--foreground)">Queue worker</text>
-            <text x="481" y="303" text-anchor="middle" font-size="11" class="text-mono" fill="var(--muted-foreground)">Journaled tx · Pays tQDAY gas</text>
+            <text x="481" y="303" text-anchor="middle" font-size="11" class="text-mono" fill="var(--muted-foreground)">Submits tx · Pays tQDAY gas</text>
 
             <rect x="366" y="408" width="230" height="62" rx="16" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
             <text x="481" y="436" text-anchor="middle" font-size="15.5" font-weight="500" fill="var(--foreground)">Push &amp; Relayer</text>
-            <text x="481" y="456" text-anchor="middle" font-size="11" class="text-mono" fill="var(--muted-foreground)">Offer alerts · v2 gas sponsor</text>
+            <text x="481" y="456" text-anchor="middle" font-size="11" class="text-mono" fill="var(--muted-foreground)">Offer alerts · Gas sponsorship</text>
 
             <!-- Zone 3: QDay Aevum Chain -->
             <rect x="658" y="64" width="394" height="452" rx="24" fill="var(--muted)" opacity="0.62"/>
@@ -482,17 +485,21 @@
             <!-- Contract padlock box -->
             <path d="M744 238v-14a22 22 0 0 1 44 0v14" fill="none" stroke="var(--primary)" stroke-width="5" stroke-linecap="round"/>
             <rect x="692" y="236" width="148" height="96" rx="20" fill="var(--card)" stroke="var(--primary)" stroke-width="2.4"/>
-            <circle cx="766" cy="274" r="7" fill="var(--primary)"/>
-            <path d="M766 278v16" stroke="var(--primary)" stroke-width="4.5" stroke-linecap="round"/>
-            <text x="766" y="317" text-anchor="middle" font-size="11.5" class="text-mono" fill="var(--foreground)">EVENT CONTRACT</text>
+            <circle cx="766" cy="261" r="7" fill="var(--primary)"/>
+            <path d="M766 265v12" stroke="var(--primary)" stroke-width="4.5" stroke-linecap="round"/>
+            <text x="766" y="295" text-anchor="middle" font-size="11.5" class="text-mono" fill="var(--foreground)">V6 event contract</text>
+            <text x="766" y="310" text-anchor="middle" font-size="10" class="text-mono" fill="var(--muted-foreground)">
+              <tspan x="766">selects the next</tspan>
+              <tspan x="766" dy="12">eligible entry</tspan>
+            </text>
 
             <rect x="866" y="132" width="162" height="68" rx="16" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
             <text x="947" y="161" text-anchor="middle" font-size="15" font-weight="500" fill="var(--foreground)">Seller wallet</text>
-            <text x="947" y="182" text-anchor="middle" font-size="11" class="text-mono" fill="var(--success)">+2 tUSD8 exact</text>
+            <text x="947" y="182" text-anchor="middle" font-size="11" class="text-mono" fill="var(--success)">Fixed category price</text>
 
             <rect x="866" y="252" width="162" height="68" rx="16" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
             <text x="947" y="281" text-anchor="middle" font-size="15" font-weight="500" fill="var(--foreground)">Ticket ledger</text>
-            <text x="947" y="302" text-anchor="middle" font-size="11" class="text-mono" fill="var(--accent-foreground)">Holder v2 · 1-use</text>
+            <text x="947" y="302" text-anchor="middle" font-size="11" class="text-mono" fill="var(--accent-foreground)">Current holder</text>
 
             <rect x="866" y="408" width="162" height="62" rx="16" fill="var(--card)" stroke="var(--border)" stroke-width="1.5"/>
             <text x="947" y="436" text-anchor="middle" font-size="15" font-weight="500" fill="var(--foreground)">Receipt logs</text>
@@ -541,9 +548,9 @@
 
         <figcaption class="blueprint-legend">
           <span class="blueprint-legend-item"><span class="blueprint-step-badge">1</span>Buyer signs a SIWE session and optional EIP-3009 one-ticket authorization scoped to event, category, exact face price, and deadline.</span>
-          <span class="blueprint-legend-item"><span class="blueprint-step-badge">2</span>When a holder lists a seat, the worker simulates against live state, journals its tx before broadcast, and pays tQDAY gas.</span>
-          <span class="blueprint-legend-item"><span class="blueprint-step-badge">3</span>The SeatRelist contract collects exact tUSD8, forwards 100% to the seller, and bumps ticket ownership version atomically.</span>
-          <span class="blueprint-legend-item"><span class="blueprint-step-badge">4</span>Confirmed logs update My tickets, push notifications, and gate checks—old holder permits become invalid immediately.</span>
+          <span class="blueprint-legend-item"><span class="blueprint-step-badge">2</span>The worker reads the next eligible entry from the V6 event contract, simulates the fill, journals the transaction and pays tQDAY gas.</span>
+          <span class="blueprint-legend-item"><span class="blueprint-step-badge">3</span>The V6 event contract pays the seller the fixed category price and changes the ticket holder in the same transaction.</span>
+          <span class="blueprint-legend-item"><span class="blueprint-step-badge">4</span>Confirmed logs update My tickets and browser alerts. The resale invalidates the previous holder’s check-in pass.</span>
         </figcaption>
       </figure>
     </section>
@@ -584,7 +591,7 @@
               <a class="reader-link" href="#doc-public-api">Public endpoints</a>
               <a class="reader-link" href="#doc-prepare">Prepare actions</a>
               <a class="reader-link" href="#doc-sessions">SIWE &amp; waitlist</a>
-              <a class="reader-link" href="#doc-mcp">Agent MCP</a>
+              <a class="reader-link" href="#doc-mcp">Agent Checkout</a>
               <a class="reader-link" href="#doc-agent-safety">Hijacked agents</a>
               <a class="reader-link" href="#doc-organizer-api">Organizer routes</a>
               <a class="reader-link" href="#doc-hosting">Hosting &amp; env vars</a>
@@ -626,7 +633,7 @@
 
             <section class="doc-sub" id="doc-quickstart">
               <h3>60-second replay &amp; local Docker start</h3>
-              <p>Inspect the recorded version 3 settlement without connecting a wallet at <a href="/app?demo=standby#receipts">Receipts → Automatic standby purchase</a>. Check <strong>Buyer paid</strong>, <strong>Seller received</strong>, and <strong>Ticket now held by</strong> for ticket #1 on block <code>4,420,007</code>.</p>
+              <p><a href="/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&amp;receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts">Verify a face-value resale</a> without connecting a wallet. At Aevum Open House V6, entry #1 received ticket #1 and the seller received 0.01 test tUSD8 in block <code>4,655,398</code>.</p>
               <div class="doc-code">
                 <div class="doc-code-bar">
                   <span>Docker · local ticket desk</span>
@@ -635,7 +642,7 @@
                 <pre><code>docker build -t seatrelist:demo .
 docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
               </div>
-              <p>Open <code>http://127.0.0.1:8787</code> to replay the saved receipt or open <strong>Lantern Sessions</strong> with Aevum Testnet tokens.</p>
+              <p>Open <code>http://127.0.0.1:8787</code> to replay the saved <a href="/app?demo=standby#receipts">Lantern Sessions V3 receipt</a>.</p>
             </section>
 
             <section class="doc-sub" id="doc-desk-views">
@@ -643,19 +650,19 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
               <ul>
                 <li><strong>Find events</strong> — Searches SeatRelist events by date, artist, team, or venue. Each listing opens the testnet ticket desk.</li>
                 <li><strong>Tickets</strong> — Displays category capacity, wallet balances, waitlist progress, countdown timers, and optional browser push opt-in.</li>
-                <li><strong>My tickets</strong> — Shows confirmed ownership and history for the active wallet. Checkout stores its purchase ID and tx hashes locally so <strong>Resume</strong> recovers reloads or dropped networks.</li>
-                <li><strong>Gate</strong> — Lets a current holder sign an EIP-712 QR permit for a specific enabled gate; staff can scan via camera, upload a QR image, or paste the signed JSON.</li>
+                <li><strong>My tickets</strong> — Shows confirmed ownership and history for the active wallet. Use <strong>List for resale</strong> to list at the fixed category price. The seller keeps the ticket until it sells and pays the listing’s network fee. The listing can be withdrawn while resale is open and no buyer has a reserved offer. Checkout stores its purchase ID and transaction hashes locally so <strong>Resume</strong> recovers reloads or dropped networks.</li>
+                <li><strong>Gate</strong> — Lets a current holder sign an EIP-712 QR permit for a specific enabled gate. Staff can scan via camera, upload a QR image, or paste the signed JSON. Admit after confirmation and follow the venue’s ID and entry rules.</li>
                 <li><strong>Receipts</strong> — Independently verifies tUSD8 transfers, payouts, reservations, and check-ins directly against on-chain logs.</li>
-                <li><strong>Organizer</strong> — Deploys and registers version 6 events, updates metadata and gate epochs, imports invited wallets, inspects worker health, cancels events, releases escrow, and exports CSV reconciliation.</li>
+                <li><strong>Organizer</strong> — Deploys and registers V6 events, updates listings, manages waitlist access and imports, and exports CSV reconciliation. The organizer can replace the queue operator and authorize gates on the same event contract. The treasury receives proceeds and can view escrow balances.</li>
               </ul>
             </section>
 
             <section class="doc-sub" id="doc-standby">
-              <h3>One-ticket standby auto-buy (Version 3)</h3>
-              <p>On a sold-out version 3 or later category with an active worker, join the waitlist and select <strong>Allow auto-buy for one ticket</strong>. Your wallet signs a single EIP-3009 authorization bound to the exact face value and deadline.</p>
+              <h3>Standby auto-buy</h3>
+              <p>On a sold-out V3 or later category with an active worker, join the waitlist and select <strong>Allow auto-buy for one ticket</strong>. Your wallet signs a single EIP-3009 authorization for the category’s exact price through the displayed deadline. Keep that amount available. When your entry is next and eligible, the purchase can complete while the app is closed.</p>
               <div class="doc-callout">
                 <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#shield"></use></svg>
-                <span>If the authorization expires, is revoked, or lacks balance when your turn arrives, the worker falls back to an ordinary manual reservation for your wallet instead of charging anything.</span>
+                <span>A confirmed revocation in V6 stops the authorization and keeps your place in line. If your permission expires or your balance is too low, you can still receive a manual offer with its own deadline.</span>
               </div>
             </section>
           </article>
@@ -666,7 +673,7 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
               <div>
                 <p class="docs-kicker">/ 02 · Architecture &amp; contract</p>
                 <h2>On-chain rules &amp; queue projection</h2>
-                <p class="doc-summary">Solidity 0.8.28 (Shanghai) enforces one buyer per offer, exact face-value settlement, holder-only admission, and refunds after cancellation. Version 6 escrows primary payments and import deposits, issues locked ERC-721 tickets, and supports sponsored refunds and standby revocation. For uncancelled events, escrow can be released when check-in closes in V6 and when it opens in V5.</p>
+                <p class="doc-summary">Solidity 0.8.28 (Shanghai) enforces one buyer per offer, exact face-value settlement, one check-in per ticket, and refund claims after confirmed cancellation. V6 escrows primary payments and import deposits, issues locked ERC-721 tickets, and supports sponsored refund claims and standby revocation when a sponsor is available. For uncancelled events, escrow can be released when check-in closes in V6 and when it opens in V5.</p>
               </div>
               <button class="doc-copy-md" type="button" data-copy-article="part-architecture">
                 <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#copy"></use></svg>
@@ -685,7 +692,7 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
                   <tbody>
                     <tr><td>Solidity event contract</td><td>One deployment per event. Stores categories, prices, capacities, treasury, windows, holders, listings, offers, gate epochs, check-ins, and refunds.</td></tr>
                     <tr><td>TypeScript service</td><td>Registers deployments, verifies SIWE sessions, stores legacy queues and standby permissions, indexes confirmed logs in 1,000-block pages, and serves reports.</td></tr>
-                    <tr><td>Reservation worker</td><td>Selects the next eligible wallet, simulates live state, journals signed transactions before broadcast, and pays gas for offers and standby fills.</td></tr>
+                    <tr><td>Reservation worker</td><td>Reads the next eligible entry from the V6 event contract. Simulates against live state, journals signed transactions before broadcast, and pays gas for offers and standby fills.</td></tr>
                     <tr><td>Optional relayer (v2)</td><td>Separate funded signer that forwards an attendee’s signed EIP-3009 authorization for an active manual offer.</td></tr>
                   </tbody>
                 </table>
@@ -719,16 +726,16 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
                   </thead>
                   <tbody>
                     <tr><td><code>buyPrimary(tierId, purchaseId)</code></td><td>The buyer pays the exact category price from ERC-20 allowance. Enforces capacity and prevents duplicate tickets per wallet + purchase ID. V5 and V6 hold the payment in escrow.</td></tr>
-                    <tr><td><code>buyPrimaryWithAuthorization</code></td><td>Version 5 and 6 gas-free primary checkout. Any relayer submits the buyer’s EIP-3009 authorization. The nonce binds chain, event, category, buyer, purchase ID, and price, and the ticket always goes to the signer.</td></tr>
-                    <tr><td><code>listForResale(ticketId)</code></td><td>Current holder of an unused ticket lists once its category sells out and before <code>resaleClose</code>. Holder keeps admission until sold.</td></tr>
+                    <tr><td><code>buyPrimaryWithAuthorization</code></td><td>V5 and V6 sponsored primary checkout. A relayer can submit the buyer’s EIP-3009 authorization and pay gas. The nonce binds chain, event, category, buyer, purchase ID, and price, and the ticket always goes to the signer.</td></tr>
+                    <tr><td><code>listForResale(ticketId)</code></td><td>The current holder of an unused ticket can list once its category sells out and before <code>resaleClose</code>. They keep admission until the resale settles. In V6, they can call <code>withdrawListing</code> while resale is open and no buyer has a reserved offer.</td></tr>
                     <tr><td><code>reserveOffer(...)</code></td><td>Service-managed queues accept the buyer selected by the queue operator. Listing and last offer IDs prevent stale transactions.</td></tr>
                     <tr><td><code>reserveNextOffer</code> and <code>reserveNextStandbyOffer</code></td><td>Version 5 FIFO and V6 check the expected entry ID against <code>nextWaitlistBuyer(ticketId)</code> and reject attempts to skip an eligible buyer. <code>WaitlistOfferAllocated</code> links entry, buyer, ticket and offer.</td></tr>
                     <tr><td><code>acceptOffer(ticketId, offerId)</code></td><td>Reserved buyer pays exact face price directly to seller, increments ownership version, emits <code>TicketResold</code>. Failed transfer reverts both.</td></tr>
                     <tr><td><code>acceptOfferWithAuthorization</code></td><td>Version 2 gas-sponsored resale using an EIP-3009 nonce bound to chain, event, ticket, listing, offer, buyer, seller, and amount.</td></tr>
                     <tr><td><code>reserveStandbyOffer</code></td><td>Version 3 atomic standby fill. Worker attaches the buyer’s scoped EIP-3009 authorization, pays seller, and transfers the ticket in one tx.</td></tr>
                     <tr><td><code>importTickets</code></td><td>Version 4+ organizer issuance before primary sales close. Replacements count toward capacity and cancellation refunds. V5 and V6 pull their face value from the organizer into escrow at import. The organizer must void the original tickets with their issuer.</td></tr>
-                    <tr><td><code>checkIn(...)</code></td><td>An enabled gate submits the holder’s EIP-712 permit. V5 and V6 accept ERC-1271 contract wallets. The desk supports variable-length signatures for login, waitlist updates and the gate permit.</td></tr>
-                    <tr><td><code>cancelEvent() / claimRefund(ticketId)</code></td><td>In V6, the organizer can cancel before the first admission and before check-in closes. Anyone can submit the claim after cancellation. Escrow pays the current holder face value once. Versions 2–5 close cancellation when check-in opens. Versions 2–4 require treasury funding.</td></tr>
+                    <tr><td><code>checkIn(...)</code></td><td>An enabled gate can confirm one check-in with a valid EIP-712 permit signed by the current holder. V5 and V6 accept ERC-1271 contract wallets. The desk supports variable-length signatures for login, waitlist updates and the gate permit.</td></tr>
+                    <tr><td><code>cancelEvent() / claimRefund(ticketId)</code></td><td>In V6, the organizer can cancel on chain before the first check-in and before check-in closes. After a confirmed cancellation, anyone can submit a claim that pays the current holder face value from escrow once per ticket. Versions 2–5 close cancellation when check-in opens. Versions 2–4 require treasury funding.</td></tr>
                     <tr><td><code>releaseProceeds()</code></td><td>Anyone can release proceeds on an uncancelled event once check-in closes in V6 or opens in V5. Pays the treasury the escrow minus the immutable service fee (at most 1%, primary sales only).</td></tr>
                   </tbody>
                 </table>
@@ -737,7 +744,7 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
 
             <section class="doc-sub" id="doc-gate-permits">
               <h3>EIP-712 gate permits &amp; standby nonces</h3>
-              <p>Holders sign <code>ticketId</code>, <code>ownershipVersion</code>, <code>holder</code>, <code>gate</code>, <code>gateEpoch</code>, and <code>deadline</code> under domain <code>SeatRelist</code> v1 (legacy Aevum deployments use <code>SeatRelay</code> v1). Any resale bumps <code>ownershipVersion</code>; revoking and re-enabling a gate bumps <code>gateEpoch</code>, instantly invalidating prior QR codes.</p>
+              <p>Holders sign <code>ticketId</code>, <code>ownershipVersion</code>, <code>holder</code>, <code>gate</code>, <code>gateEpoch</code>, and <code>deadline</code> under domain <code>SeatRelist</code> v1 (legacy Aevum deployments use <code>SeatRelay</code> v1). A resale increments <code>ownershipVersion</code> and invalidates the previous holder’s QR. Revoking or re-enabling a gate changes its <code>gateEpoch</code> and invalidates earlier permits for that gate.</p>
               <p>For version 3 standby, the EIP-3009 nonce commits to chain ID, event, category, buyer, face price, a random <code>orderRef</code>, and the buyer’s purchase counter in that category. Any purchase advances the counter and invalidates overlapping authorizations signed on other devices.</p>
             </section>
 
@@ -785,7 +792,7 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
             <section class="doc-sub" id="doc-prepare">
               <h3>Prepare calldata actions</h3>
               <p>Send <code>{ action, wallet, ...fields }</code> to <code>POST /events/{address}/prepare</code>. Actions include <code>buy</code> (with nonzero bytes32 <code>purchaseId</code>), <code>list</code>, <code>withdraw</code>, <code>accept</code>, <code>check-in</code>, <code>revoke-standby</code> (V3 onward), <code>refund</code> (V2 onward), <code>gate-role</code>, <code>queue-operator</code>, <code>import-tickets</code> (V4 onward), <code>fund-cancellation</code> (V2–4), <code>cancel-event</code>, and <code>release-proceeds</code> (V5 onward).</p>
-              <p>For gas-free primary checkout, get payment terms from <code>POST /events/{address}/primary-authorization</code>, then submit the signature to <code>POST /events/{address}/relay</code>. On V6, current holders can also send <code>{ action: "refund", ticketId }</code> to the relay after cancellation.</p>
+              <p>For sponsored primary checkout when a relayer is available, get payment terms from <code>POST /events/{address}/primary-authorization</code>, then submit the signature to <code>POST /events/{address}/relay</code>. On V6, current holders can also send <code>{ action: "refund", ticketId }</code> to the relay after a confirmed cancellation.</p>
             </section>
 
             <section class="doc-sub" id="doc-sessions">
@@ -798,17 +805,17 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
             </section>
 
             <section class="doc-sub" id="doc-mcp">
-              <h3>Agent integration via Streamable HTTP MCP</h3>
-              <p>Connect any Streamable HTTP MCP client to <code>https://www.seatrelist.xyz/mcp</code> (or <code>http://127.0.0.1:8787/mcp</code> locally). Tools enforce contract prices and restrict Aevum payments to official tUSD8—arbitrary calldata and recipients are outside the schema.</p>
+              <h3>Agent Checkout via Streamable HTTP MCP</h3>
+              <p>Connect a Streamable HTTP MCP client to <code>https://www.seatrelist.xyz/mcp</code> (or <code>http://127.0.0.1:8787/mcp</code> locally). An agent requests one ticket in a category. The buyer reviews and approves the exact price and deadline in their wallet. The receipt links a registered agent’s signed request to the buyer’s separate payment authorization.</p>
               <div class="doc-table-wrap">
                 <table class="doc-table">
                   <thead>
                     <tr><th>MCP Tool</th><th>Behavior</th></tr>
                   </thead>
                   <tbody>
-                    <tr><td><code>search_testnet_events</code></td><td>Finds registered v3 categories with live on-chain price, token, observation block, and <code>waitlist_open</code> status.</td></tr>
-                    <tr><td><code>join_waitlist</code></td><td>Enrolls a SIWE-authenticated buyer for free within <code>maxPrice</code>; anonymous clients receive a sign-in review link.</td></tr>
-                    <tr><td><code>prepare_standby_authorization</code></td><td>Builds an unsigned EIP-3009 standby draft capped at <code>min(chainTime + 3600, resaleClose)</code> plus a same-origin <code>reviewUrl</code> for human wallet signing.</td></tr>
+                    <tr><td><code>search_testnet_events</code></td><td>Finds registered categories with live on-chain price, token, observation block, and <code>waitlist_open</code> status.</td></tr>
+                    <tr><td><code>join_waitlist</code></td><td>Checks <code>maxPrice</code> and enrolls a signed-in buyer in a service-managed queue for free. For an on-chain queue, the buyer signs their entry in the ticket desk. Anonymous clients receive a link to sign in.</td></tr>
+                    <tr><td><code>prepare_standby_authorization</code></td><td>Prepares a one-ticket draft at the exact category price through the requested deadline, at or before <code>resaleClose</code>. Returns a same-origin <code>reviewUrl</code> for the buyer to sign the EIP-3009 authorization.</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -817,7 +824,7 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
                   <span>MCP · example tool call</span>
                   <button class="doc-code-copy" type="button" data-copy-code>Copy</button>
                 </div>
-                <pre><code>{"tool": "search_testnet_events", "arguments": {"event": "Lantern Sessions", "maxPrice": "2"}}</code></pre>
+                <pre><code>{"tool": "search_testnet_events", "arguments": {"event": "Aevum Open House", "maxPrice": "0.01"}}</code></pre>
               </div>
             </section>
 
@@ -841,7 +848,7 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
                   </tbody>
                 </table>
               </div>
-              <p>Worst case: one ticket at face value, paid to the event contract, which the buyer authorized and can resell at face value. Run these attacks against the live contract in <a href="/app#lab">Try to scalp</a>. <code>service/test/anvil.test.ts</code> checks that an agent raising <code>maxPrice</code> to 5 still gets a draft for the contract price.</p>
+              <p>The buyer’s approval covers one ticket at the fixed category price. The holder can list it at face value if the category is sold out and resale is open. See how the contract enforces these rules in <a href="/app#lab">Try to scalp</a>. <code>service/test/anvil.test.ts</code> checks that an agent raising <code>maxPrice</code> to 5 still gets a draft for the contract price.</p>
             </section>
 
             <section class="doc-sub" id="doc-organizer-api">
@@ -887,9 +894,11 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
 
             <section class="doc-sub" id="doc-standby-replay">
               <h3>Standby &amp; Agent Checkout on Aevum</h3>
-              <p>On the live V6 <strong>Aevum Open House</strong> waitlist, SeatRelist Concierge (Agent #1) settled ticket <strong>#1</strong> in block <strong>4,655,398</strong> and a fresh zero-gas buyer settled ticket <strong>#2</strong> in block <strong>4,692,384</strong> — each paying the seller <strong>0.01 tUSD8</strong> in the same transaction that moved the locked ERC-721 ticket.</p>
-              <p><a href="/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&amp;receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts">Verify V6 agent receipt</a> · <a href="/app?receipt=0xff4e233fde495fd0aa5ab77af8f7d14166953ea4d4e8c57b0a8fa192d9af34f7&amp;receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts">Inspect V6 standby receipt</a></p>
-              <p>The earlier version 3 showcase (<strong>Lantern Sessions</strong>, block <strong>4,420,007</strong>) settled ticket <strong>#1</strong> for <strong>2 tUSD8</strong> while the buyer’s ticket desk was closed. The Cloudflare Durable Object worker paid tQDAY gas, the seller received <code>2,000,000</code> base units directly, and ownership moved in the same transaction.</p>
+              <p><strong>Aevum Open House V6 · 0.01 test tUSD8 · Block 4,655,398.</strong> SeatRelist Concierge (Agent #1) requested one ticket in the Standby category. The buyer authorized the exact price and deadline, and the queue operator submitted the settlement and paid gas. Entry #1 received ticket #1, and the seller received the category price in the same transaction.</p>
+              <p><a href="/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&amp;receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts">Verify a face-value resale</a> · <a href="https://explorer-test.qday.info/tx/0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284">Aevum explorer</a> · <a href="https://raw.githubusercontent.com/astrorehan/seatrelist/36a50c31250f97b020b7fb6dc1bb1221ad2f26dd/deployments/judge-purchase.json">Saved agent proof</a></p>
+              <p>On the receipt, check <strong>Buyer paid</strong>, <strong>Seller received</strong>, <strong>Ticket moved</strong>, and <strong>Network fee paid by</strong>. Under <strong>Agent request verified</strong>, select <strong>Verify</strong> to see the signed request and the registry block used to confirm the signer.</p>
+              <p><a href="/app?receipt=0xff4e233fde495fd0aa5ab77af8f7d14166953ea4d4e8c57b0a8fa192d9af34f7&amp;receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts">Inspect V6 standby receipt</a> for ticket #2. The seller received 0.01 test tUSD8 in block 4,692,384. The buyer paid zero gas in this fill.</p>
+              <p><strong>Recorded Lantern Sessions · V3</strong> settled ticket <strong>#1</strong> for <strong>2 test tUSD8</strong> in block <strong>4,420,007</strong> while the buyer’s ticket desk was closed. The Cloudflare Durable Object worker paid tQDAY gas, the seller received <code>2,000,000</code> base units, and ownership moved in the same transaction.</p>
               <p><a href="/app?demo=standby#receipts">Inspect the 2 tUSD8 receipt in-app</a> · <a href="https://explorer-test.qday.info/tx/0xbc31d0d4b5442b9534a5842261a2d7f4b9f184a9050ac52fc6e694e02410ad63" target="_blank" rel="noopener noreferrer">Verify tx on Aevum Explorer ↗</a></p>
             </section>
 
@@ -903,7 +912,7 @@ docker run --rm -p 127.0.0.1:8787:8787 seatrelist:demo</code></pre>
                   <tbody>
                     <tr><td>Aevum Open House (V6 live waitlist)</td><td><a href="https://explorer-test.qday.info/address/0x22feee1148EBC4eC9727060649adF1711d04ECC3?tab=contract" target="_blank" rel="noopener noreferrer"><code>0x22feee1148EBC4eC9727060649adF1711d04ECC3</code> ↗</a></td></tr>
                     <tr><td>SeatRelist Agent Registry (ERC-721)</td><td><a href="https://explorer-test.qday.info/address/0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37?tab=contract" target="_blank" rel="noopener noreferrer"><code>0xAc4634407B3B5176BA02b0867cBBD3FEa482CD37</code> ↗</a></td></tr>
-                    <tr><td>Lantern Sessions (v3 Standby)</td><td><a href="https://explorer-test.qday.info/address/0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9?tab=contract" target="_blank" rel="noopener noreferrer"><code>0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9</code> ↗</a></td></tr>
+                    <tr><td>Recorded Lantern Sessions · V3</td><td><a href="https://explorer-test.qday.info/address/0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9?tab=contract" target="_blank" rel="noopener noreferrer"><code>0xA5BD4905195F03fa060BADbE3daC6E5b5b85c4D9</code> ↗</a></td></tr>
                     <tr><td>Night Garden Sessions (v2)</td><td><a href="https://explorer-test.qday.info/address/0x807827A9e6F9fFd52184862397c18B1190d35873?tab=contract" target="_blank" rel="noopener noreferrer"><code>0x807827A9e6F9fFd52184862397c18B1190d35873</code> ↗</a></td></tr>
                     <tr><td>Aevum Demo (Original)</td><td><a href="https://explorer-test.qday.info/address/0x8f21B4E677Ed0d48d086750117e21930964bca04?tab=contract" target="_blank" rel="noopener noreferrer"><code>0x8f21B4E677Ed0d48d086750117e21930964bca04</code> ↗</a></td></tr>
                     <tr><td>Official tUSD8 Token</td><td><a href="https://explorer-test.qday.info/token/0x456569838f1d43009A91ebA4263147Afd7233483" target="_blank" rel="noopener noreferrer"><code>0x456569838f1d43009A91ebA4263147Afd7233483</code> ↗</a></td></tr>
@@ -978,14 +987,14 @@ pnpm cli receipt 0x8f21B4E677Ed0d48d086750117e21930964bca04 0x71e1eca6dec4201239
               <h3>Replace tickets sold elsewhere</h3>
               <p>Create a version 6 event with the matching categories, face values, and capacity. Verify the holders’ wallets. Before issuing replacements, void the original tickets with Loket, Ticketmaster, or the original issuer. SeatRelist cannot verify or void external tickets. Use the SeatRelist ticket list at the gate.</p>
               <p>Before primary sales close, open <strong>Organizer → Replace previously sold tickets</strong> and paste up to 50 <code>wallet,category</code> rows at a time. Use a category name or number such as <code>#1</code>. Confirm the originals were voided and select <strong>Issue replacement tickets</strong>. If prompted, approve the batch’s total face value from the organizer wallet, then confirm the import. Holders open <strong>My tickets</strong> to see their replacements and use standard resale and check-in.</p>
-              <p>Each replacement consumes one category seat. At import, the organizer deposits its face value into escrow. If the organizer cancels before the first admission and before check-in closes, anyone can submit the refund claim on-chain. Escrow pays the ticket’s current holder its face value once.</p>
+              <p>Each replacement consumes one category seat. At import, the organizer deposits its face value into escrow. After a confirmed cancellation, the current holder can claim face value from escrow, or someone can submit the claim for them. See <a href="#doc-cancellation">when V6 cancellation is available</a>.</p>
             </section>
 
             <section class="doc-sub" id="doc-door-ops">
               <h3>At the door</h3>
               <ul>
                 <li>Match the selected event and gate wallet. Holders select that gate and sign a short-lived QR permit; staff can fall back to <strong>Read QR image</strong> or paste JSON if camera access fails.</li>
-                <li>Admit only after the app reports a confirmed on-chain check-in. During a network outage, hold entry and switch to a backup hotspot or enabled second gate (which requires its own fresh permit).</li>
+                <li>Follow the venue’s ID and entry rules, then admit after the app reports a confirmed on-chain check-in. During a network outage, hold entry and switch to a backup hotspot or enabled second gate (which requires its own fresh permit).</li>
                 <li>Revoke a lost gate wallet immediately in Organizer; re-enabling advances its role epoch so old permits cannot replay.</li>
               </ul>
             </section>
@@ -1006,7 +1015,8 @@ pnpm cli gate-role &lt;event-address&gt; &lt;gate-wallet&gt; disable</code></pre
 
             <section class="doc-sub" id="doc-cancellation">
               <h3>Cancellation funding &amp; CSV reconciliation</h3>
-              <p>In V6, buyers fund escrow at primary sale and organizers fund it at import. The organizer can select <strong>Cancel event</strong> before the first admission and before check-in closes. After cancellation, anyone can submit a claim on-chain, and escrow pays the current holder face value once. Current holders can request a sponsored refund in <strong>My tickets</strong>.</p>
+              <p>In V6, buyers fund escrow at primary sale and organizers fund it at import. The organizer can cancel on chain before the first check-in and before check-in closes. After a confirmed cancellation, each current holder can claim face value from escrow, or someone can submit the claim for them. For a change of date, check the organizer’s instructions for admission and refunds.</p>
+              <p>Use <strong>Cancel event</strong> in the organizer desk. Current holders can request a sponsored refund in <strong>My tickets</strong> when a sponsor is available.</p>
               <p>In V5, escrow backs refunds and cancellation closes when check-in opens. Versions 2–4 also close cancellation when check-in opens and require treasury funding.</p>
               <p>Export the CSV after the final check-in or refund to reconcile primary sales, resale payouts, and refunds separately.</p>
             </section>
@@ -1018,10 +1028,10 @@ pnpm cli gate-role &lt;event-address&gt; &lt;gate-wallet&gt; disable</code></pre
     <!-- 7. Closing Callout -->
     <section class="docs-close" aria-labelledby="docs-close-heading">
       <span class="docs-close-mark" aria-hidden="true">S</span>
-      <h2 id="docs-close-heading">Start with the recorded 2 tUSD8 receipt, or open the ticket desk.</h2>
+      <h2 id="docs-close-heading">Verify a recorded resale or open the ticket desk.</h2>
       <div class="docs-close-actions">
         <a class="button button-primary button-large" href="/app#discover">Open ticket desk <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-right"></use></svg></a>
-        <a class="button button-outline button-large" href="/app?demo=standby#receipts">Replay standby receipt <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-up-right"></use></svg></a>
+        <a class="button button-outline button-large" href="/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&amp;receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts">Verify a face-value resale <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=3#arrow-up-right"></use></svg></a>
       </div>
     </section>
   </main>
@@ -1033,7 +1043,16 @@ pnpm cli gate-role &lt;event-address&gt; &lt;gate-wallet&gt; disable</code></pre
       <a href="https://explorer-test.qday.info/">Aevum Explorer <span aria-hidden="true">↗</span></a>
       <a href="https://github.com/astrorehan/seatrelist">GitHub <span aria-hidden="true">↗</span></a>
     </nav>
-    <a class="text-label" href="https://qday.io/builder-challenge">Built for Aevum Builder Challenge #1</a>
+    <a class="footer-aevum-badge" href="https://qday.io/builder-challenge" aria-label="Built on Aevum by QDay">
+      <span>Built on Aevum by</span>
+      <svg class="qday-wordmark" width="73" height="24" viewBox="0 0 73 24" fill="none" aria-hidden="true">
+        <circle cx="10.5906" cy="11.1854" r="9.36771" stroke="currentColor" stroke-width="2.44375"/>
+        <path d="M16.6745 18.4602L13.6206 12.9973L19.8786 12.9107L22.7444 18.265L16.6745 18.4602Z" fill="currentColor"/>
+        <path d="M55.0038 5.84534H58.7586L62.5495 10.4125C62.9286 10.8818 63.416 11.3512 63.777 11.983C64.138 11.3512 64.6254 10.8818 65.0226 10.4125L68.8135 5.84534H72.5683L66.4667 12.5065C66.0696 12.9397 65.0767 13.9145 65.0767 14.6547V18.1928H62.4953V14.6547C62.4953 13.8965 61.4844 12.9217 61.1053 12.5065L55.0038 5.84534Z" fill="currentColor"/>
+        <path d="M53.2729 8.28232L58.3454 18.1928H55.5654L53.9949 15.142H44.8968L43.3263 18.1928H40.5643L45.6189 8.28232C46.3951 6.74791 47.3338 5.66479 49.4459 5.66479C51.5579 5.66479 52.4786 6.74791 53.2729 8.28232ZM52.8035 12.8494L50.7275 8.80582C50.4568 8.28232 50.1138 7.95738 49.4459 7.95738C48.7779 7.95738 48.435 8.28232 48.1642 8.80582L46.0702 12.8494H52.8035Z" fill="currentColor"/>
+        <path d="M24.8564 18.1928V5.84534H35.0016C39.4243 5.84534 40.9407 7.95741 40.9407 12.0191C40.9407 16.0808 39.4243 18.1928 35.0016 18.1928H24.8564ZM38.3051 12.0191C38.3051 9.65428 37.9441 8.35455 35.0016 8.35455H27.4379V15.6656H35.0016C37.9441 15.6656 38.3051 14.3839 38.3051 12.0191Z" fill="currentColor"/>
+      </svg>
+    </a>
   </footer>
 </body>
 </html>

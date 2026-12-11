@@ -109,6 +109,7 @@ const staticFiles = new Map<string, [string, string]>([
   ["/assets/flow-field.webp", ["assets/flow-field.webp", "image/webp"]],
   ["/assets/gate-rays.webp", ["assets/gate-rays.webp", "image/webp"]],
   ["/assets/qday.svg", ["assets/qday.svg", svg]],
+  ["/assets/qday-wordmark.svg", ["assets/qday-wordmark.svg", svg]],
   ["/assets/metamask.svg", ["assets/metamask.svg", svg]],
   ["/assets/usd8.png", ["assets/usd8.png", "image/png"]],
   ["/assets/rabby.png", ["assets/rabby.png", "image/png"]],
