@@ -3,23 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Sell tickets with face-value resale built in. Fans who can't attend can resell to the waitlist, and the organizer's gate can verify the current holder.">
-  <title>SeatRelist · Ticketing with fair resale built in</title>
+  <meta name="description" content="Offer returned tickets to the next eligible fan at the fixed category price. The seller gets paid as admission moves. Verify a recorded resale on QDay Aevum Testnet.">
+  <title>SeatRelist · Refill sold-out seats at face value.</title>
   <link rel="canonical" href="https://www.seatrelist.xyz/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="SeatRelist">
   <meta property="og:url" content="https://www.seatrelist.xyz/">
-  <meta property="og:title" content="SeatRelist · Ticketing with fair resale built in">
-  <meta property="og:description" content="Can't make the show? The next fan on the waitlist takes your seat and you get face value back. Live on QDay Aevum Testnet.">
+  <meta property="og:title" content="SeatRelist · Refill sold-out seats at face value.">
+  <meta property="og:description" content="Offer returned tickets to the next eligible fan at the fixed category price. The seller gets paid as admission moves. Live on QDay Aevum Testnet.">
   <meta property="og:image" content="https://www.seatrelist.xyz/assets/og-site.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="SeatRelist: ticketing with fair resale built in. A waitlist queue for a sold-out event with face value locked and 0% resale markup.">
+  <meta property="og:image:alt" content="SeatRelist graphic showing a face-value waitlist for a sold-out event.">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="SeatRelist · Ticketing with fair resale built in">
-  <meta name="twitter:description" content="Can't make the show? The next fan on the waitlist takes your seat and you get face value back. Live on QDay Aevum Testnet.">
+  <meta name="twitter:title" content="SeatRelist · Refill sold-out seats at face value.">
+  <meta name="twitter:description" content="Offer returned tickets to the next eligible fan at the fixed category price. The seller gets paid as admission moves. Live on QDay Aevum Testnet.">
   <meta name="twitter:image" content="https://www.seatrelist.xyz/assets/og-site.png">
-  <meta name="twitter:image:alt" content="SeatRelist: ticketing with fair resale built in. A waitlist queue for a sold-out event with face value locked and 0% resale markup.">
+  <meta name="twitter:image:alt" content="SeatRelist graphic showing a face-value waitlist for a sold-out event.">
   <link rel="icon" href="/assets/seatrelist.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/assets/seatrelist.png?v=2">
   <link rel="preload" href="/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
@@ -57,7 +57,7 @@
         <svg class="icon moon" aria-hidden="true"><use href="/assets/icons.svg#moon"></use></svg>
         <svg class="icon sun" aria-hidden="true"><use href="/assets/icons.svg#sun"></use></svg>
       </button>
-      <a class="button button-small button-primary nav-cta" href="/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&amp;tier=1#tickets">Try it live</a>
+      <a class="button button-small button-primary nav-cta" href="/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&amp;tier=1#tickets">Live Standby</a>
     </nav>
   </header>
 
@@ -73,13 +73,17 @@
             <span class="status-dot green" aria-hidden="true"></span>
             <span>Live on QDay Aevum Testnet</span>
           </p>
-          <h1 id="hero-heading">Ticketing with fair resale built in.</h1>
-          <p class="hero-lead">Sell your event tickets through SeatRelist. When a category sells out, fans who can’t go get their money back the moment the next person on the <button type="button" class="term" data-term="waitlist">waitlist</button> takes their seat. The price never goes above <button type="button" class="term" data-term="face-value">face value</button>, and the ticket and the payout move in one step.</p>
+          <h1 id="hero-heading">Refill sold-out seats at face value.</h1>
+          <p class="hero-lead">Let fans list a ticket for your <button type="button" class="term" data-term="waitlist">waitlist</button> at its fixed category price. They keep the ticket until it sells. The seller gets paid as admission moves to the next eligible fan. With Standby auto-buy, the buyer approves one ticket in a category through the displayed deadline and can close the app.</p>
           <div class="hero-actions">
-            <a class="button button-large button-primary" href="/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&amp;tier=1#tickets" aria-describedby="hero-wallet-note">Try the live waitlist <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
-            <a class="button button-large button-outline" href="/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&amp;tier=3&amp;trial=1#tickets">Try it with no wallet · 30 s</a>
+            <a class="button button-large button-primary" href="/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&amp;receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts" aria-describedby="hero-proof-note">Verify a face-value resale <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
+            <p class="hero-wallet-note"><span id="hero-proof-note">Recorded V6 resale · No wallet needed</span> · <a class="text-link" href="https://explorer-test.qday.info/tx/0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284">Aevum explorer</a> · <a class="text-link" href="https://raw.githubusercontent.com/astrorehan/seatrelist/36a50c31250f97b020b7fb6dc1bb1221ad2f26dd/deployments/judge-purchase.json">Saved agent proof</a></p>
           </div>
-          <p class="hero-wallet-note"><span id="hero-wallet-note">A live ticket costs 0.01 test <button type="button" class="term" data-term="tusd8">tUSD8</button>. The no-wallet trial covers it for you.</span> The phone replays an earlier 2 tUSD8 purchase.</p>
+          <div class="hero-actions">
+            <p class="hero-wallet-note" id="hero-wallet-note">SeatRelist creates a testnet wallet in this browser and requests 0.01 test <button type="button" class="term" data-term="tusd8">tUSD8</button>. Select <strong>Buy ticket · no gas needed</strong>, then approve sign-in and payment.</p>
+            <a class="button button-large button-outline" href="/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&amp;tier=3&amp;trial=1#tickets" aria-describedby="hero-wallet-note">Try a primary test ticket</a>
+          </div>
+          <a class="text-link" href="/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&amp;tier=1#tickets">Try live Standby · funded testnet wallet</a>
         </div>
 
         <div class="hero-stage" data-phone-stage="3">
@@ -89,12 +93,12 @@
             <div class="phone-screen">
               <div class="ps-bar">
                 <span class="ps-title-stack" aria-hidden="true">
-                  <strong class="ps-stage-title" data-stage-label="0">Waitlist queue</strong>
-                  <strong class="ps-stage-title" data-stage-label="1">Standby permission</strong>
+                  <strong class="ps-stage-title" data-stage-label="0">Face-value waitlist</strong>
+                  <strong class="ps-stage-title" data-stage-label="1">Standby auto-buy</strong>
                   <strong class="ps-stage-title" data-stage-label="2">Offline settlement</strong>
-                  <strong class="ps-stage-title" data-stage-label="3">Standby receipt</strong>
+                  <strong class="ps-stage-title" data-stage-label="3">Resale receipt</strong>
                 </span>
-                <span class="ps-status" id="standby-recording">Recorded · V3</span>
+                <span class="ps-status" id="standby-recording">Aevum Testnet</span>
               </div>
 
               <div class="ps-story-progress" aria-hidden="true">
@@ -106,22 +110,22 @@
 
               <div class="ps-cover" id="standby-recorded-ticket">
                 <div class="ps-cover-head">
-                  <strong>Lantern Sessions</strong>
+                  <strong>Ticket #1</strong>
                   <span class="ps-cover-pill" aria-hidden="true">
-                    <span data-stage-badge="0">Sold out</span>
-                    <span data-stage-badge="1">2.00 max</span>
+                    <span data-stage-badge="0">General sold out</span>
+                    <span data-stage-badge="1">One ticket</span>
                     <span data-stage-badge="2">Settling</span>
                     <span data-stage-badge="3">Owned</span>
                   </span>
                 </div>
-                <span>Ticket #1 · General · 2 tUSD8</span>
+                <span>Lantern Sessions V3 · 2 test tUSD8 · recorded standby</span>
               </div>
 
               <div class="ps-viewport">
                 <div class="ps-scene" data-scene="0" aria-hidden="true">
                   <div class="ps-panel">
                     <div class="ps-panel-head">
-                      <span class="ps-kicker">Fair queue</span>
+                      <span class="ps-kicker">First eligible fan in line</span>
                       <span class="ps-chip-cobalt">Face value locked</span>
                     </div>
                     <div class="ps-queue-list">
@@ -143,8 +147,8 @@
                     </div>
                   </div>
                   <div class="ps-offers">
-                    <span class="ps-kicker">Price ceiling</span>
-                    <div class="ps-offer"><span>Original price</span><span class="text-mono">2.00 tUSD8</span></div>
+                    <span class="ps-kicker">Face value</span>
+                    <div class="ps-offer"><span>Fixed category price</span><span class="text-mono">2.00 tUSD8</span></div>
                     <div class="ps-offer"><span>Resale markup</span><span class="ps-accepted">0% enforced</span></div>
                   </div>
                 </div>
@@ -169,7 +173,7 @@
                   <div class="ps-offers">
                     <span class="ps-kicker">Wallet guardrails</span>
                     <div class="ps-offer"><span>Valid window</span><span class="text-mono">60 min</span></div>
-                    <div class="ps-offer"><span>Revocable</span><span class="ps-accepted">Until matched</span></div>
+                    <div class="ps-offer"><span>Revocable</span><span class="ps-accepted">Before settlement</span></div>
                   </div>
                 </div>
 
@@ -214,17 +218,18 @@
 
                 <div class="ps-scene is-active" data-scene="3">
                   <div class="ps-price-box">
-                    <span class="ps-kicker">Seller payout</span>
+                    <span class="ps-kicker">Seller received</span>
                     <div class="ps-price-row">
                       <span class="ps-amount text-amount">2.00</span>
                       <span class="ps-token"><img src="/assets/usd8.png" alt="" width="17" height="17"> tUSD8</span>
                     </div>
-                    <span class="muted">Original price · Paid directly to seller</span>
+                    <span class="muted">Fixed category price</span>
                   </div>
                   <div class="ps-offers">
                     <span class="ps-kicker">Block 4,420,007</span>
-                    <div class="ps-offer"><span>Gas paid by</span><span class="muted">Queue operator</span></div>
-                    <div class="ps-offer"><span>Ticket #1</span><span class="ps-accepted"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#check"></use></svg> Transferred</span></div>
+                    <div class="ps-offer"><span>Buyer paid</span><span class="text-mono">2.00 tUSD8</span></div>
+                    <div class="ps-offer"><span>Network fee paid by</span><span class="muted">Queue operator</span></div>
+                    <div class="ps-offer"><span>Ticket moved</span><span class="ps-accepted"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#check"></use></svg> #1 to buyer</span></div>
                   </div>
                 </div>
               </div>
@@ -239,8 +244,8 @@
     <section class="how-section container" id="how-it-works" aria-labelledby="how-heading">
       <div class="how-head">
         <div>
-          <h2 class="text-title" id="how-heading" tabindex="-1">How standby checkout works</h2>
-          <p class="how-lead">Three steps from a sold-out category to a verified seat in your wallet. The same steps run every time, in the same order.</p>
+          <h2 class="text-title" id="how-heading" tabindex="-1">How Standby auto-buy works</h2>
+          <p class="how-lead">Approve one ticket in a sold-out category and keep the price available in your wallet. The purchase can complete while you’re away.</p>
         </div>
         <span class="how-counter text-mono" aria-hidden="true"><strong data-how-index>01</strong> / 03</span>
       </div>
@@ -255,7 +260,7 @@
                 <span class="how-step-badge"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg></span>
                 <span class="how-step-title">Join the waitlist</span>
               </span>
-              <span class="how-step-copy">Choose a sold-out category within your tUSD8 budget. Sign in with your wallet to take a place in the queue.</span>
+              <span class="how-step-copy">Sign in and join the face-value waitlist for a sold-out category. The event contract offers each returned ticket to the first eligible fan in line.</span>
             </button>
           </li>
           <li class="how-rail-item" data-step-item="1">
@@ -264,9 +269,9 @@
               <span class="how-step-meta">
                 <span class="how-step-num text-mono">02</span>
                 <span class="how-step-badge"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#coins"></use></svg></span>
-                <span class="how-step-title">Authorize one ticket</span>
+                <span class="how-step-title">Allow auto-buy for one ticket</span>
               </span>
-              <span class="how-step-copy">Review the category, exact price and deadline. Sign the one-use payment permission in your wallet. You can revoke it before it is used.</span>
+              <span class="how-step-copy">Review the category, exact price and deadline. Sign the one-use payment permission in your wallet. A confirmed revocation stops the authorization and keeps your place in line.</span>
             </button>
           </li>
           <li class="how-rail-item" data-step-item="2">
@@ -277,20 +282,20 @@
                 <span class="how-step-badge"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"></use></svg></span>
                 <span class="how-step-title">Get the ticket while you’re away</span>
               </span>
-              <span class="how-step-copy">When a holder lists a seat and your turn arrives, the queue worker pays gas. The receipt shows the seller’s payout and your ticket. Enable notifications to get a purchase alert.</span>
+              <span class="how-step-copy">When a seat is listed and it’s your turn, the queue operator can settle it while your permission is active. Select Notify me about offers for browser alerts and open My tickets for your receipt.</span>
             </button>
           </li>
         </ol>
 
         <div class="how-stage" aria-hidden="true">
-          <span class="how-stage-label text-mono" data-how-stage-label>Queue · first come, first served</span>
+          <span class="how-stage-label text-mono" data-how-stage-label>Face-value waitlist</span>
           <div class="how-stage-viewport">
             <div class="how-panel is-active" data-stage-panel="0">
               <div class="how-cat-card">
                 <div>
                   <span class="how-mini-kicker text-mono">Category</span>
                   <strong>General Admission</strong>
-                  <span class="how-mini-sub">200 of 200 seats claimed</span>
+                  <span class="how-mini-sub">General sold out</span>
                 </div>
                 <div class="how-cat-right">
                   <span class="how-price-tag text-mono">2.00 tUSD8</span>
@@ -317,7 +322,7 @@
               </div>
 
               <div class="how-stage-foot">
-                <span><svg class="icon"><use href="/assets/icons.svg#lock"></use></svg> Original face value locked</span>
+                <span><svg class="icon"><use href="/assets/icons.svg#lock"></use></svg> First eligible fan in line</span>
                 <span class="text-mono">0% markup</span>
               </div>
             </div>
@@ -352,7 +357,7 @@
                   </div>
                   <div class="how-stage-foot">
                     <span>Revocable before fill</span>
-                    <span class="text-mono">No funds escrowed</span>
+                    <span class="text-mono">Funds stay in wallet</span>
                   </div>
                 </div>
               </div>
@@ -363,7 +368,7 @@
                 <div class="how-settle-nodes">
                   <div class="how-node-card">
                     <span class="how-mini-kicker text-mono">Seller</span>
-                    <strong>Lists Ticket #1</strong>
+                    <strong>List at face value</strong>
                     <span class="how-node-gain amber text-mono">+2.00 tUSD8</span>
                   </div>
                   <div class="how-worker-hub">
@@ -393,7 +398,7 @@
                 <div class="how-alert-toast">
                   <span class="how-toast-icon"><svg class="icon"><use href="/assets/icons.svg#bell"></use></svg></span>
                   <div>
-                    <strong>Ticket #1 is yours</strong>
+                    <strong>Standby purchased · open My tickets</strong>
                     <span>Settled in Block 4,420,007 · Receipt verified</span>
                   </div>
                   <span class="how-toast-time text-mono">Now</span>
@@ -406,13 +411,23 @@
     </section>
 
     <section class="proof-section container" id="demo" aria-labelledby="demo-heading">
-      <h2 class="text-title" id="demo-heading" tabindex="-1">When the first in line passes.</h2>
-      <p class="proof-summary">The original buyer (<span class="text-mono" data-proof="seller">0x96d4…2812</span>) paid <span data-proof="primary-price">2.00 tUSD8</span> and received <span data-proof="resale-price">2.00 tUSD8</span> back as the seller. The next buyer (<span class="text-mono" data-proof="buyer">0x2682…ec39</span>) received ticket #1 and checked in once on QDay Aevum Testnet.</p>
+      <h2 class="text-title" id="demo-heading" tabindex="-1">See who got the seat and who got paid.</h2>
+      <p class="proof-summary">In Aevum Testnet block 4,655,398, entry #1 received ticket #1 and the seller received 0.01 test tUSD8. Select <strong>Verify</strong> in the resale receipt to inspect the agent’s signed request and the buyer’s separate payment authorization.</p>
 
       <ol class="proof-grid">
         <li>
+          <a class="proof-card proof-resale" href="/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&amp;receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts">
+            <span class="proof-card-top">Resale receipt <span class="proof-icon"><img src="/assets/usd8.png" alt="" width="22" height="22" loading="lazy"></span></span>
+            <span class="proof-card-body">
+              <strong class="proof-value text-amount">Entry #1 → Ticket #1</strong>
+              <span class="proof-caption">Aevum Open House V6 · 0.01 test tUSD8 · Block 4,655,398</span>
+            </span>
+            <span class="proof-card-link">Open V6 receipt <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></span>
+          </a>
+        </li>
+        <li>
           <a class="proof-card proof-purchase" href="/app?demo=primary#receipts">
-            <span class="proof-card-top">Original purchase <span class="proof-icon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg></span></span>
+            <span class="proof-card-top">Original purchase · Aevum V1 <span class="proof-icon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg></span></span>
             <span class="proof-card-body">
               <strong class="proof-value text-amount" data-proof="primary-price">2.00 tUSD8</strong>
               <span class="proof-caption">The original buyer paid the event treasury.</span>
@@ -421,20 +436,10 @@
           </a>
         </li>
         <li>
-          <a class="proof-card proof-resale" href="/app?demo=resale#receipts">
-            <span class="proof-card-top">Resale to the next buyer <span class="proof-icon"><img src="/assets/usd8.png" alt="" width="22" height="22" loading="lazy"></span></span>
-            <span class="proof-card-body">
-              <strong class="proof-value text-amount" data-proof="resale-price">2.00 tUSD8</strong>
-              <span class="proof-caption">Offer #2 paid the seller and moved ticket #1 to the next buyer.</span>
-            </span>
-            <span class="proof-card-link">Resale block <span class="text-mono" data-proof="resale-block">4,313,921</span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></span>
-          </a>
-        </li>
-        <li>
           <a class="proof-card proof-check-in" href="/app?demo=check-in#receipts">
-            <span class="proof-card-top">Gate check-in <span class="proof-icon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"></use></svg></span></span>
+            <span class="proof-card-top">Recorded check-in · Aevum V1 <span class="proof-icon"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield"></use></svg></span></span>
             <span class="proof-card-body">
-              <strong class="proof-value">One admission</strong>
+              <strong class="proof-value">Current holder check-in</strong>
               <span class="proof-caption">The gate verified the new holder’s signature.</span>
             </span>
             <span class="proof-card-link">Check-in block <span class="text-mono" data-proof="check-in-block">4,314,017</span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></span>
@@ -442,21 +447,23 @@
         </li>
       </ol>
 
-      <p class="proof-note muted">The first buyer in line let offer #1 expire and paid nothing.</p>
+      <p class="proof-note muted">In the Aevum V1 replay, the first buyer let offer #1 expire and paid nothing. The original buyer (<span class="text-mono" data-proof="seller">0x96d4…2812</span>) paid <span data-proof="primary-price">2.00 tUSD8</span> and received <span data-proof="resale-price">2.00 tUSD8</span> as the seller. The new holder (<span class="text-mono" data-proof="buyer">0x2682…ec39</span>) checked in with ticket #1.</p>
       <ul class="proof-links">
+        <li><a class="text-link" href="/app?demo=resale#receipts"><span>Resale to the next buyer · <span data-proof="resale-price">2.00 tUSD8</span> · Block <span class="text-mono" data-proof="resale-block">4,313,921</span></span> <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a></li>
         <li><a class="text-link" href="/app?demo=first-offer#receipts">Offer #1 reservation <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a></li>
         <li><a class="text-link" href="/app?demo=second-offer#receipts">Offer #2 reservation <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a></li>
         <li><a class="text-link" href="/app?demo=ticket#gate">Inspect ticket #1 <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a></li>
+        <li><a class="text-link" href="/app#replay">SeatRelist Aevum Demo V1 · historical return replay <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a></li>
       </ul>
     </section>
 
     <section class="agent-search container" id="agent-search" aria-labelledby="agent-search-heading">
       <header class="agent-search-header">
-        <p class="text-label">AGENT CHECKOUT · MCP</p>
-        <h2 class="agent-title" id="agent-search-heading" tabindex="-1">Your AI agent buys. You authorize. Anyone can verify.</h2>
+        <p class="text-label">Agent Checkout · MCP</p>
+        <h2 class="agent-title" id="agent-search-heading" tabindex="-1">Your agent requests a ticket in one category. You approve the exact price and deadline. The receipt links both.</h2>
       </header>
 
-      <p class="agent-prompt-sample">“Find one Standby ticket for Aevum Open House for up to 0.01 tUSD8, valid for the next hour.”</p>
+      <p class="agent-prompt-sample">“Find one ticket in the Standby category at Aevum Open House for up to 0.01 test tUSD8, valid for the next hour.”</p>
 
       <div class="agent-diagram">
         <svg class="agent-connections" aria-hidden="true">
@@ -500,22 +507,22 @@
           <div class="agent-hub-mark">
             <img src="/assets/seatrelist.svg?v=2" alt="" width="56" height="56">
           </div>
-          <p class="agent-hub-label text-label">SeatRelist MCP</p>
+          <p class="agent-hub-label text-label">SeatRelist Concierge</p>
           <span class="agent-hub-badge">Agent #1 ✓</span>
         </div>
 
         <ul class="agent-outcomes" role="list" aria-label="Agent Checkout">
           <li>
             <span class="agent-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#search"></use></svg></span>
-            <span>Verified agent ID</span>
+            <span>Agent request verified</span>
           </li>
           <li>
             <span class="agent-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#sliders"></use></svg></span>
-            <span>One signature, exact limits</span>
+            <span>Buyer approves price and deadline</span>
           </li>
           <li>
             <span class="agent-tile"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#ticket"></use></svg></span>
-            <span>Receipt names the agent</span>
+            <span>Receipt links both signatures</span>
           </li>
         </ul>
       </div>
@@ -556,23 +563,33 @@
       <div class="disclosure-list">
         <details>
           <summary>Do I need a wallet to see the demo? <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
-          <p>No. Choose <a href="/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&amp;tier=3&amp;trial=1#tickets">Try it with no wallet</a>: the page makes a demo wallet in your browser, the SeatRelist faucet sends it 0.01 test tUSD8, and you buy a ticket with two signatures while SeatRelist pays the network fee. You can also <a href="/app?demo=resale#receipts">check a recorded resale</a>, <a href="/app#replay">replay a ticket return</a> or <a href="/app#lab">try to scalp the live contract</a>, all without a wallet.</p>
+          <p><a href="/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&amp;receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts">Verify a face-value resale</a> opens the recorded V6 settlement without a wallet or faucet grant. You can also <a href="/app#replay">replay a ticket return</a> or <a href="/app#lab">try to scalp the live contract</a> without a wallet.</p>
+          <p>SeatRelist creates a testnet wallet in this browser and requests 0.01 test <button type="button" class="term" data-term="tusd8">tUSD8</button> for the General trial. Select <strong>Buy ticket · no gas needed</strong>, then approve sign-in and payment. <a href="/app?event=0x22feee1148EBC4eC9727060649adF1711d04ECC3&amp;tier=3&amp;trial=1#tickets">Try a primary test ticket</a>.</p>
+          <p>Return to this browser profile to open your demo ticket again. Forgetting the demo wallet removes its signing key from this browser. Visitors on the same network address share the faucet limit. The default is three grants per network address in 24 hours. If you reach the limit, use the recorded resale link above.</p>
         </details>
         <details>
           <summary>I’m new to crypto. What do these words mean? <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
           <p>Words with a dotted underline explain themselves when you hover or tap them. For all of them in one place, with everyday wording first and the technical detail after, open the <button type="button" class="term" data-glossary-open>plain-word guide</button>.</p>
         </details>
         <details>
+          <summary>What does face value mean? <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
+          <p><button type="button" class="term" data-term="face-value">Face value</button> is the fixed ticket price for this category. The seller receives that price when the resale settles. SeatRelist takes no resale fee. The wallet that lists the ticket pays the listing’s network fee.</p>
+        </details>
+        <details>
+          <summary>How do I sell a ticket I can’t use? <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
+          <p>In <strong>My tickets</strong>, choose <strong>List for resale</strong>. You receive the category price if the ticket sells. You can withdraw it while resale is open and no buyer has a reserved offer. If you still hold the ticket when resale closes and the event goes ahead, you can use it at check-in.</p>
+        </details>
+        <details>
           <summary>How does the gate know my ticket is real? <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
-          <p>Your QR is a free <button type="button" class="term" data-term="check-in-pass">check-in pass</button> you sign for one gate. The contract checks that you still hold the ticket, that the pass has not expired and that this ticket has not been used, then records the check-in. A pass for a ticket you later sell stops working the moment the ticket changes hands.</p>
+          <p>Your QR is a <button type="button" class="term" data-term="check-in-pass">check-in pass</button> you sign for one gate. The contract checks your signature, current ownership and the pass deadline before it confirms one check-in for the ticket. A resale invalidates the previous holder’s pass. Follow the venue’s ID and entry rules.</p>
         </details>
         <details>
           <summary>Do I need a gas token? <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
-          <p>Usually not. When the event has a funded relayer, buying on version 5 and 6 events and accepting a resale offer on version 2 and later only ask you to sign the <button type="button" class="term" data-term="tusd8">tUSD8</button> payment. SeatRelist pays the <button type="button" class="term" data-term="gas">network fee</button>. Otherwise you need a little testnet tQDAY for gas.</p>
+          <p>Buyers can use <button type="button" class="term" data-term="gas">sponsored gas</button> for checkout, standby revocation and refund claims at Aevum Open House, subject to sponsor availability. The seller signs their listing, and the gate submits check-in.</p>
         </details>
         <details>
           <summary>What happens if an event is cancelled? <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
-          <p>At Aevum Open House, the contract holds each ticket’s face value until check-in closes. The organizer can cancel before the first admission while that window is open. After cancellation, each refund goes to the current holder.</p>
+          <p>At Aevum Open House, V6 holds primary payments and import backing in event escrow. The organizer can cancel on chain before the first check-in and before check-in closes. After a confirmed cancellation, each current holder can claim face value from <button type="button" class="term" data-term="escrow">escrow</button>, or someone can submit the claim for them. For a change of date, check the organizer’s instructions for admission and refunds.</p>
         </details>
       </div>
     </section>
@@ -582,19 +599,19 @@
       <div class="disclosure-list">
         <details name="guarantees" open>
           <summary>Price locked at face value <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
-          <p>A resale always costs the category’s original price. The seller gets that full amount back, and SeatRelist takes no resale fee. The <button type="button" class="term" data-term="event-contract">event contract</button> sets the price, so nobody can type in a higher one.</p>
+          <p>The <button type="button" class="term" data-term="event-contract">event contract</button> fixes the resale price for each category. The seller receives that price when the resale settles.</p>
         </details>
         <details name="guarantees">
           <summary>Expired offers cost nothing <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
-          <p>You only pay when you accept an <button type="button" class="term" data-term="offer">offer</button>. If you let it expire, nothing is charged and the seat moves to the next person in line.</p>
+          <p>If you let a manual <button type="button" class="term" data-term="offer">offer</button> expire, you pay nothing. The ticket can go to the next person in line who is eligible for it.</p>
         </details>
         <details name="guarantees">
-          <summary>One admission, current holder only <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
-          <p>Only the person holding the ticket right now gets in, and only once. A <button type="button" class="term" data-term="check-in-pass">check-in pass</button> made before a resale stops working, and a used ticket can’t be scanned again.</p>
+          <summary>One check-in per ticket. <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
+          <p>An enabled gate can confirm one check-in with a valid <button type="button" class="term" data-term="check-in-pass">pass</button> signed by the current holder. A resale invalidates the previous holder’s pass. Follow the venue’s ID and entry rules.</p>
         </details>
         <details name="guarantees">
-          <summary>No gas token for resale or refunds <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
-          <p>On Aevum Open House, SeatRelist pays the <button type="button" class="term" data-term="gas">network fee</button> when you buy a returned seat, cancel auto-buy or claim a refund. If the event is cancelled, every current holder gets the full ticket price back from <button type="button" class="term" data-term="escrow">escrow</button>.</p>
+          <summary>Sponsored gas when available <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chevron"></use></svg></summary>
+          <p>Buyers can use <button type="button" class="term" data-term="gas">sponsored gas</button> for checkout, standby revocation and refund claims at Aevum Open House, subject to sponsor availability. The seller signs their listing, and the gate submits check-in.</p>
         </details>
       </div>
     </section>
@@ -658,7 +675,7 @@
           <span class="demo-banner-badge"><svg class="icon"><use href="/assets/icons.svg#shield"></use></svg></span>
         </div>
         <h2 id="standby-demo-heading">See a sold-out ticket change hands.</h2>
-        <p>Follow a recorded 2 tUSD8 auto-buy at Lantern Sessions: the buyer’s one-time permission, then the seller’s payout and the ticket moving in one transaction.</p>
+        <p>In the Lantern Sessions V3 recording, the buyer approved one 2 test tUSD8 ticket. The seller was paid and the ticket moved in the same transaction.</p>
         <a class="button button-large button-primary" href="/app?demo=standby#receipts">View standby receipt <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"></use></svg></a>
       </div>
     </section>
@@ -677,7 +694,7 @@
         <a href="/app#discover">Browse testnet events</a>
         <a href="/app#replay">Replay a ticket return</a>
         <a href="/app#lab">Try to scalp</a>
-        <a href="/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&amp;receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts">Verify an agent purchase</a>
+        <a href="/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&amp;receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts">Verify Agent Checkout</a>
         <a href="/app?demo=resale#receipts">View a completed resale</a>
         <a href="/app?demo=ticket#gate">Inspect ticket #1</a>
         <a href="/docs">Protocol docs</a>
@@ -719,12 +736,27 @@
       </div>
 
       <div class="footer-colophon">
-        <p class="container">
-          Built for <a href="https://qday.io/builder-challenge">Aevum Builder Challenge #1</a> on QDay Aevum Testnet (Chain 44005).
-          Face-value resale and gas-sponsored standby checkout enforced on-chain ·
-          <a href="/docs">Documentation</a> ·
-          <a href="/app?demo=standby#receipts">Recorded standby receipt</a>
-        </p>
+        <div class="footer-colophon-bar container">
+          <a class="footer-aevum-badge" href="https://qday.io/builder-challenge" aria-label="Built on Aevum by QDay">
+            <span>Built on Aevum by</span>
+            <svg class="qday-wordmark" width="73" height="24" viewBox="0 0 73 24" fill="none" aria-hidden="true">
+              <circle cx="10.5906" cy="11.1854" r="9.36771" stroke="currentColor" stroke-width="2.44375"/>
+              <path d="M16.6745 18.4602L13.6206 12.9973L19.8786 12.9107L22.7444 18.265L16.6745 18.4602Z" fill="currentColor"/>
+              <path d="M55.0038 5.84534H58.7586L62.5495 10.4125C62.9286 10.8818 63.416 11.3512 63.777 11.983C64.138 11.3512 64.6254 10.8818 65.0226 10.4125L68.8135 5.84534H72.5683L66.4667 12.5065C66.0696 12.9397 65.0767 13.9145 65.0767 14.6547V18.1928H62.4953V14.6547C62.4953 13.8965 61.4844 12.9217 61.1053 12.5065L55.0038 5.84534Z" fill="currentColor"/>
+              <path d="M53.2729 8.28232L58.3454 18.1928H55.5654L53.9949 15.142H44.8968L43.3263 18.1928H40.5643L45.6189 8.28232C46.3951 6.74791 47.3338 5.66479 49.4459 5.66479C51.5579 5.66479 52.4786 6.74791 53.2729 8.28232ZM52.8035 12.8494L50.7275 8.80582C50.4568 8.28232 50.1138 7.95738 49.4459 7.95738C48.7779 7.95738 48.435 8.28232 48.1642 8.80582L46.0702 12.8494H52.8035Z" fill="currentColor"/>
+              <path d="M24.8564 18.1928V5.84534H35.0016C39.4243 5.84534 40.9407 7.95741 40.9407 12.0191C40.9407 16.0808 39.4243 18.1928 35.0016 18.1928H24.8564ZM38.3051 12.0191C38.3051 9.65428 37.9441 8.35455 35.0016 8.35455H27.4379V15.6656H35.0016C37.9441 15.6656 38.3051 14.3839 38.3051 12.0191Z" fill="currentColor"/>
+            </svg>
+          </a>
+          <div class="footer-colophon-links">
+            <a href="https://qday.io/builder-challenge">Aevum Builder Challenge #1</a>
+            <span class="footer-colophon-sep" aria-hidden="true">·</span>
+            <span class="footer-colophon-meta">Chain 44005</span>
+            <span class="footer-colophon-sep" aria-hidden="true">·</span>
+            <a href="/docs">Documentation</a>
+            <span class="footer-colophon-sep" aria-hidden="true">·</span>
+            <a href="/app?receipt=0xf90ef9afd0ec2dfb58b83c3c4b8bf6941d92d60f8d3d906ef0517b58350cc284&amp;receipt-event=0x22feee1148EBC4eC9727060649adF1711d04ECC3#receipts">Verify V6 resale</a>
+          </div>
+        </div>
       </div>
     </div>
   </footer>

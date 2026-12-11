@@ -17,24 +17,20 @@ const eventLinks = [
 
 function icon(name: string, extraClass = "") {
   const classes = extraClass ? `icon ${extraClass}` : "icon";
-  return `<svg class="${classes}" aria-hidden="true"><use href="/assets/icons.svg?v=5#${name}"></use></svg>`;
+  return `<svg class="${classes}" aria-hidden="true"><use href="/assets/icons.svg?v=6#${name}"></use></svg>`;
 }
 
-export function productHeader(surface: "app" | "docs", view: string, options?: { homeHref?: string }) {
-  const homeHref = options?.homeHref ?? "/";
+function productHeader() {
   function links(items: readonly (readonly [string, string, string, string])[]) {
     return items.map(([id, label, path, symbol]) => {
-      const deskLink = path.startsWith("#");
-      const href = deskLink && surface !== "app" ? "/app" + path : path;
-      const route = deskLink && surface === "app" ? ` data-view="${id}"` : "";
-      const current = id === view ? ' aria-current="page"' : "";
-      return `<a class="app-tab" href="${href}"${route}${current}>${icon(symbol)}${label}</a>`;
+      const route = path.startsWith("#") ? ` data-view="${id}"` : "";
+      return `<a class="app-tab" href="${path}"${route}>${icon(symbol)}${label}</a>`;
     }).join("\n");
   }
   const primary = links(primaryLinks);
   return `<header class="app-header">
     <div class="app-bar container">
-      <a class="brand" href="${homeHref}" aria-label="SeatRelist home">
+      <a class="brand" href="/" aria-label="SeatRelist home">
         <img class="brand-icon" src="/assets/seatrelist.svg?v=2" alt="" width="30" height="30">
         <span>SeatRelist</span>
       </a>
@@ -58,23 +54,46 @@ export function productHeader(surface: "app" | "docs", view: string, options?: {
         <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch color theme">
           ${icon("moon", "moon")}${icon("sun", "sun")}
         </button>
-        ${surface === "app" ? `<button class="button button-small button-primary wallet-button" id="wallet" type="button" data-action="connect" aria-label="Connect wallet" hidden disabled>
+        <button class="button button-small button-primary wallet-button" id="wallet" type="button" data-action="connect" aria-label="Connect wallet" hidden disabled>
           ${icon("wallet")}
           <img id="wallet-logo" alt="" width="16" height="16" hidden>
           <span id="wallet-label">Connect wallet</span>
-        </button>` : ""}
+        </button>
+      </div>
+    </div>
+  </header>`;
+}
+
+function docsHeader(homeHref: string) {
+  return `<header class="docs-header">
+    <div class="docs-bar container">
+      <a class="brand" href="${homeHref}" aria-label="SeatRelist home">
+        <img class="brand-icon" src="/assets/seatrelist.svg?v=2" alt="" width="30" height="30">
+        <span>SeatRelist</span>
+        <span class="docs-mark" aria-hidden="true">Docs</span>
+      </a>
+      <button class="docs-search-open" type="button" data-docs-search aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" aria-label="Search the docs">
+        ${icon("search")}<span class="docs-search-label">Search</span>
+        <span class="docs-keys" aria-hidden="true"><kbd data-modifier-key>Ctrl</kbd><kbd>K</kbd></span>
+      </button>
+      <div class="docs-bar-actions">
+        <a class="button button-small button-secondary docs-app-link" href="/app#discover"><span>Open <span class="docs-app-the">the </span>app</span>${icon("arrow-up-right")}</a>
+        <a class="theme-toggle docs-github" href="https://github.com/astrorehan/seatrelist" aria-label="SeatRelist on GitHub" title="GitHub">${icon("github", "icon-solid")}</a>
+        <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch color theme">
+          ${icon("moon", "moon")}${icon("sun", "sun")}
+        </button>
       </div>
     </div>
   </header>`;
 }
 
 export function renderAppPage(template: string) {
-  return template.replace("<!-- product-header -->", productHeader("app", ""));
+  return template.replace("<!-- product-header -->", productHeader());
 }
 
 export function renderDocsPage(template: string, options?: { homeHref?: string }) {
   const homeHref = options?.homeHref ?? "/";
   return template
-    .replace("<!-- product-header -->", productHeader("docs", "docs", { homeHref }))
+    .replace("<!-- docs-header -->", docsHeader(homeHref))
     .replaceAll('<a href="/" data-home-link>', `<a href="${homeHref}" data-home-link>`);
 }

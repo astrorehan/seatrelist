@@ -1055,7 +1055,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: url("/assets/agent-field.webp") center / cover;
+  background: url("/assets/agent-field.webp?v=2") center / cover;
   opacity: .55;
   content: "";
 }
@@ -1557,22 +1557,50 @@
   position: absolute;
   inset: auto 0 0;
   z-index: 2;
-  padding: 2.2rem 0 1.35rem;
-  background: linear-gradient(to top, rgb(9 10 14 / .9) 24%, rgb(9 10 14 / .52) 68%, transparent);
-  text-align: center;
+  padding: 2.2rem 0 1.25rem;
+  background: linear-gradient(to top, rgb(9 10 14 / .92) 28%, rgb(9 10 14 / .56) 72%, transparent);
 }
-.footer-colophon p {
-  max-width: 58rem;
+.footer-colophon-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 1.5rem;
   color: rgb(255 250 245 / .64);
   font-size: .8rem;
-  line-height: 1.55;
+  line-height: 1.4;
 }
-.footer-colophon a {
-  color: rgb(255 250 245 / .88);
+.footer-colophon-bar .footer-aevum-badge {
+  color: rgb(255 250 245 / .68);
+  font-size: .84rem;
+  flex-shrink: 0;
+}
+.footer-colophon-bar .footer-aevum-badge:hover { color: rgb(255 250 245 / .92); }
+.footer-colophon-bar .footer-aevum-badge .qday-wordmark {
+  height: 1.12rem;
+  color: rgb(255 250 245 / .92);
+  opacity: 1;
+}
+.footer-colophon-bar .footer-aevum-badge:hover .qday-wordmark { color: #fff; }
+.footer-colophon-links {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: .45rem 1.15rem;
+  flex-wrap: wrap;
+}
+.footer-colophon-sep { color: rgb(255 250 245 / .34); }
+.footer-colophon-meta { color: rgb(255 250 245 / .62); white-space: nowrap; }
+.footer-colophon-links a {
+  color: rgb(255 250 245 / .84);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color .16s ease;
+}
+.footer-colophon-links a:hover {
+  color: #fff;
   text-decoration: underline;
   text-underline-offset: .2em;
 }
-.footer-colophon a:hover { color: #fff; }
 
 /* ── Animations (prefers-reduced-motion: no-preference) ───────────── */
 @keyframes landing-reveal {
@@ -1804,7 +1832,8 @@
   .agent-prompt-sample { border-radius: 1rem; }
   .footer-sky { grid-template-columns: 1fr; gap: 1.75rem; }
   .footer-scene { min-height: 24rem; margin-top: -.5rem; }
-  .footer-colophon p { font-size: .74rem; }
+  .footer-colophon-bar { flex-direction: column; align-items: center; text-align: center; font-size: .75rem; gap: .6rem; }
+  .footer-colophon-links { justify-content: center; gap: .35rem .85rem; }
 }
 
 @media (forced-colors: active) {

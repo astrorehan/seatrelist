@@ -58,10 +58,22 @@ export function organizerActions(context) {
     setState(admin, create);
     field("new-treasury").value ||= signer;
     field("new-operator").value ||= getWorker() ?? "";
-    field("admin-status").textContent = admin?.canManage && admin?.canFund ? "Organizer and treasury connected. Manage the event and authorize refund funding."
-      : admin?.canManage ? "Organizer connected. Manage event access, roles, and cancellation."
-        : admin?.canFund ? "Treasury wallet connected. Authorize the funds for ticket refunds."
-          : "This wallet has no role on the selected event. Switch to its organizer or treasury wallet.";
+    const escrow = admin?.escrow;
+    const funding = admin?.refundFunding;
+    const needsFunding = !escrow && funding?.authorized === false;
+    let status = "This wallet has no role on the selected event. Switch to its organizer or treasury wallet.";
+    if (admin?.canManage && admin.canFund) {
+      status = escrow ? "Organizer and treasury connected. Manage the event and view escrow."
+        : needsFunding ? "Organizer and treasury connected. Manage the event and authorize refund funding."
+          : "Organizer and treasury connected. Manage the event and view its balances.";
+    } else if (admin?.canManage) {
+      status = "Organizer connected. Manage event access, roles, and cancellation.";
+    } else if (admin?.canFund) {
+      status = escrow ? "Treasury wallet connected. View the escrow balance and when proceeds can be released."
+        : needsFunding ? "Treasury wallet connected. Authorize the funds for ticket refunds."
+          : "Treasury wallet connected. View the event’s balances.";
+    }
+    field("admin-status").textContent = status;
     field("admin-status").dataset.state = admin ? "connected" : "restricted";
     if (!admin) {
       field("admin-health").replaceChildren();
@@ -109,8 +121,6 @@ export function organizerActions(context) {
     field("invited-wallet").replaceChildren(new Option("Choose a wallet", ""), ...admin.wallets.map((wallet) => new Option(wallet, wallet)));
     field("confirm-cancel").checked = false;
     const total = `${formatPrice(admin.refundableAmount ?? 0)} tUSD8`;
-    const funding = admin.refundFunding;
-    const escrow = admin.escrow;
     const cancellationDeadline = admin.cancellation?.deadline ?? admin.state.checkInOpen;
     const tUSD8 = (value) => `${formatPrice(value)} tUSD8`;
     field("refund-tickets").hidden = !admin.state.cancelled;
@@ -133,7 +143,7 @@ export function organizerActions(context) {
     } else if (escrow) {
       const policy = admin.cancellation?.hasAdmissions ? "Cancellation closed after the first attendee checked in."
         : closes ? "You can cancel until check-in closes, provided nobody has checked in." : "You can cancel until check-in opens.";
-      refundStatus = `The contract holds ${total} in escrow. ${policy} Proceeds release when check-in ${closes ? "closes" : "opens"}.`;
+      refundStatus = `The contract holds ${total} in escrow. ${policy} Proceeds can be released when check-in ${closes ? "closes" : "opens"}.`;
     } else {
       refundStatus = windowClosed ? "Cancellation closed when check-in opened."
         : funding?.hasFunds === false ? `The treasury needs ${total} in its wallet before the organizer can cancel.`
@@ -230,7 +240,7 @@ export function organizerActions(context) {
       return "Proceeds released to the treasury.";
     },
     async "cancel-event"() {
-      if (!field("confirm-cancel").checked) throw new Error("Confirm that you want to close this event and refund every holder.");
+      if (!field("confirm-cancel").checked) throw new Error("Confirm that you want to close this event and open refund claims.");
       await send("cancel-event", {});
       await load();
       return "Event cancelled. Current holders can claim refunds from My tickets.";
