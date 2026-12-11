@@ -49,3 +49,28 @@ export async function verifyRefundDocs(page) {
   const expectedMarkdown = ["## Replace tickets sold elsewhere", ...paragraphs].join("\n\n");
   assert.ok(markdown.replaceAll("\r\n", "\n").includes(expectedMarkdown));
 }
+
+export async function verifyDocsSearch(page) {
+  const dialog = page.getByRole("dialog", { name: "Search the docs" });
+  await page.getByRole("button", { name: "Search the docs" }).click();
+  assert.equal(await dialog.getByRole("option").count(), await page.locator(".doc-sub").count());
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+
+  // A section hidden by the sidebar filter must still be reachable from the header search.
+  await page.locator("#docs-filter").fill("cancellation");
+  assert.equal(await page.locator("#doc-quickstart").isVisible(), false);
+  await page.locator("h1").click();
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("quickstart");
+  assert.match(await dialog.getByRole("option", { selected: true }).innerText(), /^Quickstart/);
+  await page.keyboard.press("Enter");
+  await page.waitForURL("**/docs#doc-quickstart");
+  assert.equal(await dialog.isVisible(), false);
+  assert.equal(await page.locator("#doc-quickstart").isVisible(), true);
+
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("no such section");
+  await dialog.getByText("No sections match “no such section”.").waitFor();
+  await page.keyboard.press("Escape");
+}

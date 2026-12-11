@@ -2,6 +2,7 @@ import {
   finishOperation, isOperationKey, operationKey, pendingOperations, readOperation, saveOperation,
   waitForTransaction, withOperationLock, PendingTransaction, RevertedTransaction,
 } from "/checkout.js";
+import { eventPoster } from "/poster.js";
 import { organizerActions } from "/organizer.js";
 import { mountReplay } from "/replay.js";
 import { mountLab } from "/scalper-lab.js";
@@ -812,18 +813,6 @@ function eventKind(event) {
   return "event";
 }
 
-function eventSeed(event) {
-  return [...event.address.slice(2, 12)].reduce((seed, char) => (seed * 31 + parseInt(char, 16)) % 100_003, 7);
-}
-
-// RGB pairs for each poster's glow. Cards of the same kind still differ by event.
-const posterTones = {
-  music: [["59 98 246", "139 92 246"], ["124 58 237", "219 39 119"], ["37 99 235", "6 182 212"]],
-  sport: [["46 160 82", "20 184 166"], ["22 163 74", "132 204 22"]],
-  workshop: [["243 115 53", "222 64 22"], ["234 88 12", "219 39 119"]],
-  event: [["59 98 246", "100 116 139"], ["79 70 229", "14 165 233"]],
-};
-
 function posterDate(details) {
   let instant;
   let timeZone;
@@ -916,11 +905,13 @@ async function renderDirectory() {
     : terms.length ? "No matching events." : "No upcoming events.", "empty");
 }
 
-function statusChip(label, tone, symbol) {
+function statusChip(label, tone) {
   const chip = document.createElement("span");
-  chip.className = `poster-chip poster-chip-${tone}`;
-  if (symbol) chip.append(icon(symbol));
-  chip.append(label);
+  chip.className = "poster-chip";
+  const dot = document.createElement("span");
+  dot.className = `filter-dot filter-dot-${tone}`;
+  dot.setAttribute("aria-hidden", "true");
+  chip.append(dot, label);
   return chip;
 }
 
@@ -931,12 +922,12 @@ async function fillEventCard(card, event) {
     const summary = await eventSummary(event);
     if (!card.isConnected) return;
     const chips = [];
-    if (summary.cancelled) chips.push(statusChip("Cancelled", "ember", "alert"));
+    if (summary.cancelled) chips.push(statusChip("Cancelled", "ember"));
     else {
-      if (summary.onSale) chips.push(statusChip(`On sale · ${summary.remaining} left`, "green", "check"));
-      if (summary.waitlist) chips.push(statusChip(summary.onSale ? "Waitlist open" : "Sold out · Waitlist open", "amber", "users"));
-      if (summary.autoBuy) chips.push(statusChip("Standby auto-buy", "cobalt", "bolt"));
-      if (!chips.length) chips.push(statusChip(summary.states.includes("waitlist-paused") ? "Waitlist paused" : "Sales closed", "ink", "clock"));
+      if (summary.onSale) chips.push(statusChip(`On sale · ${summary.remaining} left`, "green"));
+      if (summary.waitlist) chips.push(statusChip(summary.onSale ? "Waitlist open" : "Sold out · Waitlist open", "amber"));
+      if (summary.autoBuy) chips.push(statusChip("Standby auto-buy", "cobalt"));
+      if (!chips.length) chips.push(statusChip(summary.states.includes("waitlist-paused") ? "Waitlist paused" : "Sales closed", "ink"));
     }
     status.replaceChildren(...chips);
     status.hidden = false;
@@ -958,17 +949,11 @@ function renderEventCard(event) {
   writeDirectoryParams(params);
   link.href = `/app?${params}#tickets`;
   const kind = eventKind(event);
-  const seed = eventSeed(event);
   link.dataset.kind = kind;
 
   const visual = document.createElement("span");
   visual.className = "event-visual event-poster";
-  const [toneA, toneB] = posterTones[kind][seed % posterTones[kind].length];
-  link.style.setProperty("--tone-a", toneA);
-  link.style.setProperty("--tone-b", toneB);
-  visual.style.setProperty("--poster-x", `${18 + seed % 64}%`);
-  visual.style.setProperty("--poster-y", `${12 + (seed >> 3) % 50}%`);
-  visual.style.setProperty("--poster-turn", `${(seed >> 5) % 90 - 45}deg`);
+  visual.append(eventPoster(kind, event.address).art);
   const when = posterDate(event.details);
   if (when) {
     const badge = document.createElement("span");
@@ -984,15 +969,11 @@ function renderEventCard(event) {
   }
   const type = document.createElement("span");
   type.className = "poster-kind";
-  type.append(icon(kind === "event" ? "ticket" : kind), event.demoListing?.category ?? "Event");
-  const glyph = document.createElement("span");
-  glyph.className = "poster-glyph";
-  glyph.setAttribute("aria-hidden", "true");
-  glyph.append(icon(kind === "event" ? "ticket" : kind));
+  type.textContent = event.demoListing?.category ?? "Event";
   const status = document.createElement("span");
   status.className = "poster-status";
   status.hidden = true;
-  visual.append(type, glyph, status);
+  visual.append(type, status);
 
   const copy = document.createElement("span");
   copy.className = "event-card-copy";
@@ -1572,7 +1553,9 @@ function pickEvent(tierId) {
   if (view === "tickets") document.title = `${eventTitle(selected)} · SeatRelist`;
   const cover = field("selected-event").closest(".event-cover");
   cover.removeAttribute("data-loading");
-  cover.dataset.kind = eventKind(selected);
+  const poster = eventPoster(eventKind(selected), selected.address);
+  cover.style.setProperty("--poster-background", poster.background);
+  field("event-cover-art").replaceChildren(poster.art);
   showEventDetails(selected);
   const network = field("network");
   const contract = explorerUrl("address", selected.address);

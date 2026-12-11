@@ -1,5 +1,5 @@
 import { walletPage } from "./wallet-browser.mjs";
-import { navigateProduct, verifyRefundDocs } from "./product-nav.mjs";
+import { navigateProduct, verifyDocsSearch, verifyRefundDocs } from "./product-nav.mjs";
 import { Client as McpClient } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { setting } from "../../dist/service/src/config.js";
@@ -221,6 +221,7 @@ async function verifyPageLayout(browser, origin) {
     assert.equal(await page.locator("#gate-holder").evaluate((form) => document.activeElement === form), true);
     assert.equal(await page.getByRole("button", { name: "Complete check-in" }).isDisabled(), true);
     await verifyRefundDocs(page);
+    await verifyDocsSearch(page);
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

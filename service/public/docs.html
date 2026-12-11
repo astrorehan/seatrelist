@@ -33,7 +33,17 @@
 </head>
 <body class="product">
   <a class="skip-link" href="#main">Skip to content</a>
-  <!-- product-header -->
+  <!-- docs-header -->
+
+  <dialog class="docs-search" id="docs-search" aria-label="Search the docs">
+    <div class="docs-search-field">
+      <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg?v=6#search"></use></svg>
+      <input type="text" enterkeyhint="search" id="docs-search-input" role="combobox" aria-label="Search the docs" aria-expanded="true" aria-controls="docs-search-results" aria-autocomplete="list" placeholder="Search guides, functions, endpoints…" autocomplete="off" spellcheck="false">
+      <button class="docs-search-close" type="button" aria-label="Close search"><kbd>Esc</kbd></button>
+    </div>
+    <div class="docs-search-results" id="docs-search-results" role="listbox" aria-label="Documentation sections"></div>
+    <p class="docs-search-empty" id="docs-search-empty" role="status"></p>
+  </dialog>
 
   <main class="app-main docs-main container" id="main">
     <!-- 1. Hero & Interactive Settlement Flow Explorer -->

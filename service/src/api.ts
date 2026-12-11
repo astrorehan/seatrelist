@@ -85,6 +85,7 @@ const staticFiles = new Map<string, [string, string]>([
   ["/board.js", ["board.js", script]],
   ["/board.css", ["board.css", css]],
   ["/checkout.js", ["checkout.js", script]],
+  ["/poster.js", ["poster.js", script]],
   ["/organizer.js", ["organizer.js", script]],
   ["/sw.js", ["sw.js", script]],
   ["/manifest.webmanifest", ["manifest.webmanifest", "application/manifest+json"]],

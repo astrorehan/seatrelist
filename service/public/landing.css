@@ -1055,7 +1055,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: url("/assets/agent-field.webp") center / cover;
+  background: url("/assets/agent-field.webp?v=2") center / cover;
   opacity: .55;
   content: "";
 }

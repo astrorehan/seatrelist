@@ -641,10 +641,150 @@ function initReader() {
   }
 }
 
-if (location.hostname === "docs.seatrelist.xyz") {
-  for (const link of document.querySelectorAll('a.app-tab[href="/docs"]')) {
-    link.setAttribute("href", "/");
+// Header search: every reference section, opened with Ctrl K, Cmd K or "/".
+function initSearch() {
+  const dialog = document.getElementById("docs-search");
+  const opener = document.querySelector("[data-docs-search]");
+  if (!dialog || !opener) return;
+  const input = document.getElementById("docs-search-input");
+  const list = document.getElementById("docs-search-results");
+  const empty = document.getElementById("docs-search-empty");
+  const filter = document.getElementById("docs-filter");
+  const plain = (text) => text.replace(/\s+/g, " ").trim();
+  const sections = [...document.querySelectorAll(".doc-sub")].map((section) => {
+    const heading = section.querySelector("h3");
+    // The sidebar names sections by topic; their headings can read differently, so the heading stays in the searched text.
+    const title = plain((document.querySelector(`.reader-link[href="#${section.id}"]`) ?? heading).textContent);
+    const body = plain([...section.children].map((child) => child.innerText ?? child.textContent).join(" "));
+    const chapter = plain(section.closest(".doc-article").querySelector(".docs-kicker").textContent).replace(/^\/\s*/, "");
+    return { section, heading, title, body, chapter, searchable: `${title} ${chapter} ${body}`.toLowerCase() };
+  });
+  let options = [];
+  let active = 0;
+
+  if (/Mac|iPhone|iPad/.test(navigator.platform)) {
+    for (const key of document.querySelectorAll("[data-modifier-key]")) key.textContent = "⌘";
   }
+
+  function highlighted(text, terms) {
+    const fragment = document.createDocumentFragment();
+    const pattern = terms.map((term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    for (const [index, part] of (pattern ? text.split(new RegExp(`(${pattern})`, "gi")) : [text]).entries()) {
+      if (index % 2) {
+        const mark = document.createElement("mark");
+        mark.textContent = part;
+        fragment.append(mark);
+      } else fragment.append(part);
+    }
+    return fragment;
+  }
+
+  function excerpt(body, terms) {
+    const found = terms.map((term) => body.toLowerCase().indexOf(term)).filter((index) => index >= 0);
+    const start = found.length ? Math.max(0, Math.min(...found) - 36) : 0;
+    const from = start ? body.indexOf(" ", start) + 1 : 0;
+    return `${from ? "… " : ""}${body.slice(from, from + 130)}${body.length > from + 130 ? "…" : ""}`;
+  }
+
+  function setActive(index) {
+    active = index;
+    options.forEach((option, position) => option.setAttribute("aria-selected", String(position === index)));
+    if (options[index]) input.setAttribute("aria-activedescendant", options[index].id);
+    else input.removeAttribute("aria-activedescendant");
+  }
+
+  function go({ section, heading }) {
+    dialog.close();
+    if (section.hidden && filter) {
+      filter.value = "";
+      filter.dispatchEvent(new Event("input"));
+    }
+    if (location.hash === `#${section.id}`) section.scrollIntoView();
+    else location.hash = section.id;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
+
+  function render() {
+    const query = plain(input.value).toLowerCase();
+    const terms = query ? query.split(" ") : [];
+    // Sections whose name carries more of the query come first.
+    const rank = ({ title }) => {
+      const name = title.toLowerCase();
+      return name.startsWith(query) ? -1 : terms.filter((term) => !name.includes(term)).length;
+    };
+    const matches = sections.filter(({ searchable }) => terms.every((term) => searchable.includes(term)));
+    if (terms.length) matches.sort((a, b) => rank(a) - rank(b));
+    let chapter;
+    options = [];
+    list.replaceChildren(...matches.flatMap((entry) => {
+      const option = document.createElement("div");
+      option.className = "docs-search-option";
+      option.id = `docs-search-option-${entry.section.id}`;
+      option.setAttribute("role", "option");
+      const title = document.createElement("strong");
+      title.append(highlighted(entry.title, terms));
+      option.append(title);
+      if (terms.length) {
+        const context = document.createElement("span");
+        context.className = "docs-search-chapter";
+        context.textContent = entry.chapter;
+        const text = document.createElement("span");
+        text.className = "docs-search-excerpt";
+        text.append(highlighted(excerpt(entry.body, terms), terms));
+        option.append(context, text);
+      }
+      const position = options.push(option) - 1;
+      option.addEventListener("click", () => go(entry));
+      option.addEventListener("pointermove", () => { if (active !== position) setActive(position); });
+      if (terms.length || entry.chapter === chapter) return [option];
+      chapter = entry.chapter;
+      const label = document.createElement("p");
+      label.className = "docs-search-group";
+      label.setAttribute("role", "presentation");
+      label.textContent = chapter;
+      return [label, option];
+    }));
+    list.hidden = !matches.length;
+    list.scrollTop = 0;
+    empty.textContent = matches.length ? "" : `No sections match “${plain(input.value)}”.`;
+    setActive(matches.length ? 0 : -1);
+  }
+
+  function open() {
+    if (dialog.open) return;
+    input.value = "";
+    render();
+    dialog.showModal();
+    input.focus();
+  }
+
+  opener.addEventListener("click", open);
+  input.addEventListener("input", render);
+  input.addEventListener("keydown", (event) => {
+    if (event.isComposing || !options.length) return;
+    const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (step) {
+      event.preventDefault();
+      setActive((active + step + options.length) % options.length);
+      options[active].scrollIntoView({ block: "nearest" });
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      options[active].click();
+    }
+  });
+  dialog.querySelector(".docs-search-close").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+  addEventListener("keydown", (event) => {
+    const shortcut = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "k";
+    const typing = event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]");
+    const slash = event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey && !typing;
+    if (!shortcut && !slash) return;
+    if (document.querySelector("dialog[open]:not(#docs-search)")) return;
+    event.preventDefault();
+    if (shortcut && dialog.open) dialog.close();
+    else open();
+  });
 }
 
 // Code blocks that scroll must be reachable from the keyboard.
@@ -676,6 +816,7 @@ labelStackedTableCells();
 initFlowExplorer();
 initAnatomy();
 initReader();
+initSearch();
 makeWideCodeFocusable();
 document.fonts?.ready.then(makeWideCodeFocusable);
 addEventListener("resize", makeWideCodeFocusable, { passive: true });
